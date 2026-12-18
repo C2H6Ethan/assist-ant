@@ -4,3 +4,14 @@ config/local/
 node_modules/
 dist/
 notes.md
+
+# Dependencies and local state
+node_modules/
+coverage/
+*.log
+
+# Instance files: never commit
+.env
+config/config.json
+secrets/
+data/
