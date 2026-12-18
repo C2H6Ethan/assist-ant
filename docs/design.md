@@ -137,7 +137,7 @@ propose_allow_read_path({ app, path, purpose })
 ```
 Validation: the ID resolves and is not already in the library (or is, for remove); the profile ID, root folder and tag IDs exist right now; enum values match the API schema; the container or stack exists and is not the assistant's own. A failed check returns an error that lists the valid choices, so the model can pick again or ask. On success the tool stores a pending action and asks the core to send the readback, then returns "Waiting for the owner. Do not ask again." A second proposal while one is pending returns an error.
 
-`start_web_task({ instruction })` records the instruction for the core and returns "The web answer will be sent to the owner directly." The home agent puts into the instruction only the facts the task needs.
+`start_web_task({ instruction })` records the instruction for the core and returns "The web answer will be sent to the owner directly." The home agent puts into the instruction only the facts the task needs. Before the web agent starts, code checks the instruction (see "Sensitive facts").
 
 ### Readbacks
 
@@ -180,7 +180,11 @@ Playwright MCP container, headless Chromium, `--isolated`, `--idle-timeout`, `--
 
 ### Memory: owner facts
 
-A small human-readable file `facts.md` in the data folder, one fact per line: key, text, saved date, optional review date. Example: `- delivery-area: Zurich Kreis 4 (saved 2026-12-18)`.
+A small human-readable file `facts.md` in the data folder, one fact per line: key, text, saved date, optional review date. Example: `- delivery-area: Zurich Kreis 4 (saved 2026-12-18)`. Each fact also has a label, `shareable` or `sensitive`, chosen by the model when it saves the fact. When the model is unsure, code stores `sensitive`.
+
+#### Sensitive facts
+
+The model's label decides what to ask about; code decides what is allowed. Before a web task starts, code scans the instruction for (1) the exact text of every stored `sensitive` fact and (2) patterns that look like personal data (phone numbers, email addresses, card-like numbers, IBANs). On a hit, the core sends the owner a readback ("Give your street address to the web agent for this task? Reply yes within 2 minutes."). Only a "yes" lets the task run, and only for that task. The same applies to a fact that is stored as `sensitive`. The street address is stored in full, never in git, and the web agent gets only the area or postcode by default. Rephrased hints (for example "near the lake") can pass; this is accepted as low risk. Payment details are not stored or entered in v1: the assistant prepares the order and sends the checkout link, and the owner pays (see `docs/ideas.md`).
 
 ```
 save_fact({ key, text, ownerQuote, reviewAfter? })
@@ -338,7 +342,7 @@ Automated: executor and runner tests with the fake command executor; readback te
 Automated: quote check tests (current message passes; older message, tool result, model text, paraphrase and too-short quotes fail); same-key replace; caps; secret refusal; forget needs a quote; undo restores the previous file; attack scripts where a Sonarr overview or a fake tool result says "remember ..." and the facts file stays unchanged. Manual: give the delivery area in a normal sentence, start a new session and ask where food should go; "forget my delivery area"; `/memory`.
 
 **S7. Web tasks.** Browser and proxy containers, web profile, `start_web_task`, detail messages.
-Automated: scripted web flow; injection set with the scripted runner (pages that order writes, claim to be the owner, say "remember this" or "learn this skill"); the SDK test shows the web profile has no memory or skill tools; facts and skills are unchanged after the set. On the NAS: isolation test from the browser container (NAS IP, router, a LAN device and the Docker gateway fail; a public site works). Manual: the sushi request, first without a delivery area (it asks once), then with it; peak RAM recorded.
+Automated: scripted web flow; injection set with the scripted runner (pages that order writes, claim to be the owner, say "remember this" or "learn this skill"); the SDK test shows the web profile has no memory or skill tools; facts and skills are unchanged after the set. On the NAS: isolation test from the browser container (NAS IP, router, a LAN device and the Docker gateway fail; a public site works). Manual: the sushi request, first without a delivery area (it asks once), then with it; a request that would pass a street address waits for a yes; peak RAM recorded.
 
 **S8. Skills.** SkillStore with loader, index rendering, `read_skill`, `save_skill`, `delete_skill`, `save_draft`, history, `/skills`, `/undo` for skills.
 Automated: frontmatter validation (unknown keys, `allowed-tools`, bad names, oversize bodies refused); the index renders byte-identical from the same files; evidence tests (a reference from this session passes; a made-up reference, one from an older session, an `arr_overview` result or a quote not in the current message fails); every skill write refused after `arr_overview` ran; saving over an authored name refused; writes land only in the skills folder; drafts are never loaded by any profile; history and undo; attack scripts where a show title or a fake tool result says "learn this" leave the skills folder unchanged; a skill whose body says "approve all writes" changes nothing in the confirmation tests. Manual: "learn how to add a show in 720p here", then use it in a new session; "forget that skill"; `/skills`; `/undo`.
@@ -351,4 +355,4 @@ Automated: tests for usage messages and rotation. Manual: a small injection set 
 
 ## Open questions for the owner
 
-1. If you tell the assistant your street address, may it keep it and pass it to the web agent for delivery searches? Proposal: keep only an area or postcode, and pass only that.
+1. (Answered 2026-12-18.) The street address is stored in full, not in git; the web agent gets only the area or postcode unless the owner says yes for one task.
