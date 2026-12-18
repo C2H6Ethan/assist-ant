@@ -1,16 +1,24 @@
 # nas-assistant
 
-A personal assistant for one person's NAS. Ask it by Telegram text (later also by voice) to look things up, browse the web, and manage Sonarr, Radarr and Docker stacks. Anything that changes the NAS asks for a "yes" first. It remembers what you tell it about yourself and learns how your NAS is set up.
+A personal assistant for one person's NAS. You talk to it through a speaker at home to look things up, browse the web, and manage your services: Sonarr, Radarr and Docker stacks come built in, and other services (Home Assistant, for example) are added as packs. Anything that changes something asks first: a "yes" for small, reversible things, a short phrase such as "delete it" for things that are hard to undo, a tap on a private web panel for new packs and keys. It remembers what you tell it about yourself and learns how your NAS is set up. Telegram text is used while developing and testing.
 
-Status: slice S0, a skeleton. It has the project setup, checks, config loader and a container that starts and reports healthy, but no features yet: no Telegram, no agent, no Sonarr, Radarr or Docker tools. Start with `docs/design.md`, then `GLOSSARY.md`, `docs/adr/`, `docs/research.md` and `docs/ideas.md`.
+Status: slice S0, a skeleton. It has the project setup, checks, config loader and a container that starts and reports healthy, but no features yet. Next are the S1 spikes (memory use, Claude sign-in in a container, voice latency). Start with `docs/design.md` (the roadmap is near the end), then `GLOSSARY.md`, `docs/adr/`, `docs/research.md` and `docs/ideas.md`.
 
 ## Who it is for
 
-Anyone with a Docker host who wants this for themselves (it is built on a UGREEN NAS). Each copy you run serves one owner, with your own settings and your own Anthropic credential: a Claude subscription token or an API key. Anthropic's terms ask developers building products on the Agent SDK to use API keys; running your own copy for yourself with your own subscription is how this project is meant to be used. If in doubt, use an API key. There is no setup wizard: the assistant asks for things like your delivery area the first time a task needs them, then remembers.
+Anyone with a Docker host who wants this for themselves (it is built on a UGREEN NAS), including people who do not use git or a command line. Each copy you run serves one owner, with your own settings and your own Anthropic credential. Anthropic's terms ask developers building products on the Agent SDK to use API keys and do not allow them to offer claude.ai login, so a Console API key is the default. Using your own subscription token for your own copy is an open question (see `docs/design.md`). You add only the packs you want; nobody needs the arr stack. There is no setup wizard: the assistant asks for things like your delivery area the first time a task needs them, then remembers.
 
-## Install (planned, once version 1 exists)
+## Install (target, not possible yet)
 
-Not possible yet. The plan, which may change: you need Docker with Compose, Sonarr and Radarr with API keys, a Telegram bot token from BotFather, your Telegram user ID, and either `claude setup-token` output or an Anthropic API key. You copy `config/config.example.json` to `config.json` and fill it in (every key is explained in `config/README.md`), put each secret in its own file in a secrets folder, and start the compose stack. Back up the data folder: it will hold your owner facts, learned skills and the audit log.
+The goal is an install that needs no file editing:
+1. Paste one compose template (core, runner, browser, proxy, panel, with pinned image tags) into Dockge and choose a setup code.
+2. Send the setup code to the assistant. The first person to send it becomes the owner.
+3. Open the panel through Tailscale. Connect Claude (a Console API key; `claude setup-token` needs a computer with Claude Code), then add packs and their keys.
+4. For voice: Home Assistant with Assist and a speaker. A Telegram bot token is needed only for development.
+
+Updates: the assistant says "new version, here is what changed", and you press update in Dockge. Back up the data folder: it holds your owner facts, learned skills and the audit log.
+
+Until the panel exists, development installs use `config/config.example.json` (explained in `config/README.md`) and one file per secret in a secrets folder.
 
 ## Development
 

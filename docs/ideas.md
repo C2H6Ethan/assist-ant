@@ -2,31 +2,39 @@
 
 Add to this list whenever something good comes up. Nothing here is promised.
 
-- **Other model providers.** Version 1 uses Anthropic only (subscription token or API key). Others could follow behind the same agent runner interface, if the safety tests pass the same way.
-- **Setup wizard.** A first-run chat that asks for the basics. Not needed now: the assistant asks for missing facts when a task needs them. Could help people who reuse the project.
+- **Other model providers.** For now Anthropic only (API key or subscription token). Others could follow behind the same agent runner interface, if the safety tests pass the same way.
 - **Create a quality profile.** A write kind for when no profile fits ("no profile allows 720p, create one?"), with a readback of the allowed qualities. Today the assistant asks instead.
-- **Write operations defined in config.** Each one an API operation plus a readback template and tests, added only through git and CI, so new write powers need no new code. The assistant can already draft one with `save_draft`.
-- **Pinned third-party MCP servers, read only.** Only if pinned by digest, on their own network, with writes still through our executor (ADR 0010). Servers that ask questions back could route them to Telegram through the SDK's elicitation callback (not checked yet).
+- **Questions from MCP servers.** When tier 3 MCP containers exist, servers that ask questions back could route them to the owner through the SDK's elicitation callback (not checked yet).
 - **Tool search.** Turn it on for the home profile once it has more than about ten tools.
 - **Own wake word.** Train a custom name instead of "hey jarvis" or "okay nabu".
 - **More languages.** The owner speaks English; German or others would be a bonus.
 - **More write actions.** Added one at a time, each with tests and a confirmation.
 - **Second room speaker.** A cheap satellite for another room.
 - **Long answers to the phone.** Speak a short summary and send the full menu or list to Telegram.
-- **Yes and No buttons.** Telegram buttons under each readback, bound to the action ID, as a second way to confirm next to typing "yes".
 - **Download finished messages.** Tell the owner when a show or movie finishes downloading, or when a download is stuck.
 - **More write actions for downloads.** Pause, resume or remove items in qBittorrent and SABnzbd, approve Seerr requests. Each one with a readback and a "yes".
 - **Web answer to action, with the owner in between.** After a web task, offer "add this movie?" as a normal proposal built from the owner's own reply, never from page text.
 - **Skills for the web agent.** Authored how-tos for sites the owner uses often. Learned web skills stay out, since web text is never evidence.
-- **Share authored skills.** A folder of authored skills that people who run their own instance can copy.
 - **Remember past orders and what was watched.** Needs a clear source rule like owner facts have today.
 - **Usage report.** A weekly line with requests, plan usage and the slowest answers, added to the weekly digest.
-- **Self-update with a safe path.** Let the assistant update its own stack through a two-step restart that survives the core going down.
+- **Self-update with a safe path.** Let the assistant update its own stack through a two-step restart that survives the core going down. Now a later milestone in the roadmap.
+- **Price watch.** "Tell me when this drops below 200 francs": a scheduled web task, answer to the owner only. Planned for S13.
+- **School files.** Reach school OneDrive files for school projects. A school account may block app consent (research D16); the fallback is syncing OneDrive to a NAS share on a PC, then a read-only file pack for that share.
+- **Calendar and email packs.** CalDAV or IMAP with an app password. Need a small reviewed adapter, since neither is plain JSON over HTTP. Email bodies would be untrusted fields.
+- **Passkey for tier 3.** A passkey check on the panel before installs and key changes.
+- **Spoken PIN or random words.** Other tier 2 options if the action phrase proves too weak (ADR 0013).
+- **Home Assistant link to the panel.** A sidebar link in Home Assistant that opens the panel.
+- **Signed images.** Sign release images (for example with cosign) and check them before updating.
 - **Cheaper web tasks.** Try Haiku for simple lookups (opening hours, prices) and keep Sonnet for long pages, once real numbers exist.
 
 ## Done or moved into the design
 
-- ~~Long-term memory~~: now owner facts and skills in version 1 (ADR 0009).
+- ~~Long-term memory~~: now owner facts and skills (ADR 0009).
+- ~~Setup wizard~~: now a first-run setup chat in a later milestone, with the panel for keys (ADR 0012).
+- ~~Write operations defined in config~~: now packs (ADR 0011), installed by the owner on the panel instead of through git.
+- ~~Pinned third-party MCP servers, read only~~: now trust tier 3 in a later milestone (ADR 0011).
+- ~~Yes and No buttons~~: now the Telegram button for strict mode (ADR 0013).
+- ~~Share authored skills~~: now skill text inside catalogue packs (ADR 0011).
 - ~~Notes by chat~~: replaced by owner facts, saved from the owner's own words without a confirmation (ADR 0009).
 - **Improvement proposals from measured evidence.** When the assistant sees, from code-measured facts (timings, exit codes, counts), that another existing tool or approach is faster or more reliable, it sends the owner a proposal with the numbers. New tools or scripts are only added after the owner approves, through git. Free text from tools, packages or web pages never counts as evidence.
-- **Payments.** Not in version 1. If ever added: a single-use or spending-limited virtual card kept in code only, never shown to the model, typed only on a checked shop domain after the owner's "yes" in Telegram, in its own tested slice. Until then the assistant sends the checkout link and the owner pays.
+- **Payments.** Not planned for now. If ever added: a single-use or spending-limited virtual card kept in code only, never shown to the model, typed only on a checked shop domain after the owner's "yes" in Telegram, in its own tested slice. Until then the assistant sends the checkout link and the owner pays.

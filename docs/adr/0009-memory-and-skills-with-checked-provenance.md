@@ -1,6 +1,6 @@
 # 0009. Owner facts and skills, written only from checked sources, loaded by our own code
 
-Status: accepted, 2026-12-18. Replaces the read-only notes file of the first draft.
+Status: accepted, 2026-12-18. Replaces the read-only notes file of the first draft. Amended 2026-12-18 (third draft) by ADR 0011 and ADR 0013.
 
 ## Context
 The owner wants the assistant to remember facts about them (location, tastes, defaults) and to learn know-how about their own NAS, without a setup wizard or a hand-edited notes file. Anything the assistant writes for itself and reads later is a path for prompt injection to persist (memory poisoning). The design runs the SDK with `tools: []` and `settingSources: []`.
@@ -23,5 +23,11 @@ The owner wants the assistant to remember facts about them (location, tastes, de
 - The model may write fact or skill text that goes beyond its evidence. Caps, the digest and `/undo` make that visible and reversible; no text can change code-held rules.
 - The skill format stays compatible with SKILL.md (`name`, `description`), so authored skills could move to the SDK feature later if it gains a safe mode.
 
+## Amendment 2026-12-18 (third draft)
+- **Taint is general.** ~~A session that read an overview cannot write skills.~~ Superseded: any pack field declared untrusted (the arr overview is the first) taints the session, and a tainted session cannot write owner facts or skills. The refusal tells the owner to say it again in a new conversation.
+- **Evidence.** Structured fields of built-in and catalogue pack read operations count as evidence, like `arr_get` did. Data from generated packs never counts, and untrusted fields never count.
+- **Pack skill text.** A pack may carry skill text. It is loaded as an authored skill (read only) under the pack's name and removed with the pack. Built-in and catalogue skill text is reviewed; generated packs carry none.
+- **Facts by voice.** A satellite cannot tell who is speaking, so on the voice channel the owner quote proves only that the words were heard. Saving or forgetting a fact by voice is therefore a confirmation tier 1 action (a spoken yes, ADR 0013). On Telegram the silent save stays.
+
 ## Sources
-docs/research.md, D11.
+docs/research.md, D11, D15 and D18.

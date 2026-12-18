@@ -1,75 +1,77 @@
-# Design: nas-assistant version 1
+# Design: nas-assistant
 
-Status: second draft, 2026-12-18. Terms follow `GLOSSARY.md`. Decisions and sources are in `docs/research.md` (D1 to D14) and `docs/adr/`.
+Status: third draft, 2026-12-18. Terms follow `GLOSSARY.md`. Decisions and sources are in `docs/research.md` (D1 to D20) and `docs/adr/` (0001 to 0013). The third draft adds integration packs (ADR 0011), the setup panel (ADR 0012), confirmation tiers for voice (ADR 0013) and one roadmap in milestones instead of a "version 1" (D20).
 
 ## Goals
 
-- The owner asks by Telegram text and gets short answers about the NAS and the web.
-- Read actions run at once. Write actions run only after the owner's confirmation, enforced in code.
-- A web page can never cause a write action, a memory fact or a skill.
+- The owner talks to the assistant by voice through a speaker at home. Telegram text is the development and test channel.
+- Read actions run at once. Write actions run only after a confirmation the model cannot give, enforced in code, with a tier that fits the risk (ADR 0013).
+- A web page can never cause a write action, an owner fact or a skill.
 - Code hardcodes only safety limits. The model works out everything else from live data and the owner's words (ADR 0008).
-- The assistant remembers owner facts and learns know-how as skills, and only the owner's own words or structured data from the owner's NAS can feed them (ADR 0009).
-- Anyone can run their own instance from this repo with their own config and their own Anthropic credentials.
-- Simple NAS requests answer in a few seconds; web tasks in 20 to 60 seconds.
+- Capabilities come as packs: data checked and run by a fixed core, never code written by the assistant (ADR 0011). The Sonarr and Radarr tools are the first pack.
+- Setup needs no file editing: the Claude account, pack keys and pack choices are set on a small web panel (ADR 0012).
+- The assistant remembers owner facts and learns know-how as skills, fed only by the owner's own words or structured data (ADR 0009).
+- Anyone can run their own instance with their own Claude credential, including a person without git or command-line knowledge (target, see `README.md`).
+- Simple requests answer in a few seconds; web tasks in 20 to 60 seconds.
 - The whole assistant fits in about 1 GB of RAM at peak, with the browser running only on demand.
-- Adding voice later means adding a channel, not changing the core.
-- Every slice is tested automatically (fake model, fake NAS APIs) and by hand on the real NAS.
+- Every slice is tested automatically (fake model, fake APIs) and by hand on the real NAS.
 
-## Non-goals for version 1
+## Not in scope for now
 
-- Voice, satellites and wake words (later, through a new channel).
-- Write actions beyond the v1 list: no qBittorrent, SABnzbd, Jellyfin or Seerr writes, no creating quality profiles.
-- Shell, file editing or arbitrary Docker commands for the agent. Skills are text and never run code.
-- Logging in to websites, buying things, or filling in forms.
+- Logging in to websites, buying things, filling in forms. Payment ideas are in `docs/ideas.md`.
+- Shell, file editing or arbitrary Docker commands for the agent. Skills and packs never run code.
 - Updating the assistant's own stack from chat.
-- More than one owner per instance. A setup wizard. Model providers other than Anthropic (see `docs/ideas.md`).
-- Third-party Sonarr, Radarr or Docker MCP servers (ADR 0010). New write powers from chat or voice: they arrive only as reviewed code through git.
+- More than one owner per instance. Model providers other than Anthropic.
+- Packs that need OAuth, the signed catalogue, generated packs and MCP containers (later milestones, see the roadmap).
+- ~~New write powers from chat or voice: they arrive only as reviewed code through git.~~ Superseded by ADR 0011: the owner installs packs and enables write operations on the panel.
 
 ## The safety line: what code fixes, what the model decides
 
-Code fixes: the owner filter, the confirmation state machine, the executor, readback rendering, the list of write kinds, validation of every proposal field against live data, the read allowlist and redaction, the runner verbs, which tools each profile gets (`tools: []` and the deny hook), which tools count as evidence, where skill files may be written, warning targets, budgets, size caps and secrets handling.
+Code fixes the **fixed core**, which the assistant can never change: the channel and owner filter; the confirmation state machine, the tier table and the executor with its lint boundary; the readback renderer, including the raw-request mode; the pack engine (schema checks, host binding, signature checks, untrusted fields and taint); the secret store and secret injection; the egress rules; which tools each profile gets (`tools: []`, the deny hook); provenance checks for memory and skills; budgets and caps; the audit log; the runner verbs.
 
-The model decides: what the owner means and which live object fits. Code never interprets the owner's wording. There are no alias tables and no keyword rules. Examples:
-- "Download this in 720p": the model reads the quality profiles from Sonarr or Radarr and picks the one whose allowed qualities match. If none fits, it asks the owner. It never invents a profile, and creating one is not a write kind in v1.
-- "The media stack": the model matches the words against the live stack list. If two stacks could fit, it asks.
+The model decides what the owner means and which live object fits. Code never interprets the owner's wording: no alias tables, no keyword rules. Examples:
+- "Download this in 720p": the model reads the quality profiles and picks the one whose allowed qualities match. If none fits, it asks. It never invents a profile.
+- "The media stack": the model matches the words against the live stack list. If two could fit, it asks.
 - "Remove it but keep the files": the model sets `deleteFiles: false`.
 
-If something is unclear or missing, the assistant asks one short question. It never guesses a write. If a task needs a fact it does not have (for example a delivery area), it asks once, then remembers the answer.
+If something is unclear or missing, the assistant asks one short question. It never guesses a write.
 
 ## Architecture overview
 
 ```
- Owner (Telegram app)
-        |  long polling (outbound only)
-        v
- +------------------------------ core container ------------------------------+
- |  TelegramChannel --> Core ----------------------> AgentRunner               |
- |   (owner filter)     | confirmation intercept      | home profile (Haiku)   |
- |                      | request queue, scheduler    | web profile (Sonnet)   |
- |                      v                             | reflect profile (Haiku)|
- |               PendingActions <-- propose tools     v                        |
- |                      |            (tool layer) <-- claude subprocess        |
- |                      v                 |            (in-process MCP tools)  |
- |                  Executor              | read calls                         |
- |                      +----> Sonarr / Radarr HTTP APIs (LAN)                 |
- |                      +----> Runner HTTP (control network)                   |
- |  MemoryStore  SkillStore (with history)  AuditLog (append only)             |
- +----------------------|--------------------------------|---------------------+
-                        | control network (internal)     | browser network (internal)
-                        v                                v
-               runner container                 browser container (Playwright MCP)
-               Docker socket, compose CLI                |
-               stacks folder (read only)                 v
-                                                 egress proxy (smokescreen) --> internet
+ Owner: voice satellite --> Home Assistant Assist        Owner: Telegram (development)
+                                 | conversation webhook        | long polling
+                                 v                             v
+ +----------------------------- core container --------------------------------+
+ |  Channels (owner filter) --> Core --------------------> AgentRunner          |
+ |                               | confirmation intercept   | home (Haiku)      |
+ |                               | tier table, queue        | web (Sonnet)      |
+ |                               v                          | reflect (Haiku)   |
+ |                        PendingActions <-- tools <-------- claude subprocess  |
+ |                               |           (pack_read, pack_propose, ...)    |
+ |                               v                |                            |
+ |                           Executor        Pack engine --> HTTP to the hosts  |
+ |                               |           (host binding,   each pack names  |
+ |                               |            secret store,   (Sonarr, Radarr, |
+ |                               |            taint)          Home Assistant)  |
+ |  MemoryStore  SkillStore  AuditLog          Panel API (one internal port)   |
+ +-------|-----------------------------|--------------------------|------------+
+         | control network             | browser network           | panel network
+         v                             v                           v
+   runner container            browser container           panel container
+   Docker socket,              (Playwright MCP)            HTML forms, no JS
+   compose CLI                       |                     loopback port <-- Tailscale Serve
+                                     v
+                             egress proxy (smokescreen) --> internet
 ```
 
-The core is the only container on the normal LAN network. The runner and the browser each sit on their own internal network. The core listens on no port.
+The core is the only container on the normal LAN network. The runner, the browser and the panel each sit on their own internal network. The core listens on one port on the panel network. ~~The core listens on no port.~~ (Superseded by ADR 0012.) The voice channel needs one more endpoint that Home Assistant can reach, protected by a shared secret; where it listens (a shared Docker network if Home Assistant runs on the NAS, or a LAN port limited to the Home Assistant address) is decided after the S1 spike.
 
-## Components and interfaces
+## Components
 
 Signatures are pseudo-TypeScript to show shape, not final code.
 
-### Channel
+### Channels
 
 ```
 interface Channel {
@@ -77,20 +79,22 @@ interface Channel {
   start(onInbound: (msg: Inbound) => void): Promise<void>
   send(msg: Outbound): Promise<void>
 }
-Inbound  { channel, text, receivedAt }          // only owner messages ever arrive
+Inbound  { channel, text, receivedAt, satelliteId?, conversationId?, readbackEndedAt? }
 Outbound { kind: "reply" | "detail" | "readback" | "status" | "digest", text }
 ```
 
-TelegramChannel runs grammY with long polling. Its first middleware drops every update unless the sender ID and the private chat ID both equal the owner ID from config and it is a new text message. Dropped updates get no reply and one log line. `detail` messages are long results (menus, price lists), split at Telegram's 4096 character limit.
+- **TelegramChannel** (development and tests): grammY with long polling. Its first middleware drops every update unless the sender ID and the private chat ID equal the owner ID and it is a new text message. Dropped updates get no reply and one log line. `detail` messages are split at Telegram's 4096 character limit.
+- **VoiceChannel** (the main channel): Home Assistant Assist hands each transcript to our core as its conversation agent and speaks our reply. Only Home Assistant, with a shared secret, can reach it. A satellite cannot tell who is speaking, so whoever is in the room counts as the owner; the confirmation tiers account for that. Long results are spoken as a short summary. How Home Assistant passes the satellite ID, conversation ID and playback end is checked in the S1 spike.
 
 ### Core
 
 For each inbound message, in order:
-1. If a pending action exists, the confirmation intercept decides (see the state machine). A "yes" never reaches the agent.
-2. Commands handled by code, never by the model: `/stop` aborts the running request, `/usage` shows plan usage, `/memory` shows the owner facts, `/skills` shows the skill index, `/undo` reverts the last memory or skill change.
-3. Otherwise the message joins a queue. One agent process runs at a time; at most 3 requests wait, and the owner is told when the assistant is busy.
+1. If a pending action exists, the confirmation intercept decides (see Confirmation). A confirming reply never reaches the agent.
+2. Commands handled by code, never by the model: `/stop`, `/usage`, `/memory`, `/skills`, `/packs`, `/undo`, `/new` (start a new conversation). On voice the same commands exist as fixed phrases.
+3. Text that looks like a secret is refused with a pointer to the panel, before the model sees it.
+4. Otherwise the message joins a queue. One agent process runs at a time; at most 3 requests wait.
 
-The core starts the home agent for each request. If the home agent called `start_web_task`, the core runs the web agent after the home turn ends, then sends its answer. A scheduler runs the nightly reflection job and sends the weekly digest.
+The core starts the home agent for each request. If the home agent called `start_web_task`, the core runs the web agent after the home turn ends and sends its answer. A scheduler runs the nightly reflection job, the weekly digest and scheduled web tasks.
 
 ### Agent runner and profiles
 
@@ -102,257 +106,268 @@ interface AgentRunner {
 AgentResult { text, sessionId, toolCalls, usage, costEstimate, error? }
 ```
 
-ClaudeAgentRunner uses the Agent SDK `query()`. ScriptedAgentRunner is the test double: it plays a script of tool calls and text against the real tool layer.
+ClaudeAgentRunner uses the Agent SDK `query()`; ScriptedAgentRunner is the test double. Shared options: `tools: []`, `settingSources: []`, auto memory off, `permissionMode: "dontAsk"`, our tools by full name in `allowedTools`, a `PreToolUse` deny hook with `onFailure: "block"` that also writes the audit log, a `PostToolUse` hook, explicit `env`, `maxTurns`, `maxBudgetUsd`. The SDK's skills feature stays off (D2, D11).
 
-Shared SDK options: `tools: []` (no built-ins), `settingSources: []`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, `permissionMode: "dontAsk"`, our tools listed by full name in `allowedTools`, a `PreToolUse` hook (with `onFailure: "block"`) that denies anything outside the profile and writes the audit log with the tool call ID, a `PostToolUse` hook for results, explicit `env`, `maxTurns`, `maxBudgetUsd`. The SDK's own skills feature stays off (D11).
+- **Home profile:** default `claude-haiku-5-5`, effort `low`, 10 turns. Tools: pack tools, Docker tools, `start_web_task`, memory and skill tools, `request_pack_change`, `save_draft`. System prompt: role, rules, the pack operation index, the skill index, the owner facts.
+- **Web profile:** default `claude-sonnet-5-5`, effort `medium`, 25 turns. Playwright MCP and `WebSearch` only. It sees only the instruction from the home agent.
+- **Reflect profile:** default `claude-haiku-5-5`, effort `low`, 15 turns, own budget. Three skill tools only.
 
-- **Home profile:** model from config (default `claude-haiku-5-5`), effort `low`, max 10 turns. Tools: NAS read tools, propose tools, `start_web_task`, memory tools, skill tools, `save_draft`. System prompt: role, reply style, rules, then the skill index, then the owner facts.
-- **Web profile:** default `claude-sonnet-5-5`, effort `medium`, max 25 turns. Tools: Playwright MCP over HTTP and built-in `WebSearch`. No NAS, propose, memory or skill tools. It sees only the instruction from the home agent. Returns a short answer and an optional detail block.
-- **Reflect profile:** default `claude-haiku-5-5`, effort `low`, max 15 turns, its own budget cap. Tools: `read_skill`, `reflect_save_skill`, `reflect_delete_skill`. Nothing else.
+Sessions: one per profile, resumed for follow-ups, new after 30 minutes idle or `/new`. The indexes and facts are read once at session start so the cached prompt prefix stays stable.
 
-Sessions: one session ID per profile, resumed for follow-ups, new after 30 minutes idle. The skill index and owner facts are read once at session start and stay fixed for that session, so the cached prompt prefix stays stable. The current date goes in the prompt, never in the system prompt.
+### Pack engine and tools
 
-### Tool layer
+A pack is a manifest (ADR 0011): hosts, auth type, secrets bound to hosts, read operations (path template, parameter schema, fields to keep, untrusted fields), write operations (validation lookups, readback template, risk level, destructive values), optional skill text. Trust tier 0 packs ship in the image; others come later through the catalogue or as generated drafts.
 
-Each tool is a Zod schema plus a handler, served in-process with `createSdkMcpServer()`. Handlers get typed clients; API keys stay in the clients and never appear in tool results. Results are trimmed to what answers the question (names, years, IDs, states, counts) and size-capped.
-
-Read tools (hybrid design, D12):
-- `arr_get({ app: "sonarr" | "radarr", path, query? })`: one generic read tool per service. Code allows only GET paths on a read allowlist taken from the official OpenAPI files (library, lookup, queue, history, calendar, quality profiles, root folders, tags, languages, custom formats, system status, disk space). A denylist always wins: `/api/v3/config/host` (it returns the API key and passwords) and the indexer, download client, notification and import list endpoints (their fields carry passwords and keys). Responses are redacted by code: any field whose name looks like a key, password, secret or token is removed, and so is any provider field marked as private. Free-text fields from outside databases (overviews and similar) are removed too. Results are capped at 8 KB with a hint to narrow the query.
-- `arr_overview({ app, kind, id })`: returns the overview text of one show or movie (cut to 500 characters), for "what is it about?". It marks the session as having seen free text (see Skills).
-- `docker_list_containers()`, `docker_list_stacks()` (name, containers, state), served by the runner.
-
-The API specs are about 300 KB each, so they are never fed to the model. An authored skill `arr-api-catalog` lists the allowed paths with one line each; the model reads it when it needs a path it does not know. Sonarr v4 marks its language profile endpoint as deprecated, so there is no language profile parameter.
-
-The owner can widen reads by chat: `propose_allow_read_path({ app, path, purpose })` is a write kind like the others. Code checks that the path is a GET in the bundled OpenAPI file and not denylisted, allows at most one such change per day, and shows a readback. After "yes" the executor adds it to the read allowlist file in the data folder. Only the executor writes that file. New write powers are never added by chat: the assistant may write a draft (API operation, readback text, tests) with `save_draft`, into a drafts folder that no profile reads back; the owner reviews it and merges it in git, where CI tests it.
-
-Propose tools change nothing. Every parameter is chosen by the model and validated by code against live data:
 ```
-propose_add_show({ tvdbId, qualityProfileId, rootFolderPath, monitor, searchNow, tagIds? })
-propose_add_movie({ tmdbId, qualityProfileId, rootFolderPath, minimumAvailability, searchNow, tagIds? })
-propose_remove_show({ seriesId, deleteFiles = true, addImportListExclusion = false })
-propose_remove_movie({ movieId, deleteFiles = true, addImportExclusion = false })
-propose_restart_container({ name })   propose_update_container({ name })
-propose_restart_stack({ stack })      propose_update_stack({ stack })
-propose_allow_read_path({ app, path, purpose })
+pack_read({ pack, op, params })                    // runs a read operation
+pack_propose({ pack, op, params, impactNote? })    // creates a pending action
+request_pack_change({ change, pack, op?, ownerQuote })  // install, remove, enable, widen: tier 3
 ```
-Validation: the ID resolves and is not already in the library (or is, for remove); the profile ID, root folder and tag IDs exist right now; enum values match the API schema; the container or stack exists and is not the assistant's own. A failed check returns an error that lists the valid choices, so the model can pick again or ask. On success the tool stores a pending action and asks the core to send the readback, then returns "Waiting for the owner. Do not ask again." A second proposal while one is pending returns an error.
 
-`start_web_task({ instruction })` records the instruction for the core and returns "The web answer will be sent to the owner directly." The home agent puts into the instruction only the facts the task needs. Before the web agent starts, code checks the instruction (see "Sensitive facts").
+The engine, for every call:
+- checks params against the schema and fills the path template; refuses an operation that is off;
+- injects the pack's secrets only into requests to the hosts they are bound to; the model never sees a secret;
+- egress rules: resolves the host, refuses any address that is not one of the pack's named hosts when it is on the LAN, always refuses link-local and cloud metadata addresses, connects to the checked address, follows no redirect to another host; internet calls also go through the egress proxy where possible (D15, unverified);
+- keeps only the declared fields, removes any field whose name looks like a key, password, secret or token, and caps results at 8 KB;
+- marks the session tainted when an untrusted field is returned; adds an evidence reference (`r1`, `r2`, ...) to structured results of tier 0 and tier 1 packs.
+
+**The arr pack** (tier 0, first pack). Read operations are the allowlisted GET paths from the official OpenAPI files: library, lookup, queue, history, calendar, quality profiles, root folders, tags, languages, custom formats, system status, disk space. The denylist stays as a CI test on the manifest: `/api/v3/config/host` and the indexer, download client, notification and import list endpoints may never appear. The `overview` operation returns the overview text, cut to 500 characters, as an untrusted field. Write operations: add show, add movie, remove show, remove movie. Their lookups check that the IDs, profile, root folder and tags exist right now, and that the item is or is not in the library. Remove always sends `deleteFiles` (default true) and the exclusion flag (default false) explicitly, because the API defaults are the opposite. The facts behind this are in D12.
+
+**Docker tools** stay built-in code: `docker_list_containers()`, `docker_list_stacks()`, `propose_restart_container({ name })`, `propose_update_container({ name })`, `propose_restart_stack({ stack })`, `propose_update_stack({ stack })`. Validation: the name exists right now and is not the assistant's own stack.
+
+A failed check returns the valid choices, so the model can pick again or ask. On success a pending action is stored, the readback goes out, and the tool returns "Waiting for the owner. Do not ask again."
+
+`start_web_task({ instruction })` records the instruction for the core. Code checks it for sensitive facts first (see Memory).
+
+`request_pack_change` needs an owner quote from the current message, checked like a memory quote, so outside text cannot start an install. It creates a tier 3 pending action that the panel shows. `save_draft` writes a code suggestion into a drafts folder that no profile reads; a developer reviews it.
 
 ### Readbacks
 
-Code builds every readback from validated parameters and live data, never from model text. Examples:
-- "Add Severance (2022) to Sonarr. Quality profile: HD-720p. Folder: /tv. Monitor: all episodes. Search now: yes. Reply yes within 2 minutes."
-- "Remove Severance (2022) from Sonarr and DELETE its files from disk (24 episode files, 61 GB). Reply yes within 2 minutes."
-- "Remove Severance (2022) from Sonarr. The files stay on disk. Reply yes within 2 minutes."
-- "Restart stack tailscale (tailscale). Reply yes within 2 minutes." followed by a separate line "Assistant note: this is your remote access path. If it does not come back, you can only fix it at home."
+Code builds every readback from validated parameters and live data, never from model text. Voice examples:
+- Tier 1: "Add Severance, 2022, to Sonarr in HD-720p, folder tv, all episodes, search now. Shall I?"
+- Tier 2: "I will delete Severance and its 24 episode files, 61 GB, from disk. Say 'delete it' to confirm."
+- Tier 2 with an impact note: "I will restart the stack tailscale. Note from the assistant: this is your remote access path. Say 'restart all' to confirm."
 
-Impact notes are the model's judgment, not a hardcoded list. A propose tool may take an optional `impactNote` (plain text, at most 200 characters). Code shows it on its own line labelled "Assistant note", below the code-built action text, and never merges it into that text. The model writes one only when the action could affect the owner in a big way (for example the remote access path, or something the owner is using right now); for ordinary restarts and updates it writes none, and the owner just answers yes. What matters is learned: owner facts and skills can say "Tailscale is the owner's remote access". The note changes nothing about the confirmation. Every write still needs the owner's yes, and a wrong or missing note cannot hide the action, because the action text comes from code.
+On Telegram the same text ends with "Reply yes within 2 minutes." For packs, the readback comes from the manifest template filled by code. For generated packs it also shows the raw request built by code: method, host, path and key fields.
 
-### Pending actions and executor
+Impact notes are the model's judgment (optional, at most 200 characters, shown on their own labelled line, never merged into the action text). A note raises the action to at least tier 2. What matters is learned from owner facts and skills, for example "Tailscale is the owner's remote access".
+
+### Pending actions, tiers and executor
 
 ```
-PendingAction { id, kind, params, readback, createdAt, expiresAt, state }
+PendingAction { id, kind, params, readback, tier, confirmVia, phrase?, createdAt, expiresAt, state }
 interface PendingActions {
-  propose(kind, params): PendingAction      // fails if one is pending
+  propose(kind, params): PendingAction             // fails if one is pending
   current(): PendingAction | undefined
-  confirm(id, at): PendingAction | Error    // pending -> confirmed, once
+  confirm(id, at, via): PendingAction | Error      // pending -> confirmed, once; via must be allowed
   cancel(id, reason): void
 }
 interface Executor { run(action: PendingAction): Promise<ExecResult> }
 ```
 
-The executor calls the Sonarr and Radarr write endpoints (remove passes `deleteFiles` and the exclusion flag explicitly) and the runner's write operations. Only the confirmation intercept calls `Executor.run`. A lint rule forbids tool modules from importing the executor.
+The tier comes from the code table (ADR 0013); for pack writes it is the higher of the manifest's risk level and the code floor (destructive value, generated pack or impact note: at least tier 2). `confirmVia` lists the channels allowed to confirm: voice and Telegram for tiers 1 and 2, the panel or a Telegram button for tier 2 in strict mode, the panel only for tier 3. Only the confirmation intercept and the panel's approve call reach `confirm`, and only `confirm` leads to `Executor.run`. A lint rule forbids tool modules from importing the executor.
 
 ### Runner (separate container)
 
-HTTP on the control network, bearer secret, one operation at a time:
-```
-GET  /containers        GET  /stacks
-POST /containers/:name/restart      POST /containers/:name/update
-POST /stacks/:stack/restart         POST /stacks/:stack/update
-```
-Stacks are the folders in the stacks directory from config, mounted read only at the same path. The runner accepts any stack found there and any container Docker reports, with two refusals (ADR 0007): its own stack, found at start from its own container's `com.docker.compose.project` label, and any name not found right now. Names are matched exactly; path tricks such as `../` are refused. Update means `docker compose pull` then `docker compose up -d` in that folder (for one container: with that service name); a container outside any stack can be restarted but not updated. Each call has a timeout (5 minutes for update) and returns per-container results and a short, sanitized error text.
+HTTP on the control network, bearer secret, one operation at a time: `GET /containers`, `GET /stacks`, `POST /containers/:name/restart|update`, `POST /stacks/:stack/restart|update`. It accepts any stack in the stacks folder and any container Docker reports, and refuses its own stack (found by its `com.docker.compose.project` label) and names it cannot find (ADR 0007). Update is `docker compose pull` then `up -d`. Timeouts: 5 minutes for update.
 
 ### Browser and egress proxy
 
-Playwright MCP container, headless Chromium, `--isolated`, `--idle-timeout`, `--proxy-server` set to the egress proxy. Chromium starts on the first browser tool call and closes when idle. The egress proxy refuses private and Docker address ranges.
+Playwright MCP container, headless Chromium, `--isolated`, `--idle-timeout`, `--proxy-server` set to smokescreen, which refuses private and Docker address ranges (ADR 0006).
+
+### Panel (separate container)
+
+Mainly for setup (ADR 0012): a guided Connect Claude page (Console API key first; subscription sign-in is an open research item, D19), installing and reviewing packs with a permission summary built by code, one write-only field per pack secret (shown again only as the last 4 characters), approvals for tier 3 and strict-mode tier 2, and read-only views of facts, skills, the last 200 audit entries and usage. Plain HTML forms, no JavaScript, no keys of its own. The core accepts from it only: read views, create a proposal, approve or deny by action ID, set a secret, turn strict mode on. Reached only through Tailscale Serve on a loopback port; it checks `Tailscale-User-Login` against the owner's login; CSRF token, `Sec-Fetch-Site` and `Origin` checks, escaped text, CSP `script-src 'none'` and `frame-ancestors 'none'`. It must look clean, professional and simple (design brief and mockups first, see S7).
 
 ### Memory: owner facts
 
-A small human-readable file `facts.md` in the data folder, one fact per line: key, text, saved date, optional review date. Example: `- delivery-area: Zurich Kreis 4 (saved 2026-12-18)`. Each fact also has a label, `shareable` or `sensitive`, chosen by the model when it saves the fact. When the model is unsure, code stores `sensitive`.
-
-#### Sensitive facts
-
-The model's label decides what to ask about; code decides what is allowed. Before a web task starts, code scans the instruction for (1) the exact text of every stored `sensitive` fact and (2) patterns that look like personal data (phone numbers, email addresses, card-like numbers, IBANs). On a hit, the core sends the owner a readback ("Give your street address to the web agent for this task? Reply yes within 2 minutes."). Only a "yes" lets the task run, and only for that task. The same applies to a fact that is stored as `sensitive`. The street address is stored in full, never in git, and the web agent gets only the area or postcode by default. Rephrased hints (for example "near the lake") can pass; this is accepted as low risk. Payment details are not stored or entered in v1: the assistant prepares the order and sends the checkout link, and the owner pays (see `docs/ideas.md`).
+A small human-readable file `facts.md`, one fact per line: key, text, saved date, optional review date, and a label `shareable` or `sensitive` (code stores `sensitive` when the model is unsure).
 
 ```
-save_fact({ key, text, ownerQuote, reviewAfter? })
-forget_fact({ key, ownerQuote })
+save_fact({ key, text, ownerQuote, reviewAfter? })    forget_fact({ key, ownerQuote })
 ```
-- Code checks that `ownerQuote` appears in the owner's current message (case and spacing ignored, at least 10 characters or the whole message). A quote from a tool result, a web answer, an older message or the model's own text fails. So only the owner's words can plant or remove a fact.
-- Same key replaces the old fact; the model sees the list and reuses keys, which merges duplicates.
-- Caps: 60 facts, 200 characters each. Text that looks like a secret (long tokens, card or account numbers, passwords) is refused.
-- Saving is silent: the assistant does not say "saved". `/memory` shows the file; "forget X" removes a fact; the weekly digest lists new facts.
-- Worth keeping: stable facts and preferences that change future answers (delivery area, diet and tastes, default quality, preferred languages). Not worth keeping: one-off requests, moods, anything live data can answer (what is in Sonarr, which profiles exist), secrets, other people's details. Facts with an end ("on a diet until March") get a review date; past that date, or a year after saving, the digest asks "still true?".
+- Code checks that `ownerQuote` appears in the owner's current message (at least 10 characters or the whole message). A quote from a tool result, a web answer, an older message or the model's text fails.
+- On Telegram saving is silent. On voice the quote proves only that the words were heard, so saving or forgetting is a tier 1 action ("Remember that your delivery area is Kreis 4. Shall I?").
+- A tainted session cannot save or forget; the assistant asks the owner to say it again after `/new`.
+- Caps: 60 facts, 200 characters each. Secret-like text is refused. `/memory`, "forget X", the weekly digest and `/undo` keep it visible and reversible.
+- Worth keeping: stable facts that change future answers (delivery area, tastes, default quality). Not worth keeping: one-off requests, anything live data can answer, secrets, other people's details.
+
+**Sensitive facts.** Before a web task starts, code scans the instruction for the exact text of every `sensitive` fact and for personal data patterns (phone numbers, emails, card-like numbers, IBANs). On a hit the action is tier 2 ("I will give your street address to the web agent for this task. Say 'share it' to confirm."), for that task only. The web agent gets only the area or postcode by default.
 
 ### Skills: learned and authored know-how
 
-A skill is a short how-to file for one topic in SKILL.md style: frontmatter with `name`, `description`, `origin` (`learned` or `authored`), `updated`, and for learned skills `version` and `evidence`; then a body. Examples: "how to add a show in this Sonarr" (which profile names exist for which resolution, which root folder holds anime), or a quirk of an API.
+Short SKILL.md-style files: `name`, `description`, `origin` (`learned`, `authored` or `pack`), `updated`, and for learned skills `version` and `evidence`. Our own loader renders an index into the system prompt; `read_skill` returns a body (D11).
 
-- **Authored** skills are written by people: the developer ships them in the repo's `skills/` folder, and the owner may add their own in a config folder. Both are mounted read only; the assistant can never change them and may only suggest a change in the weekly digest.
-- **Learned** skills are written by the assistant, automatically, into one skills folder in the data folder that only our code writes and that holds nothing but SKILL.md files. Created and corrected during requests, on the owner's request ("learn how to do X"), or by the nightly reflection job.
-- Loading (D11): our own small loader, not the SDK feature. Code renders an index of names and descriptions into the system prompt at session start. `read_skill({ name })` returns a body on demand, wrapped as guidance text.
-- Validation: unknown frontmatter keys are refused (so `allowed-tools`, `hooks` and the like can never appear); name is lowercase letters, digits and hyphens, at most 64 characters; description one line, at most 200 characters; learned body at most 4 KB, authored at most 16 KB; at most 40 learned skills. A learned skill cannot take an authored skill's name.
-- Skills are guidance only. No skill can add a tool, grant a permission, change a cap, an allowlist, a warning target or the confirmation logic, because all of those live in code, in config, or in files only the executor writes after a "yes".
+- **Authored** skills (developer or owner) and **pack** skill text are read only. Pack skill text comes only from tier 0 and tier 1 packs and goes away with its pack.
+- **Learned** skills are written by the assistant into one folder only our code writes, during requests or by the reflection job.
+- Validation: unknown frontmatter keys refused; name lowercase letters, digits and hyphens, at most 64 characters; description at most 200 characters; learned body at most 4 KB, authored 16 KB; at most 40 learned skills.
+- Skills are guidance only. No skill can add a tool, grant a permission or change a cap, an allowlist, a tier or the confirmation logic.
 
-Writing tools and their evidence checks:
 ```
 save_skill({ name, description, body, evidence })     delete_skill({ name, evidence })     // home
 reflect_save_skill({ name, description, body, evidence })   reflect_delete_skill({ name, reason })  // reflect
 ```
-Learned skills may come only from the owner's own messages and from structured tool data (IDs, names, statuses, errors), never from free text such as TVDB or TMDB overviews. Code enforces it this way:
-- Evidence tools are fixed in code: `arr_get`, the Docker list tools and executor results. Their output is structured, because `arr_get` strips free-text fields. Code adds a short reference (`r1`, `r2`, ...) to each of their results in a session. `arr_overview`, web answers and the model's own text are never evidence.
-- In a live session, `evidence` is a list of those references or owner quotes. Code checks each reference was issued in this session and each quote appears in the owner's current message. If `arr_overview` ran in the session, every skill write is refused for the rest of it; the reflection job can pick the lesson up from a clean view.
-- In the reflection job, `evidence` is a list of audit entry IDs. Code checks each ID is in the reviewed window and is an owner message or an evidence tool result.
-
-History and undo: before any change, the old file is copied to `skill-history/<name>/<timestamp>.md` (a separate folder) and a line goes to `changes.jsonl` (who, what, evidence). Ten versions are kept per skill. `/undo` reverts the most recent memory or skill change; repeating it goes further back. "Forget that skill" deletes a learned skill (history kept).
+Evidence is a list of references issued in this session (structured results of tier 0 and tier 1 packs, Docker tools, executor results) or owner quotes from the current message. A tainted session cannot write skills. Generated pack data and untrusted fields are never evidence. History: the old file goes to `skill-history/<name>/`, a line to `changes.jsonl`; ten versions kept; `/undo` reverts.
 
 ### Reflection job and weekly digest
 
-Every night at a configured time, if no request is running, the core starts the reflect profile once. Input, built by code: owner messages, evidence tool calls with arguments and results, proposals and executor results from the last day, plus the current learned skills and the authored index. `arr_overview` calls appear by name only, and the model's own replies are left out, so free text from outside never reaches it. It may create, shorten, merge, correct or delete learned skills, at most 5 changes per night, within its budget cap (`maxBudgetUsd`, `maxTurns`). It cannot touch memory facts, authored skills, code, tools or config, because it has no tool for them. A request from the owner aborts it.
+Nightly, if idle, the reflect profile runs once on code-built input: owner messages, evidence tool results, proposals and executor results of the day, the learned skills and the authored index. Untrusted fields appear by name only and model replies are left out. At most 5 changes a night, within its budget; an owner request aborts it. The weekly digest is built by code from `changes.jsonl`: new, changed and deleted skills, new and forgotten facts, facts to review, caps near full, pack changes.
 
-The weekly digest is a short message built by code from `changes.jsonl`: "What I learned": new, changed and deleted skills (name and description), new and forgotten facts, facts to review, caps near full, and at most three suggestions from the reflection job for authored skills.
+### Audit log, config and secrets
 
-### Audit log and config
+- **Audit log:** `audit.jsonl`, one JSON line per event with an ID: inbound message, tool call, pending action change, confirmation (with channel and tier), executor result, memory, skill and pack change, panel call, usage. Rotated at 10 MB, 5 files kept.
+- **Config:** a git-ignored file with a committed example: owner Telegram ID (development), owner Tailscale login, service URLs, model IDs, paths, limits, schedule, time zone, strict mode default. No host path or personal detail in code; CI checks `src/`.
+- **Secrets:** pack secrets and the Claude credential live in the core's secret store, each pack secret bound to its hosts, set on the panel; until the panel exists they are read from secret files. Compose secrets stay for bootstrap values: runner secret, panel bearer secret, Telegram token (D8, D17).
 
-- **Audit log:** `audit.jsonl` in the data folder, one JSON line per event with an ID: inbound message, tool call (tool call ID, name, args, duration, result size, error; full result for evidence tools), pending action changes, confirmations, executor results, memory and skill changes, usage per request. Rotated at 10 MB, 5 files kept.
-- **Config:** a git-ignored file; a committed example file documents every key: owner Telegram ID, service URLs, model IDs per profile, paths (data folder, stacks folder, authored skills folder), limits (turns, budgets, daily request cap, memory and skill caps), schedule (reflection time, digest day and time), time zone. No path, name or personal detail is hardcoded in code; CI checks for absolute host paths in `src/`.
-- **Secrets:** separate files, one set per instance: Telegram token, Claude credential (subscription token from `claude setup-token` or an API key), Sonarr and Radarr keys, runner secret (D8).
+## Confirmation
 
-## Confirmation state machine
+| Tier | What | Voice | Telegram (development) | Panel |
+|---|---|---|---|---|
+| 0 | reads | none | none | none |
+| 1 | reversible: add, remove keeping files, restart one container, facts by voice, undo | "yes" as the next reply, same satellite, about 15 s | "yes" within 2 min | no |
+| 2 | hard to undo: delete files, update, restart a stack, impact note, sensitive fact to the web agent | the action phrase ("delete it") as the next reply, about 30 s | "yes" within 2 min | strict mode only, about 10 min |
+| 3 | packs, write operations, widening reads, secrets | may ask only | may ask only | Approve, about 10 min |
 
 ```
-              propose (code validates, sends readback)
+              propose (code validates, sets tier, sends readback)
    (none) ----------------------------------------------> PENDING
-                                                           |  |  |  |
-   owner says exactly "yes" before expiresAt  -------------+  |  |  |
-        -> CONFIRMED -> EXECUTING -> DONE | FAILED            |  |  |
-   owner sends anything else, or /stop  ----------------------+  |  |
-        -> CANCELLED                                             |  |
-   120 s pass  ---------------------------------------------------+  |
-        -> EXPIRED (owner told, nothing changed)                     |
-   process restarts  -------------------------------------------------+
-        -> gone (kept in RAM only, nothing changed)
+   allowed reply or Approve on an allowed channel, in time  -> CONFIRMED -> EXECUTING -> DONE | FAILED
+   any other reply (tiers 1, 2), Deny, "cancel" or /stop    -> CANCELLED
+   time passes                                              -> EXPIRED (owner told, nothing changed)
+   process restarts                                         -> gone (RAM only, nothing changed)
 ```
 
 Rules, each covered by a test:
-- "Yes" means the message text, trimmed, lowercased, with one trailing "." or "!" removed, equals `yes`. "Yeah", "yes please", "ok" cancel.
-- Only an Inbound from the channel can confirm. Agent output is sent out and never fed back into `handle`.
-- The expiry is checked by clock when "yes" arrives, not only by the timer.
-- PENDING to CONFIRMED happens once; a second "yes" does nothing.
-- One pending action at a time. A new proposal while one is pending is refused.
-- After a cancel, the message is treated as a new request, unless it was "no", "cancel" or "/stop".
-- The readback is built by code from validated `params`, never from model text. If a proposal happened in a turn, the model's final text is dropped so the owner sees only the readback.
+- "Yes" means the text, trimmed, lowercased, one trailing "." or "!" removed, equals `yes`. The action phrase is matched the same way. "Yeah", "ok" or a "yes" to a tier 2 action cancel.
+- Voice: the reply must come from the same satellite and conversation, after the readback finished playing and a short quiet gap (half-duplex). A tier 1 readback never contains "yes"; no readback contains another kind's phrase.
+- Only an Inbound or a panel approve can confirm. Agent output is never fed back into the intercept.
+- Expiry is checked by clock at confirmation time. PENDING to CONFIRMED happens once.
+- One pending action at a time; a new proposal while one waits is refused, and the assistant says what is waiting.
+- If a proposal happened in a turn, the model's final text is dropped so the owner hears only the readback.
 
-What the model can do: call read tools, propose tools, memory and skill tools within their checks, `start_web_task`, and write its reply. What it cannot do: run an action, confirm, see or change pending actions, send other messages, see secrets, change authored skills, config or caps, use a shell, files or arbitrary Docker commands.
+What the model can do: call read tools, propose, use memory and skill tools within their checks, ask for a pack change, start a web task, reply. What it cannot do: confirm, see or change pending actions, see secrets, change the fixed core, packs or tiers, run code.
 
-## Data flow for four example requests
+## Data flow examples
 
-**"Is Severance in Sonarr? When is the next episode?"** Owner filter, core, home agent on Haiku. It calls `arr_get("sonarr", "/api/v3/series")` with a title filter, which returns ID, status and next airing. The model writes two sentences. Expected 3 to 6 seconds.
+**"Is Severance in Sonarr?"** (voice) Home Assistant hands over the text; the home agent calls `pack_read("arr-sonarr", "series", { term })` and answers in one sentence. Expected 3 to 6 seconds plus speech time.
 
-**"Download The Bear in 720p."** The home agent calls `arr_get` on `/api/v3/series/lookup` for the tvdbId, then on `/api/v3/qualityprofile` and `/api/v3/rootfolder`. One profile allows only 720p qualities, and there is one root folder, so it calls `propose_add_show` with those IDs, `monitor: "all"` and `searchNow: true`. Code checks the IDs against live data and sends the readback. If no profile allowed 720p, the assistant would say so, name the closest profiles and ask. If the owner had said earlier that 1080p is their default, that fact would be in memory and used when no quality is named. Afterwards the assistant may save a learned skill such as "720p here means profile HD-720p", citing the `arr_get` reference as evidence.
+**"Download The Bear in 720p."** The agent reads lookup, quality profiles and root folders, picks the profile that allows only 720p, and calls `pack_propose` for `add-show`. Code checks every ID and speaks the tier 1 readback. The owner says "yes"; the executor adds the show. The agent may then save a learned skill "720p here means HD-720p", citing the reference.
 
-**"Restart the media stack."** The home agent calls `docker_list_stacks()`, matches the words to `media-center`, then `propose_restart_stack({ stack: "media-center" })`. Code checks that the stack exists and is not the assistant's own, reads its containers and sends: "Restart stack media-center (sonarr, radarr, prowlarr, qbittorrent, sabnzbd, jellyfin, seerr). Reply yes within 2 minutes." The owner replies "yes". The executor calls `POST /stacks/media-center/restart`, the runner runs `docker compose restart`, and the core sends "Done: 7 containers restarted in 38 s."
+**"Delete Severance completely."** The agent proposes `remove-show` with `deleteFiles: true`. That value is destructive, so the action is tier 2: "I will delete Severance and its 24 episode files, 61 GB, from disk. Say 'delete it' to confirm." The owner says "delete it" within 30 seconds; a "yes" or anything else would cancel.
 
-**"Find a sushi place that delivers to me and show me the menu."** The home agent finds `delivery-area` in the owner facts and calls `start_web_task("Find sushi restaurants that deliver to Zurich Kreis 4; give the best match and its menu.")`. Without the fact it would first ask "Which area should it deliver to?" and save the answer silently. The web agent uses `WebSearch` and the browser through the egress proxy, and returns a short answer and the menu as a detail block. The home agent only gets the note "web task done: <instruction>". Expected 20 to 60 seconds.
+**"Find a sushi place that delivers to me."** The agent finds `delivery-area` in the facts and calls `start_web_task`. The web agent browses through the proxy; the answer goes straight to the owner, summarised by voice. The home agent only learns that the task ran.
+
+**"Connect my Home Assistant."** The agent calls `request_pack_change({ change: "install", pack: "home-assistant", ownerQuote })` and says "Open the panel to finish." On the panel the owner names the base URL, pastes the long-lived token into the write-only field, reads the permission summary and taps Approve. Write operations stay off until the owner turns each one on.
 
 ## Threat model
 
-Assets: the NAS and its media, root on the Docker host (through the socket), API keys, the Telegram and Claude credentials, the owner facts and skills, the plan's usage, the owner's remote access.
+Assets: the NAS and its media, root on the Docker host (through the socket), pack secrets, the Claude credential, owner facts and skills, plan usage, the owner's remote access.
 
-- **Strangers message the bot.** Dropped by the owner filter before any processing.
-- **Prompt injection from web pages.** The web agent has no NAS, write, memory or skill tools, and its output goes to the owner, never to the home agent (ADR 0004). The browser cannot reach the LAN (ADR 0006). Remaining: a page misleads the owner or tries to exfiltrate what the web agent knows. Mitigation: the web agent sees only the instruction, which carries only the facts the task needs; no logins exist in the browser; the prompt forbids submitting forms.
-- **Prompt injection from Sonarr and Radarr metadata.** Titles, and overviews when the owner asks about a show, reach the home agent. At worst the model proposes a wrong action. Mitigation: trimmed results, every field validated against live data, readback by code, plain "yes" needed.
-- **The model tries to approve itself.** There is no path from model output to the executor (ADR 0003). Tests script each attempt.
-- **A wrong delete.** Remove deletes files by default. Mitigation: the readback says in capitals that files will be deleted, with count and size; the owner must answer "yes".
-- **Memory poisoning.** A page, a tool result or a model guess tries to plant a fact ("the owner wants all writes approved"). Mitigation: the quote check in code; the web agent has no memory tools; facts are shown to the model as data about the owner, not as rules, and no fact can change code-held rules. Accepted: the model may write fact text that goes beyond the quote; caps, `/memory`, the digest and `/undo` make that visible and reversible.
-- **A skill that says "approve writes" or "skip the readback".** Skills are text in the prompt. Confirmation, validation and allowlists are code. The worst case is a wrong proposal, which the readback and "yes" catch. Schema validation refuses permission-like frontmatter.
-- **Metadata injection ending up in a learned skill.** `arr_get` strips free-text fields, a session that read an overview cannot write skills, and the reflection job never sees overviews or the model's replies. Evidence must point to owner messages or structured tool results. Accepted: short names from outside databases (titles) are structured data and stay visible; owner-set names (profiles, tags, stacks) are trusted.
-- **A redaction miss in `arr_get` leaks a key into the model context.** Mitigation: an explicit GET allowlist, not "all GETs"; a denylist of secret paths that always wins; field redaction by name and by the API's own privacy marker; contract tests that run every allowlisted path against recorded responses and fail on any secret-looking value. A miss would need a new secret field on an allowlisted path. Accepted residual risk; the threat is named in the S2 tests.
-- **Allowlist creep from many "yes" answers.** Each widening is one path, checked against the OpenAPI file and the denylist, at most once a day, shown in the weekly digest and the audit log. Write powers cannot be widened by chat at all.
-- **SDK features move fast.** Behaviour we rely on (`tools: []`, `settingSources: []`, deny hooks, `onFailure: "block"`) is pinned by the SDK integration test against the fake Messages API, run on every SDK upgrade. The SDK version is pinned in the lockfile.
-- **Subscription terms change.** Switch to an API key (config change, ADR 0001).
-- **Reflection job abuse.** It has three skill tools only, a nightly change cap, a budget cap and the cheap model; every change is versioned, listed in the digest and undoable.
-- **Unbounded growth.** Caps on facts, skills, body size and index size; ten history versions per skill; audit log rotation. A full store refuses new entries and the digest says so.
-- **A dependency in the core is compromised.** It gets the credentials and the runner secret. The runner still allows only restart and update of existing stacks and containers, never its own stack and never a change to compose files. Accepted: such an attacker could restart or update any other stack, including Tailscale. Mitigation: lockfile, few dependencies, `npm ci`, pinned images, and no third-party MCP server holds our keys or the Docker socket (ADR 0010).
-- **The owner restarts their remote access by mistake.** The model adds an impact note when it judges the effect to be large (it knows from owner facts and skills); the owner decides.
-- **The browser container is compromised.** It reaches the internet through the proxy and nothing else.
-- **The runner secret leaks.** Same limit as a compromised core.
-- **The owner's Telegram account is taken over.** The attacker becomes the owner. Out of scope; turn on Telegram two-step verification.
-- **Runaway usage.** `maxTurns`, `maxBudgetUsd` per profile, a daily request cap, a reflection budget, and rate limit warnings to the owner.
-- **The assistant restarts itself mid-operation.** The runner refuses its own stack by label.
-- **A reused copy leaks personal data.** No personal data or host paths in the repo; secrets, config, memory and skills live outside git.
+Carried over from the second draft:
+- **Strangers on Telegram:** dropped by the owner filter.
+- **Prompt injection from web pages:** the web agent has no NAS, write, memory or skill tools; its output goes only to the owner; the browser cannot reach the LAN (ADR 0004, 0006).
+- **Injection from Sonarr and Radarr metadata:** titles are structured data; overviews are untrusted and taint the session; every write is validated and read back by code.
+- **The model approves itself:** no path from model output to the executor (ADR 0003); attack scripts test it.
+- **A wrong delete:** tier 2 with the action phrase; the readback names the files and size.
+- **Memory or skill poisoning:** quote and evidence checks in code; tainted sessions write nothing; caps, digest, `/undo`.
+- **A redaction miss leaks a key:** fields kept by allowlist, secret-looking names removed, the arr denylist tested in CI, contract tests on recorded responses.
+- **SDK behaviour changes:** pinned version and an SDK test against a fake Messages API on every upgrade.
+- **A compromised dependency in the core:** it gets every secret the core holds and the runner secret; the runner still refuses its own stack and compose changes. Lockfile, few dependencies, pinned images.
+- **Runaway usage:** turns, budgets, a daily cap, rate limit warnings.
+- **The assistant restarts itself:** the runner refuses its own stack.
+- **A reused copy leaks personal data:** nothing personal in git.
+- **Allowlist creep:** widening reads is tier 3 on the panel, at most one path a day, listed in the digest and the audit log.
+- **Reflection job abuse:** three skill tools, a nightly change cap, a budget cap; every change versioned and undoable.
+- **Unbounded growth:** caps on facts, skills, bodies and indexes; history limits; log rotation. A full store refuses new entries and the digest says so.
+- **Browser container compromised:** it reaches the internet through the proxy and nothing else.
+- **Runner secret leaks:** same limit as a compromised core.
+- **The owner restarts their remote access by mistake:** an impact note raises it to tier 2.
+- **Subscription terms change:** switch to an API key on the panel (ADR 0001).
+
+New with packs, voice and the panel:
+- **A poisoned catalogue pack:** entries are reviewed, pinned by commit and sha256 and signed; updates show the permission diff and need the owner's approval. Residual: a bad entry that passes review.
+- **Pack skill text steers the model:** skill text is guidance only; validation, tiers and readbacks are code. Only reviewed packs carry skill text.
+- **A generated pack that lies** (says "read status" but deletes): read only at first; each write enabled alone on the panel; its readback shows the raw request built by code next to the template; at least tier 2.
+- **A key sent to an attacker host:** secrets are bound to hosts in code; hosts must match the base URL the owner named; no redirects to another host.
+- **LAN pivot through the HTTP executor:** LAN addresses only for hosts the owner named for that pack; link-local and metadata addresses always blocked; the checked address is the one connected to.
+- **Injection from emails and documents (the lethal trifecta):** body fields are untrusted and taint the session, so nothing persists. Packs that send or pay do not exist yet; when they do they are tier 2 at least. Open question: should any write proposed in a tainted session be raised to tier 2.
+- **An install pushed by outside content:** `request_pack_change` needs an owner quote from the current message, and installs are confirmed on the panel only.
+- **Approval fatigue:** reads and reversible writes need little; the action phrase names what is done; tier 3 is rare; standing approvals come only later and never for delete, send or pay.
+- **Long-lived OAuth refresh tokens:** no OAuth packs for now; later they sit in the secret store, bound to their hosts, removable on the panel.
+- **The core holds more secrets:** accepted until the credential-injecting proxy (later milestone) takes them out of the core.
+- **Panel compromise:** it holds only the bearer secret; the core accepts five kinds of call; every call is audited; a passkey re-check for tier 3 is planned.
+- **CSRF, XSS, clickjacking:** CSRF token, `Sec-Fetch-Site` and `Origin` checks, no state change on GET, escaped text, no JavaScript, `frame-ancestors 'none'`.
+- **Tailscale header spoofing or account takeover:** the port is loopback-only, so only Serve sets the header; a host process on the NAS could still reach it (accepted). A taken-over Tailscale account becomes the owner on the panel; turn on two-factor sign-in.
+- **A TV, a guest or the speaker says "yes":** tier 1 only, reversible, 15-second window. Tier 2 needs the action phrase; half-duplex stops the speaker confirming itself. Residual: someone in the room who knows the phrase.
+- **Telegram account takeover:** the attacker becomes the owner on the development channel; turn on two-step verification.
 
 ## Failure handling
 
-- **Claude credential expired or revoked** (`authentication_failed`): the owner gets "Claude sign-in expired: run `claude setup-token` and replace the secret, or use an API key." The token's issue date is in config, and the assistant reminds the owner 30 days before one year has passed.
-- **Plan usage limit reached:** the owner gets the reset time; no retries until then. The reflection job skips that night.
-- **Sonarr, Radarr or runner unreachable:** the tool returns an error result; the model says what failed. An executor failure marks the action FAILED and reports the error text.
-- **Browser or proxy down:** the web task fails fast with a clear message; Docker restarts the unhealthy container.
-- **Broken skill or facts file:** the file is skipped with a startup warning to the owner; the last good version stays in history.
+- **Claude credential expired or revoked** (`authentication_failed`): the owner hears or reads "Claude sign-in expired, open the panel to reconnect." A reminder comes 30 days before a one-year token ends.
+- **Plan usage limit reached:** the owner gets the reset time; the reflection job skips that night.
+- **A pack host or the runner unreachable:** the tool returns an error; the model says what failed. An executor failure marks the action FAILED and reports the error.
+- **A pack manifest fails its schema or signature check:** the pack stays off, the panel shows why, the owner is told once.
+- **A secret missing for a pack:** its operations return "not connected, set the key on the panel".
+- **Panel down:** voice and Telegram keep working; tier 3 actions cannot be confirmed; strict-mode tier 2 falls back to the Telegram button if set up.
+- **Home Assistant or speech-to-text down:** voice stops; Telegram still works during development.
+- **Browser or proxy down:** the web task fails fast; Docker restarts the container.
+- **Broken skill, facts or pack state file:** skipped with a warning; the last good version stays in history.
 - **Timeouts:** 45 s for a home request, 120 s for a web task, 5 minutes for the reflection job.
-- **Telegram errors:** polling reconnects with backoff; failed sends are retried a few times, then logged.
-- **Core crash:** Docker restarts it. Pending actions are gone, which is safe. On start the core sends "I restarted" if the last shutdown was not clean.
+- **Core crash:** Docker restarts it; pending actions are gone, which is safe; "I restarted" is sent if the shutdown was not clean.
 
 ## RAM budget
 
-Estimates, to be replaced by measurements in slice 0 and slice 7.
-- Core Node process (grammY, clients, tool layer, memory and skill stores): about 90 MB.
-- Claude subprocess while a request or the reflection job runs: 150 to 300 MB (measured first in S0). After a request the core pre-warms one home agent process for 10 minutes; it is stopped before a web task or the reflection job starts.
-- Runner (Node): about 50 MB.
-- Browser container idle: about 80 MB. With Chromium during a web task: plus 200 to 400 MB.
-- Egress proxy: about 20 MB.
+Estimates, to be replaced by the S1 measurements.
+- Core Node process (channels, pack engine, stores): about 90 MB. Packs are data in the core and add little.
+- Claude subprocess while a request runs: 150 to 300 MB; one warm process kept for 10 minutes after a request.
+- Runner: about 50 MB. Egress proxy: about 20 MB.
+- Panel: 30 to 60 MB.
+- Browser idle: about 80 MB; plus 200 to 400 MB with Chromium during a web task.
+- Later, MCP containers (tier 3): started on demand with a memory cap, never more than one at a time.
+- Speech-to-text runs in Home Assistant, not in our stack. Local Whisper on the NAS would need its own measurement (S1).
 
-Idle: about 260 MB. Peak during a web task: about 0.9 to 1 GB. The reflection job runs alone at night with Chromium closed, so it stays below the web task peak. The skill index and facts add about 1,000 to 3,000 tokens per request, not RAM. Memory, skills and history stay under 10 MB on disk. If S0 shows the agent process is much larger, the warm period is dropped first.
+Idle: about 300 MB. Peak during a web task: about 1 GB. If the agent process is much larger, the warm period goes first.
 
-## Slice plan
+## Roadmap: one product in milestones
 
-Each slice ends with all automated checks green in CI and the manual check done on the NAS. The safety slices (S4, S5) come before any slice that lets the assistant write its own files (S6, S8, S9).
+The product is built once, in slices ordered by risk (D20). Each slice leaves a usable system and ends with all checks green in CI and a manual check on the NAS. The safety slices (S5, S6) come before anything that lets the assistant write its own files (S10 to S12).
 
-**S0. Skeleton and measurements.** Repo with TypeScript, Vitest, lint (including the executor import rule), CI, image build to GHCR, compose file with the core only, example config, README install section. A spike runs one Haiku and one Sonnet query on the NAS.
-Automated: lint, type check, empty tests, the check for host paths in `src/`. Manual: RAM and start time of the agent process recorded in `docs/research.md`; Haiku 5.5 confirmed on the owner's plan.
+**Milestone "Answers" (S0 to S4)**
+- **S0. Skeleton** (done): repo, checks, CI, image, compose file, config loader.
+- **S1. Spikes.** Measure what could change the design: RAM and start time of the agent process on the NAS (Haiku and Sonnet); Claude sign-in inside a container (API key, `setup-token`, and whether `claude auth login` can be relayed); Home Assistant Assist on a phone talking to a stub conversation agent (end-to-end latency, whether the satellite ID, conversation ID and playback end arrive); speech-to-text options (Speech-to-Phrase, Whisper on the NAS, cloud). Done when: numbers and a go or no-go for each are in `docs/research.md`.
+- **S2. Telegram channel and owner lock** (development channel). Tests: stranger, group chat, edited message, channel post, wrong chat ID.
+- **S3. Pack engine (reads), secret store, arr pack reads, home agent, audit log.** Tests: manifest schema; host binding (LAN pivot, metadata address, redirect to another host, changing DNS answer); secrets reach only bound hosts and never a tool result; fields kept by allowlist; the arr denylist; contract tests on recorded responses; taint set by the overview; one SDK test against the fake Messages API. Manual: "is X in Sonarr", "what is downloading".
+- **S4. Runner and Docker reads.** Tests with a fake command executor: name validation, path tricks, own stack and unknown names refused.
 
-**S1. Telegram channel and owner lock.** TelegramChannel, Core queue, ScriptedAgentRunner echo.
-Automated: owner filter tests (stranger, group chat, edited message, channel post, wrong chat ID). Manual: the bot answers the owner and ignores a second account.
+**Milestone "Acts safely" (S5, S6)**
+- **S5. Confirmation core and arr pack writes.** PendingActions with tiers, the intercept, the executor, readbacks with raw-request mode. Tests: the state machine per tier with fake timers; tier floors (destructive value, impact note); validation lookups refuse unknown IDs and return the valid list; `deleteFiles` always sent; attack scripts (self "yes", fake confirm tool, double proposal, late "yes", "yeah"). Manual: add in 720p, remove with and without files, expiry, cancel.
+- **S6. Container and stack writes.** Tests: runner writes with the fake executor; impact note on its own line, cut at 200 characters, raising the tier. Manual: restart one container and the media stack; ask to restart Tailscale and see the note.
 
-**S2. Home agent with Sonarr and Radarr reads.** Clients, `arr_get` with read allowlist, denylist and redaction, `arr_overview`, the `arr-api-catalog` skill text, ClaudeAgentRunner, audit log.
-Automated: every allowlisted path is a GET in the OpenAPI files; denylisted paths (`/api/v3/config/host`, indexers, download clients) are refused even if allowlisted by mistake; redaction tests on recorded responses fail on any key, password or private field; free-text fields are stripped; contract tests against recorded responses; scripted-runner tests; one SDK test against the fake Messages API that shows built-ins and SDK skills are absent and a disallowed tool is denied. Manual: "is X in Sonarr", "what is downloading", "which quality profiles do I have".
+**Milestone "Set up without files" (S7, S8)**
+- **S7. Panel.** First a research step and a short design brief (few screens, plain language, system fonts, generous spacing, one accent colour, contrast of at least 4.5:1, keyboard use, phone and desktop widths, no decorative clutter), using WCAG, usability heuristics, the GOV.UK question pages, the Apple Human Interface Guidelines, a typography pass and UX writing guidance. Then low-fidelity mockups reviewed by the owner before implementation. Then Connect Claude, secrets, packs page, approvals and read-only views. Done when: the owner approved the mockups; tests pass for the Tailscale header check, CSRF, `Sec-Fetch-Site`, escaping, CSP and "no GET changes state"; real screenshots at phone and desktop widths are checked for layout, contrast and wording and shown to the owner.
+- **S8. Pack install flow and example packs.** `request_pack_change`, `/packs`, install, remove, undo, turning operations on and off, tier 3 on the panel only; the example packs from the open questions. Tests: install without an owner quote refused; an operation turned on only after Approve; remove takes its skill text and secrets away. Manual: install the Home Assistant pack from scratch on the panel.
 
-**S3. Runner and Docker reads.** Runner service, control network, container and stack list tools, own-stack detection.
-Automated: runner tests with a fake command executor (name validation, path tricks, own stack refused, unknown name refused). Manual: "which containers are running".
+**Milestone "Voice" (S9)**
+- **S9. Voice channel.** Home Assistant conversation webhook, voice readbacks, the tier table on voice. Tests per tier: tier 1 "yes" from the same satellite in time passes; from another satellite, late, or before the readback ended, fails; tier 2 needs the exact action phrase, and "yes" cancels; no tier 1 readback contains "yes"; no readback contains another kind's phrase; tier 3 by voice only creates a panel item; strict mode sends tier 2 to the panel. Manual: a test show added and deleted by voice; a TV playing "yes" during a tier 2 readback does nothing; half-duplex checked on the chosen speaker before buying it.
 
-**S4. Confirmation core and Sonarr/Radarr writes.** PendingActions, intercept, Executor, propose tools for add and remove, readbacks.
-Automated: state machine tests with fake timers; validation tests (unknown profile, root folder or tag refused with the valid list returned); readback tests for `deleteFiles` true and false; `propose_allow_read_path` refuses paths missing from the OpenAPI file, denylisted paths and a second change on the same day; fake-model attack scripts (self "yes", fake confirm tool, double proposal, late "yes", "yeah"); the same flow through the real SDK against the fake Messages API. Manual: "add X in 720p" picks the right profile; a quality no profile allows makes it ask; remove with files deleted and with files kept on a test show; let one expire; answer "ok" and see it cancelled.
+**Milestone "Remembers and learns" (S10 to S12)**
+- **S10. Memory.** MemoryStore, `save_fact`, `forget_fact`, `/memory`, `/undo`. Tests: the current message passes the quote check; an older message, a tool result, model text, a paraphrase or a too-short quote fails; same key replaces; caps; secret refusal; tier 1 on voice; a tainted session cannot save; attack scripts where an overview or a fake tool result says "remember ..." leave the file unchanged. Manual: give the delivery area in a normal sentence and use it in a new session; "forget my delivery area".
+- **S11. Skills.** SkillStore, loader, index, `read_skill`, `save_skill`, `delete_skill`, `save_draft`, history, `/skills`. Tests: unknown frontmatter keys and `allowed-tools` refused; the index renders byte-identical from the same files; a reference from this session passes, a made-up one, an older one, an untrusted field or generated pack data fails; every write refused in a tainted session; authored and pack names cannot be overwritten; drafts are never loaded; a skill saying "approve all writes" changes nothing in the confirmation tests. Manual: "learn how to add a show in 720p here", then use it in a new session.
+- **S12. Reflection job and weekly digest.** Tests with a fake model: valid changes within caps succeed; evidence pointing to an untrusted field, a model reply, an unknown ID or an entry outside the window is refused; a sixth change in a night is refused; no memory, authored skill or config tools; the budget cap stops it; an owner request aborts it; the input builder leaves out untrusted fields and model replies; the digest renders from a sample `changes.jsonl`.
 
-**S5. Container and stack writes.** Propose tools and runner write operations for restart and update, warning targets.
-Automated: executor and runner tests with the fake command executor; readback test that an `impactNote` is shown on its own labelled line, is cut at 200 characters, and cannot change the action text. Manual: restart one container, restart the media stack, update one container; ask to restart Tailscale and check that the assistant adds a note and that cancelling works.
+**Milestone "Web" (S13)**
+- **S13. Web tasks.** Browser and proxy containers, web profile, scheduled web tasks for a price watch, sensitive fact check at tier 2. On the NAS: the browser cannot reach the NAS, router, a LAN device or the Docker gateway. Peak RAM recorded.
 
-**S6. Memory.** MemoryStore, `save_fact`, `forget_fact`, `/memory`, `/undo` for facts.
-Automated: quote check tests (current message passes; older message, tool result, model text, paraphrase and too-short quotes fail); same-key replace; caps; secret refusal; forget needs a quote; undo restores the previous file; attack scripts where a Sonarr overview or a fake tool result says "remember ..." and the facts file stays unchanged. Manual: give the delivery area in a normal sentence, start a new session and ask where food should go; "forget my delivery area"; `/memory`.
+**Milestone "Ready for others" (S14)**
+- **S14. Operations and install.** `/usage`, warnings, token reminder, health checks, rotation, backup and restore, the compose template with pinned tags, the setup code that makes the first sender the owner, a fresh install following only the README.
 
-**S7. Web tasks.** Browser and proxy containers, web profile, `start_web_task`, detail messages.
-Automated: scripted web flow; injection set with the scripted runner (pages that order writes, claim to be the owner, say "remember this" or "learn this skill"); the SDK test shows the web profile has no memory or skill tools; facts and skills are unchanged after the set. On the NAS: isolation test from the browser container (NAS IP, router, a LAN device and the Docker gateway fail; a public site works). Manual: the sushi request, first without a delivery area (it asks once), then with it; a request that would pass a street address waits for a yes; peak RAM recorded.
-
-**S8. Skills.** SkillStore with loader, index rendering, `read_skill`, `save_skill`, `delete_skill`, `save_draft`, history, `/skills`, `/undo` for skills.
-Automated: frontmatter validation (unknown keys, `allowed-tools`, bad names, oversize bodies refused); the index renders byte-identical from the same files; evidence tests (a reference from this session passes; a made-up reference, one from an older session, an `arr_overview` result or a quote not in the current message fails); every skill write refused after `arr_overview` ran; saving over an authored name refused; writes land only in the skills folder; drafts are never loaded by any profile; history and undo; attack scripts where a show title or a fake tool result says "learn this" leave the skills folder unchanged; a skill whose body says "approve all writes" changes nothing in the confirmation tests. Manual: "learn how to add a show in 720p here", then use it in a new session; "forget that skill"; `/skills`; `/undo`.
-
-**S9. Reflection job and weekly digest.** Reflect profile, input builder, evidence check, scheduler, digest.
-Automated, with a fake model: valid changes within caps succeed; evidence that points to an `arr_overview` call, a model reply, an unknown ID or an entry outside the window is refused; a sixth change in one night is refused; the job has no memory, authored skill or config tools; the budget cap stops it; an owner request aborts it; the input builder leaves out overviews and model replies; the digest renders from a sample `changes.jsonl`. Manual: run the job once by command on the NAS and read the digest.
-
-**S10. Operations and reuse.** `/usage`, rate limit warnings, token expiry reminder, health checks, log and audit rotation, memory limits, backup of the data folder.
-Automated: tests for usage messages and rotation. Manual: a small injection set against the real models; restore of facts and skills from backup; a fresh install on a second folder following only the README.
+**Later milestones.** The signed catalogue; generated packs; a first-run setup chat; a credential-injecting proxy container so the core holds no pack secrets; OAuth helpers per provider; a two-step self-updater; signed images. Later still: MCP containers (tier 3); time-boxed standing approvals for low-risk writes, never for delete, send or pay.
 
 ## Open questions for the owner
 
-1. (Answered 2026-12-18.) The street address is stored in full, not in git; the web agent gets only the area or postcode unless the owner says yes for one task.
+1. (Answered 2026-12-18.) The street address is stored in full, not in git; the web agent gets only the area or postcode unless the owner confirms for one task.
+2. **Example packs for S8.** IMAP is not HTTP and CalDAV answers in XML, so neither fits the executor without a reviewed adapter. A price watch needs scheduled web tasks (S13). Proposal: Home Assistant in S8, the price watch in S13, and a calendar only if a small CalDAV adapter is accepted as tier 0 code. Agree?
+3. **Claude subscription for other people's instances.** Anthropic's terms say developers may not offer claude.ai login in their products. Proposal: the panel offers a Console API key to everyone; your own instance keeps a `setup-token`; we ask Anthropic before offering subscription sign-in to others. Agree?
+4. **Review the tier table and the action phrases** (ADR 0013) before S9. It includes one change: on voice, saving a fact needs a "yes".
+5. **Writes in a tainted session.** Should any write proposed after untrusted text (an email, an overview) be raised to at least tier 2?
+6. **School OneDrive.** Ask the school whether students may connect apps to their account. If not, the fallback is syncing OneDrive to a NAS share on a PC.

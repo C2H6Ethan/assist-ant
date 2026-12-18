@@ -1,0 +1,51 @@
+# 0012. A small web panel for setup, packs, secrets and tier 3 approvals; not a chat
+
+Status: accepted in principle by the owner, 2026-12-18. Amends ADR 0003 (a second place that may confirm) and the design goal "the core listens on no port".
+
+## Context
+Voice is the main channel of the finished product; Telegram is for development and testing. Some things do not fit voice: connecting the Claude account, entering an API key for a pack, reviewing what a pack may do, looking at saved facts and skills. Today these mean editing files on the NAS and pasting tokens into them, which a non-technical owner cannot do. Secrets must also never pass through the model, so they cannot be typed into chat or spoken. The owner wants risky actions confirmed by voice (ADR 0013), not by opening a website, so the panel is mainly for setup.
+
+## Decision
+A small web control panel in its own container, built in its own slice after the safety slices and before the voice slice.
+
+**What it is for**, in order of importance:
+1. **Setup.** A guided "Connect Claude" page (below), and connecting integrations: install a pack, name its base URL, enter its keys.
+2. **Packs.** Installed packs and available packs with trust tier and a permission summary built by code. Install or remove creates a pending tier 3 action. Turning an operation off is immediate; turning one on is a pending tier 3 action.
+3. **Secrets.** One write-only field per pack secret, stored in the core's secret store, never shown again except the last 4 characters, never visible to the model.
+4. **Approvals**, only where voice is not used: tier 3 actions always, and tier 2 actions when the owner turned on strict mode (ADR 0013). Approve and Deny are tied to the action ID; Approve calls the same `confirm(id)` as the chat intercept, so the panel can never run a write by itself.
+5. **Read-only views:** owner facts (with delete), skills (view, delete, undo), the last 200 audit entries, usage. A strict mode switch: turning it on is immediate, turning it off is a pending tier 3 action.
+
+**Connect Claude page.** Two ways, the first one recommended:
+- **Console API key.** One write-only field. Anthropic's legal page allows customers to configure their own API key for their own use, and the Agent SDK overview asks developers to use API keys. This works for anyone, including people who do not own a computer with Claude Code.
+- **Claude subscription.** Open research item, not designed yet. Today `claude setup-token` needs a computer with Claude Code: it opens a browser sign-in and prints a one-year token. Claude Code's own login can also show a URL and accept a pasted code, so the core might run the unmodified binary's sign-in and the panel might show its URL and pass back the code. Not checked: whether that works in a container without a terminal, how long such a login lasts there, and whether it counts as a developer "intermediating" Claude.ai credentials, which the legal page forbids. Until this is settled, the owner's own instance may take a `setup-token` value in the same write-only field.
+
+**Shape and security:**
+- Plain server-rendered HTML forms, no client JavaScript. It holds no API keys of its own.
+- It talks to the core over a new internal Docker network with a bearer secret. The core accepts only: read views, create a proposal, approve or deny by action ID, set a secret (including the Claude credential), set strict mode on.
+- Reachable only through Tailscale Serve, which proxies to a port bound to loopback on the NAS. No LAN port. The panel checks the `Tailscale-User-Login` header against the owner's login from config. This is safe only while the port stays loopback-only: Tailscale strips these headers from incoming requests, but anyone who reaches the port directly can set them.
+- A CSRF token on every POST; requests with `Sec-Fetch-Site: cross-site` or a foreign `Origin` are refused; no GET changes state.
+- All untrusted text (pack descriptions, titles, audit text) is shown escaped, as plain text.
+- `Content-Security-Policy` with `script-src 'none'` and `frame-ancestors 'none'`.
+- Later: a passkey re-check before tier 3 actions.
+
+**Look and feel.** The panel must look clean, professional and simple, not like a generic template. The slice starts with a research step and a short design brief: few screens, plain language, system fonts, generous spacing, one accent colour, contrast of at least 4.5:1 for normal text (WCAG AA), everything usable by keyboard, phone and desktop widths, no decorative clutter, one task per page where possible. Sources to open in that step include WCAG, the Nielsen Norman usability heuristics, the GOV.UK design system's question pages, the Apple Human Interface Guidelines for general principles, a typography pass and UX writing guidance for the words on screen. Low-fidelity mockups go to the owner for review before any implementation. After implementation, real screenshots at phone and desktop widths are checked for layout, contrast and wording and shown to the owner. These are done-checks of the slice. The look never weakens the security design: still no JavaScript and no secrets shown.
+
+**Out of scope:** editing pack operations in the browser, editing skill text, chat in the browser, general config editing, push notifications, more than one user, public access, LAN access without Tailscale, a Home Assistant panel (maybe a link later).
+
+**Secrets never through the model:** text that looks like a secret, typed or spoken, is refused with a pointer to the panel.
+
+## Alternatives
+- **Home Assistant's frontend.** Add-on ingress exists only on Home Assistant OS ("Container installations don't have access to apps"), and a custom panel is a JavaScript web component with its own auth questions.
+- **Generic tools** (a file browser, code-server, Dockge). They edit files, not secrets bound to hosts, and they would give the owner raw access to config the core trusts.
+- **Telegram only.** Secrets typed into chat would reach the model and Telegram's servers; a non-technical owner would still edit files for the Claude credential.
+- **Approvals on the panel for every risky write.** Safe against a TV or a guest, but the owner does not want to open the phone to delete a show. Kept as strict mode (ADR 0013).
+
+## Consequences
+- One more small container, about 30 to 60 MB of RAM (estimate, to be measured).
+- The goal "the core listens on no port" becomes "the core listens on one port, on an internal network that only the panel reaches".
+- A compromised panel container could create and approve tier 3 actions. Mitigations: it holds only the bearer secret, the core accepts a short list of calls, the audit log records each one, and a passkey check is planned for tier 3.
+- If Tailscale runs in its own container, Serve must be able to reach the NAS loopback port. Not checked on this NAS.
+- The install for a non-technical owner gets simpler: no secrets folder to fill by hand (the design's install target).
+
+## Sources
+docs/research.md, D17 and D19.

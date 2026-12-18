@@ -8,25 +8,35 @@
 
 **Request**: one thing the owner asks the assistant to do.
 
-**Live data**: what Sonarr, Radarr and Docker report at the moment of a request, for example the quality profiles, root folders or stacks that exist right now.
+**Live data**: what Sonarr, Radarr, Docker or another installed pack's service reports at the moment of a request, for example the quality profiles, root folders or stacks that exist right now.
 
-**Safety limit**: a rule fixed in code or config that the model cannot change: which write kinds exist, the confirmation rules, validation against live data, which tools each part may use, size caps, warning targets and secrets handling. Everything else the model works out from live data and the owner's words.
+**Safety limit**: a rule fixed in code or config that the model cannot change: how write actions are checked, confirmed and run, the confirmation tiers, validation against live data, which hosts a pack may reach, which tools each part may use, size caps and secrets handling. Everything else the model works out from live data and the owner's words.
+
+**Fixed core**: the part of the assistant that holds every safety limit. Neither the model nor a pack can change it; only reviewed code can.
 
 **Read action**: something that only looks and changes nothing, for example searching a show, listing quality profiles, checking a queue, listing container status, browsing a menu. Runs without asking.
 
-**Write action**: something that changes the NAS or what the assistant may do. In version 1 only: add or remove a show or movie in Sonarr or Radarr, update or restart a container or a stack, and add one path to the read allowlist. Removing deletes the files too, unless the owner says to keep them. New kinds of write action come only as reviewed code, never by chat.
+**Write action**: something that changes the NAS, another service, or what the assistant may do. Each has a confirmation tier. The built-in ones: add or remove a show or movie (removing deletes the files too, unless the owner says to keep them), update or restart a container or a stack. Others come from installed packs, each turned on by the owner. ~~New kinds of write action come only as reviewed code, never by chat.~~ (Superseded: packs add them, see Pack.)
 
-**Read allowlist**: the Sonarr and Radarr read paths the assistant may use. Paths that hold secrets can never be on it. The owner can add one path a day, with a confirmation.
+**Read allowlist**: the read operations a pack offers, for example the Sonarr and Radarr paths the assistant may use. Paths that hold secrets can never be on it. The owner can add one path a day, on the panel.
 
 **Stack**: a group of containers that belong together and are managed as one, for example the media stack. Any stack on the NAS may be restarted or updated, except the assistant's own.
 
 **Pending action**: a write action that the assistant has described back to the owner and has not yet done.
 
-**Readback**: the description of a pending action sent to the owner. It is written by code from checked values, never by the model.
+**Readback**: the description of a pending action sent or spoken to the owner. It is written by code from checked values, never by the model. It always says the actual action.
 
-**Confirmation**: a plain "yes" from the owner, given within 2 minutes of a pending action. Anything else cancels it.
+**Confirmation**: the owner's go-ahead for a pending action, given the way its confirmation tier asks for. Anything else cancels it. ~~A plain "yes" within 2 minutes.~~ (Superseded by confirmation tiers; still the rule on Telegram during development.)
 
-**Channel**: a way the owner talks to the assistant, for example Telegram text now and a satellite later. The assistant behaves the same on every channel.
+**Confirmation tier**: how much confirmation a kind of action needs. Tier 0: none (reads). Tier 1: a spoken or typed "yes" (reversible actions). Tier 2: a short action phrase such as "delete it" (hard to undo). Tier 3: a tap on the panel (packs and secrets).
+
+**Action phrase**: the short words the owner says to confirm a tier 2 action, chosen by code for that kind of action, for example "delete it" or "update it".
+
+**Strict mode**: a setting that sends tier 2 actions to the panel or a Telegram button instead of the action phrase.
+
+**Second channel**: a way to confirm that is separate from the conversation the action came from, such as the panel or a Telegram button tied to one action.
+
+**Channel**: a way the owner talks to the assistant. Voice through a satellite is the main channel; Telegram text is for development and testing. The assistant behaves the same on every channel, apart from how confirmations are given.
 
 **Web task**: a request that needs the open web, such as finding a menu. Its answer goes straight to the owner and can never lead to a write action, an owner fact or a skill.
 
@@ -40,9 +50,9 @@
 
 **Learned skill**: a skill written by the assistant itself, automatically while it works, when the owner asks, or in the reflection job. It can be corrected, undone or forgotten.
 
-**Evidence**: what a learned skill may be based on: the owner's own words, or structured data (IDs, names, statuses, errors) reported by Sonarr, Radarr or Docker. Never web pages and never free-text descriptions of shows or movies from outside databases.
+**Evidence**: what a learned skill may be based on: the owner's own words, or structured data (IDs, names, statuses, errors) from built-in or catalogue packs and Docker. Never web pages, never untrusted fields, never data from generated packs.
 
-**Draft**: a proposal for a new write power that the assistant writes into a file for the owner to review and merge as code. The assistant never reads drafts back or runs them.
+**Draft**: a code suggestion the assistant writes into a file for a developer to review. The assistant never reads drafts back or runs them. Not the same as a generated pack.
 
 **Reflection job**: a short nightly run that tidies and corrects learned skills from the day's record. It cannot change anything else.
 
@@ -57,3 +67,23 @@
 **Wake word**: the word or name that makes a satellite start listening.
 
 **Impact note**: a short line the assistant adds to a readback when it judges that the action could affect the owner in a big way. It never replaces the action text and never replaces the confirmation.
+
+**Pack**: a description, in data, of one service the assistant may use: which hosts it may reach, which keys it needs, what it may read and what it may propose to change. The fixed core runs it and enforces what it says. A pack never contains code written by the assistant.
+
+**Trust tier**: how far a pack is trusted, by where it comes from. Tier 0: built in and reviewed. Tier 1: from the catalogue, reviewed and signed. Tier 2: generated. Tier 3: an outside tool server, wrapped by the core (later).
+
+**Catalogue**: a public list of reviewed, signed packs that owners can install.
+
+**Generated pack**: a pack the assistant drafts from a service's documentation at the owner's request. It starts read only, and its data never counts as evidence.
+
+**Permission summary**: the description of what a pack may do (hosts, keys, reads, writes), written by code from the pack itself and shown before install or update.
+
+**Untrusted field**: a part of a pack's answer that is free text from outside, such as a show's overview or an email body.
+
+**Tainted session**: a conversation in which an untrusted field was read. It cannot save owner facts or skills.
+
+**Panel**: the small private web page for setup: connecting the Claude account, installing packs, entering their keys, approving tier 3 actions, and viewing facts, skills and the audit log. It is not a chat.
+
+**Milestone**: a group of slices that together leave the assistant usable in a new way, for example "Voice". The product is built once, milestone by milestone.
+
+**Spike**: a short test that measures something unknown before the design depends on it.

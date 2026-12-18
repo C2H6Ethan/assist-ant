@@ -8,7 +8,7 @@ Paths are paths as the core container sees them. The host folders behind them ar
 | --- | --- |
 | `ownerTelegramId` | Your numeric Telegram user ID. The assistant answers only this account, in a private chat. |
 | `services.sonarrUrl`, `radarrUrl` | Base URLs of Sonarr and Radarr as reachable from the core container. |
-| `services.runnerUrl` | Base URL of the runner container that does Docker operations (from slice S3). |
+| `services.runnerUrl` | Base URL of the runner container that does Docker operations (from slice S4). |
 | `models.home` | Model ID for the home profile (routing, NAS reads, write proposals). Pin an exact ID, not an alias. |
 | `models.web` | Model ID for the web profile (browsing). |
 | `models.reflect` | Model ID for the nightly reflection job. |

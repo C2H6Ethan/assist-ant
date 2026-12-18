@@ -1,6 +1,6 @@
 # 0008. Code holds only safety limits; the model resolves wording against live data
 
-Status: accepted, 2026-12-18
+Status: accepted, 2026-12-18. Amended 2026-12-18 (third draft) by ADR 0011: write kinds and read operations now come from packs.
 
 ## Context
 The first draft filled add defaults (quality profile, root folder) from config, matched stack names through the model without saying what code may assume, and asked the owner to pick defaults up front. The owner wants the assistant to work things out: "download this in 720p" should lead the model to read the quality profiles and pick the matching one, not to look up a table. Others may reuse the project with different profile and stack names.
@@ -21,5 +21,12 @@ Code fixes only the safety limits: the owner filter, the confirmation state mach
 - The owner may widen the read allowlist by one path per day through a normal proposal and "yes"; code checks the path against the OpenAPI file and the denylist. New write powers come only as reviewed code through git.
 - Open question 1 of the first draft (quality profile and root folder) is closed.
 
+## Amendment 2026-12-18 (third draft)
+- ~~Code fixes ... which write kinds exist~~ and ~~New write powers come only as reviewed code through git.~~ Superseded by ADR 0011: write operations come from installed packs. Code still fixes how every write works: validation lookups against live data, the readback renderer, the confirmation tier floor, the executor and the egress rules. A pack is installed, and each write operation enabled, only by the owner on the panel (confirmation tier 3).
+- ~~One generic `arr_get(app, path, query)` per service~~ Superseded: the Sonarr and Radarr reads become read operations of the built-in arr pack, one per allowlisted GET path, each with the response fields to keep. The model calls them through the generic pack read tool. The denylist and secret redaction stay in the pack engine. The overview text becomes a field declared untrusted.
+- ~~Typed propose tools~~ Superseded: they become write operations of the arr pack, validated against live data by the lookups the manifest declares. The parameters, defaults and checks stay as described (`deleteFiles` is always sent explicitly).
+- Widening reads is confirmation tier 3 (panel only), at most one path a day.
+- The principle stands: code holds safety limits, the model resolves wording against live data.
+
 ## Sources
-docs/research.md, D12. Design: "The safety line" in docs/design.md.
+docs/research.md, D12 and D15. Design: "The safety line" in docs/design.md.
