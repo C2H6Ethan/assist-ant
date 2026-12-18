@@ -20,8 +20,6 @@
 
 **Stack**: a group of containers that belong together and are managed as one, for example the media stack. Any stack on the NAS may be restarted or updated, except the assistant's own.
 
-**Warning target**: a stack that gets an extra warning in the readback, because losing it would hurt, for example the remote access path or Dockge.
-
 **Pending action**: a write action that the assistant has described back to the owner and has not yet done.
 
 **Readback**: the description of a pending action sent to the owner. It is written by code from checked values, never by the model.
@@ -57,3 +55,5 @@
 **Satellite**: a speaker with a microphone that listens for the wake word and carries speech to and from the assistant.
 
 **Wake word**: the word or name that makes a satellite start listening.
+
+**Impact note**: a short line the assistant adds to a readback when it judges that the action could affect the owner in a big way. It never replaces the action text and never replaces the confirmation.

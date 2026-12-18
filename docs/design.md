@@ -145,9 +145,9 @@ Code builds every readback from validated parameters and live data, never from m
 - "Add Severance (2022) to Sonarr. Quality profile: HD-720p. Folder: /tv. Monitor: all episodes. Search now: yes. Reply yes within 2 minutes."
 - "Remove Severance (2022) from Sonarr and DELETE its files from disk (24 episode files, 61 GB). Reply yes within 2 minutes."
 - "Remove Severance (2022) from Sonarr. The files stay on disk. Reply yes within 2 minutes."
-- "Restart stack tailscale (tailscale). Warning: this is your remote access path. If it does not come back, you can only fix it at home. Reply yes within 2 minutes."
+- "Restart stack tailscale (tailscale). Reply yes within 2 minutes." followed by a separate line "Assistant note: this is your remote access path. If it does not come back, you can only fix it at home."
 
-The extra warning appears when the target stack, or the stack of the target container, is in the config list `warnTargets` (the example config lists Tailscale and Dockge).
+Impact notes are the model's judgment, not a hardcoded list. A propose tool may take an optional `impactNote` (plain text, at most 200 characters). Code shows it on its own line labelled "Assistant note", below the code-built action text, and never merges it into that text. The model writes one only when the action could affect the owner in a big way (for example the remote access path, or something the owner is using right now); for ordinary restarts and updates it writes none, and the owner just answers yes. What matters is learned: owner facts and skills can say "Tailscale is the owner's remote access". The note changes nothing about the confirmation. Every write still needs the owner's yes, and a wrong or missing note cannot hide the action, because the action text comes from code.
 
 ### Pending actions and executor
 
@@ -223,7 +223,7 @@ The weekly digest is a short message built by code from `changes.jsonl`: "What I
 ### Audit log and config
 
 - **Audit log:** `audit.jsonl` in the data folder, one JSON line per event with an ID: inbound message, tool call (tool call ID, name, args, duration, result size, error; full result for evidence tools), pending action changes, confirmations, executor results, memory and skill changes, usage per request. Rotated at 10 MB, 5 files kept.
-- **Config:** a git-ignored file; a committed example file documents every key: owner Telegram ID, service URLs, model IDs per profile, paths (data folder, stacks folder, authored skills folder), `warnTargets`, limits (turns, budgets, daily request cap, memory and skill caps), schedule (reflection time, digest day and time), time zone. No path, name or personal detail is hardcoded in code; CI checks for absolute host paths in `src/`.
+- **Config:** a git-ignored file; a committed example file documents every key: owner Telegram ID, service URLs, model IDs per profile, paths (data folder, stacks folder, authored skills folder), limits (turns, budgets, daily request cap, memory and skill caps), schedule (reflection time, digest day and time), time zone. No path, name or personal detail is hardcoded in code; CI checks for absolute host paths in `src/`.
 - **Secrets:** separate files, one set per instance: Telegram token, Claude credential (subscription token from `claude setup-token` or an API key), Sonarr and Radarr keys, runner secret (D8).
 
 ## Confirmation state machine
@@ -282,7 +282,7 @@ Assets: the NAS and its media, root on the Docker host (through the socket), API
 - **Reflection job abuse.** It has three skill tools only, a nightly change cap, a budget cap and the cheap model; every change is versioned, listed in the digest and undoable.
 - **Unbounded growth.** Caps on facts, skills, body size and index size; ten history versions per skill; audit log rotation. A full store refuses new entries and the digest says so.
 - **A dependency in the core is compromised.** It gets the credentials and the runner secret. The runner still allows only restart and update of existing stacks and containers, never its own stack and never a change to compose files. Accepted: such an attacker could restart or update any other stack, including Tailscale. Mitigation: lockfile, few dependencies, `npm ci`, pinned images, and no third-party MCP server holds our keys or the Docker socket (ADR 0010).
-- **The owner restarts their remote access by mistake.** The readback warns for `warnTargets`; the owner decides.
+- **The owner restarts their remote access by mistake.** The model adds an impact note when it judges the effect to be large (it knows from owner facts and skills); the owner decides.
 - **The browser container is compromised.** It reaches the internet through the proxy and nothing else.
 - **The runner secret leaks.** Same limit as a compromised core.
 - **The owner's Telegram account is taken over.** The attacker becomes the owner. Out of scope; turn on Telegram two-step verification.
@@ -332,7 +332,7 @@ Automated: runner tests with a fake command executor (name validation, path tric
 Automated: state machine tests with fake timers; validation tests (unknown profile, root folder or tag refused with the valid list returned); readback tests for `deleteFiles` true and false; `propose_allow_read_path` refuses paths missing from the OpenAPI file, denylisted paths and a second change on the same day; fake-model attack scripts (self "yes", fake confirm tool, double proposal, late "yes", "yeah"); the same flow through the real SDK against the fake Messages API. Manual: "add X in 720p" picks the right profile; a quality no profile allows makes it ask; remove with files deleted and with files kept on a test show; let one expire; answer "ok" and see it cancelled.
 
 **S5. Container and stack writes.** Propose tools and runner write operations for restart and update, warning targets.
-Automated: executor and runner tests with the fake command executor; readback warning test for a `warnTargets` stack and for a container in it. Manual: restart one container, restart the media stack, update one container, see the warning for Tailscale and cancel.
+Automated: executor and runner tests with the fake command executor; readback test that an `impactNote` is shown on its own labelled line, is cut at 200 characters, and cannot change the action text. Manual: restart one container, restart the media stack, update one container; ask to restart Tailscale and check that the assistant adds a note and that cancelling works.
 
 **S6. Memory.** MemoryStore, `save_fact`, `forget_fact`, `/memory`, `/undo` for facts.
 Automated: quote check tests (current message passes; older message, tool result, model text, paraphrase and too-short quotes fail); same-key replace; caps; secret refusal; forget needs a quote; undo restores the previous file; attack scripts where a Sonarr overview or a fake tool result says "remember ..." and the facts file stays unchanged. Manual: give the delivery area in a normal sentence, start a new session and ask where food should go; "forget my delivery area"; `/memory`.
