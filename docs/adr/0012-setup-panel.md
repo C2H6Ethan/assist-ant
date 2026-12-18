@@ -9,15 +9,16 @@ Voice is the main channel of the finished product; Telegram is for development a
 A small web control panel in its own container, built in its own slice after the safety slices and before the voice slice.
 
 **What it is for**, in order of importance:
-1. **Setup.** A guided "Connect Claude" page (below), and connecting integrations: install a pack, name its base URL, enter its keys.
+1. **Setup.** A plain "Connect Claude" page (below), and connecting integrations: install a pack, name its base URL, enter its keys.
 2. **Packs.** Installed packs and available packs with trust tier and a permission summary built by code. Install or remove creates a pending tier 3 action. Turning an operation off is immediate; turning one on is a pending tier 3 action.
 3. **Secrets.** One write-only field per pack secret, stored in the core's secret store, never shown again except the last 4 characters, never visible to the model.
 4. **Approvals**, only where voice is not used: tier 3 actions always, and tier 2 actions when the owner turned on strict mode (ADR 0013). Approve and Deny are tied to the action ID; Approve calls the same `confirm(id)` as the chat intercept, so the panel can never run a write by itself.
 5. **Read-only views:** owner facts (with delete), skills (view, delete, undo), the last 200 audit entries, usage. A strict mode switch: turning it on is immediate, turning it off is a pending tier 3 action.
 
-**Connect Claude page.** Two ways, the first one recommended:
-- **Console API key.** One write-only field. Anthropic's legal page allows customers to configure their own API key for their own use, and the Agent SDK overview asks developers to use API keys. This works for anyone, including people who do not own a computer with Claude Code.
-- **Claude subscription.** Open research item, not designed yet. Today `claude setup-token` needs a computer with Claude Code: it opens a browser sign-in and prints a one-year token. Claude Code's own login can also show a URL and accept a pasted code, so the core might run the unmodified binary's sign-in and the panel might show its URL and pass back the code. Not checked: whether that works in a container without a terminal, how long such a login lasts there, and whether it counts as a developer "intermediating" Claude.ai credentials, which the legal page forbids. Until this is settled, the owner's own instance may take a `setup-token` value in the same write-only field.
+**Connect Claude page.** Plain steps and two fields. The product offers no claude.ai login: Anthropic's legal page does not allow third-party developers to offer it, and says developers may not collect or intermediate Claude.ai credentials (research D19).
+- **Claude subscription token.** The page says: "Run `claude setup-token` on a computer with Claude Code, then paste the result here." It says where the token goes: into the core's secret store, never shown again (only the last 4 characters), never visible to the model. The owner uses their own token for their own copy; the page notes it lasts one year.
+- **Console API key.** A separate write-only field, with the same storage rules. Anthropic's legal page allows customers to configure their own API key for their own use, and the Agent SDK overview asks developers to use API keys. For other people's copies the page recommends this one: it works for anyone, including people without a computer that has Claude Code.
+- ~~Open research item: sign in to the subscription from the panel by relaying Claude Code's login URL and code.~~ Closed by the owner's decision of 2026-12-18: not offered.
 
 **Shape and security:**
 - Plain server-rendered HTML forms, no client JavaScript. It holds no API keys of its own.

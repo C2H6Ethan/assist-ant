@@ -2,7 +2,7 @@
 
 Add to this list whenever something good comes up. Nothing here is promised.
 
-- **Other model providers.** For now Anthropic only (API key or subscription token). Others could follow behind the same agent runner interface, if the safety tests pass the same way.
+- **Other model providers.** For now Anthropic only (Console API key or a `setup-token` subscription token). Others could follow behind the same agent runner interface, if the safety tests pass the same way.
 - **Create a quality profile.** A write kind for when no profile fits ("no profile allows 720p, create one?"), with a readback of the allowed qualities. Today the assistant asks instead.
 - **Questions from MCP servers.** When tier 3 MCP containers exist, servers that ask questions back could route them to the owner through the SDK's elicitation callback (not checked yet).
 - **Tool search.** Turn it on for the home profile once it has more than about ten tools.
@@ -18,9 +18,9 @@ Add to this list whenever something good comes up. Nothing here is promised.
 - **Remember past orders and what was watched.** Needs a clear source rule like owner facts have today.
 - **Usage report.** A weekly line with requests, plan usage and the slowest answers, added to the weekly digest.
 - **Self-update with a safe path.** Let the assistant update its own stack through a two-step restart that survives the core going down. Now a later milestone in the roadmap.
-- **Price watch.** "Tell me when this drops below 200 francs": a scheduled web task, answer to the owner only. Planned for S13.
-- **School files.** Reach school OneDrive files for school projects. A school account may block app consent (research D16); the fallback is syncing OneDrive to a NAS share on a PC, then a read-only file pack for that share.
-- **Calendar and email packs.** CalDAV or IMAP with an app password. Need a small reviewed adapter, since neither is plain JSON over HTTP. Email bodies would be untrusted fields.
+- **Scheduled tasks (price watch).** "Tell me when this drops below 200 francs": a generic scheduler that runs a web task or a pack read on a schedule and notifies the owner when a condition is met. Not a pack. Caps on the number of jobs and on frequency; results go through the channel; no write without the normal confirmation. Planned for S14.
+- **OneDrive files.** Reach the owner's files for school projects without moving them to the NAS. The OneDrive is the owner's personal Microsoft account, not a school tenant, so the school consent block does not apply. Should work with a one-time personal app registration (a client ID) made by the owner, then the device-code flow or the rclone route. Untested. File content is untrusted text: read in its own restricted profile with no write tools.
+- **Calendar and mail packs.** Added later as packs when the engine supports them: needs an adapter for CalDAV XML and IMAP, or Google Calendar through a personal-mode OAuth project. Mail bodies would be untrusted fields. Not in the milestones.
 - **Passkey for tier 3.** A passkey check on the panel before installs and key changes.
 - **Spoken PIN or random words.** Other tier 2 options if the action phrase proves too weak (ADR 0013).
 - **Home Assistant link to the panel.** A sidebar link in Home Assistant that opens the panel.

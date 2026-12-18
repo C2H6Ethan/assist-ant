@@ -15,12 +15,15 @@ Every write kind has a confirmation tier, fixed in code (for packs, ADR 0011 set
 | 2 | Hard to undo or wide-reaching: remove with file deletion, update a container or a stack, restart a whole stack, anything with an impact note, giving a sensitive fact to the web agent, any future send or pay | A spoken action phrase. Code builds the readback from the validated action and ends it with a short phrase for that write kind, for example: "I will delete Severance and its 61 GB of files. Say 'delete it' to confirm." The phrase must be the very next reply in the same satellite conversation, within about 30 seconds. A plain "yes" or any other sentence cancels. |
 | 3 | Install, remove or update a pack, enable a write operation, widen the read allowlist, add or change a secret | The panel only (ADR 0012). Voice and chat may ask for it; the panel shows it. Expires after about 10 minutes. |
 
+**Tainted sessions.** A write proposed in a session that read outside text (an email, a show overview, any untrusted field) is raised to at least tier 2, whatever its own tier. Code does this from the session's taint flag, so the model cannot lower it. Reason: outside text could talk the model into proposing a write, and a stray "yes" from a TV or a guest must not be enough to confirm it. Decided by the owner, 2026-12-18. A scheduled task (design, S14) that read web text follows the same rule.
+
 Action phrases are fixed per write kind and written in code, not by the model: "delete it" (remove with files), "update it" (container or stack update), "restart all" (whole stack), "share it" (a sensitive fact for the web agent). An action with an impact note uses the phrase of its kind; a tier 1 kind that gets an impact note uses "do it". Future send and pay kinds get their own phrases.
 
 Rules for the voice channel, each with a test:
 - The readback always says the actual action (what, which item, how much), so a stray "yes" does nothing for tier 2.
 - A tier 1 readback never contains the word "yes". A readback never contains the confirm phrase of another write kind.
 - Any other answer cancels a tier 1 or tier 2 action.
+- A write proposed in a tainted session is never tier 1; a test reads untrusted text, proposes an add-show write and checks that "yes" cancels it and only the action phrase confirms.
 - Half-duplex: audio captured while the assistant speaks is ignored, and listening starts only after a short quiet gap, so room echo of the readback cannot count. Code also refuses a confirmation that arrives before the readback could have finished playing. Without this the speaker could hear its own "Say 'delete it' to confirm" and confirm itself, which is the Alexa-versus-Alexa attack.
 
 **Strict mode**, a setting per instance, off by default: tier 2 goes to the panel (a tap on Approve) or to a Telegram button tied to the action ID instead of the action phrase. The speaker says it is waiting on the phone; the action expires after about 10 minutes.

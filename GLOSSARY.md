@@ -70,7 +70,7 @@
 
 **Pack**: a description, in data, of one service the assistant may use: which hosts it may reach, which keys it needs, what it may read and what it may propose to change. The fixed core runs it and enforces what it says. A pack never contains code written by the assistant.
 
-**Trust tier**: how far a pack is trusted, by where it comes from. Tier 0: built in and reviewed. Tier 1: from the catalogue, reviewed and signed. Tier 2: generated. Tier 3: an outside tool server, wrapped by the core (later).
+**Trust tier**: how far a pack is trusted, by where it comes from. Tier 0: built in and reviewed (the Sonarr and Radarr pack is the first, and optional). Tier 1: from the catalogue, reviewed and signed. Tier 2: generated. Tier 3: an outside tool server, wrapped by the core (later).
 
 **Catalogue**: a public list of reviewed, signed packs that owners can install.
 
@@ -80,7 +80,9 @@
 
 **Untrusted field**: a part of a pack's answer that is free text from outside, such as a show's overview or an email body.
 
-**Tainted session**: a conversation in which an untrusted field was read. It cannot save owner facts or skills.
+**Tainted session**: a conversation in which an untrusted field was read. It cannot save owner facts or skills, and any write proposed in it needs at least tier 2.
+
+**Scheduled task**: a core feature, not a pack. A web task or a pack read that runs on a schedule and tells the owner when a condition is met, for example a price watch. Capped in number and frequency; it never starts a write without the normal confirmation.
 
 **Panel**: the small private web page for setup: connecting the Claude account, installing packs, entering their keys, approving tier 3 actions, and viewing facts, skills and the audit log. It is not a chat.
 

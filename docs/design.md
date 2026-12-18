@@ -1,6 +1,6 @@
 # Design: nas-assistant
 
-Status: third draft, 2026-12-18. Terms follow `GLOSSARY.md`. Decisions and sources are in `docs/research.md` (D1 to D20) and `docs/adr/` (0001 to 0013). The third draft adds integration packs (ADR 0011), the setup panel (ADR 0012), confirmation tiers for voice (ADR 0013) and one roadmap in milestones instead of a "version 1" (D20).
+Status: third draft, 2026-12-18 (owner decisions on example packs, Connect Claude, tainted writes and OneDrive applied the same day). Terms follow `GLOSSARY.md`. Decisions and sources are in `docs/research.md` (D1 to D20) and `docs/adr/` (0001 to 0013). The third draft adds integration packs (ADR 0011), the setup panel (ADR 0012), confirmation tiers for voice (ADR 0013) and one roadmap in milestones instead of a "version 1" (D20).
 
 ## Goals
 
@@ -8,7 +8,7 @@ Status: third draft, 2026-12-18. Terms follow `GLOSSARY.md`. Decisions and sourc
 - Read actions run at once. Write actions run only after a confirmation the model cannot give, enforced in code, with a tier that fits the risk (ADR 0013).
 - A web page can never cause a write action, an owner fact or a skill.
 - Code hardcodes only safety limits. The model works out everything else from live data and the owner's words (ADR 0008).
-- Capabilities come as packs: data checked and run by a fixed core, never code written by the assistant (ADR 0011). The Sonarr and Radarr tools are the first pack.
+- Capabilities come as packs: data checked and run by a fixed core, never code written by the assistant (ADR 0011). The Sonarr and Radarr tools are pack 1, which anyone may skip. Apart from the pack engine nothing is a built-in feature except the fixed core, the Docker tools and the scheduler.
 - Setup needs no file editing: the Claude account, pack keys and pack choices are set on a small web panel (ADR 0012).
 - The assistant remembers owner facts and learns know-how as skills, fed only by the owner's own words or structured data (ADR 0009).
 - Anyone can run their own instance with their own Claude credential, including a person without git or command-line knowledge (target, see `README.md`).
@@ -22,7 +22,7 @@ Status: third draft, 2026-12-18. Terms follow `GLOSSARY.md`. Decisions and sourc
 - Shell, file editing or arbitrary Docker commands for the agent. Skills and packs never run code.
 - Updating the assistant's own stack from chat.
 - More than one owner per instance. Model providers other than Anthropic.
-- Packs that need OAuth, the signed catalogue, generated packs and MCP containers (later milestones, see the roadmap).
+- Packs that need OAuth (calendar and mail come later as packs, see the roadmap), the signed catalogue, generated packs and MCP containers (later milestones, see the roadmap).
 - ~~New write powers from chat or voice: they arrive only as reviewed code through git.~~ Superseded by ADR 0011: the owner installs packs and enables write operations on the panel.
 
 ## The safety line: what code fixes, what the model decides
@@ -94,7 +94,7 @@ For each inbound message, in order:
 3. Text that looks like a secret is refused with a pointer to the panel, before the model sees it.
 4. Otherwise the message joins a queue. One agent process runs at a time; at most 3 requests wait.
 
-The core starts the home agent for each request. If the home agent called `start_web_task`, the core runs the web agent after the home turn ends and sends its answer. A scheduler runs the nightly reflection job, the weekly digest and scheduled web tasks.
+The core starts the home agent for each request. If the home agent called `start_web_task`, the core runs the web agent after the home turn ends and sends its answer. A scheduler runs the nightly reflection job, the weekly digest and the owner's scheduled tasks (see "Scheduled tasks" in S14).
 
 ### Agent runner and profiles
 
@@ -131,7 +131,7 @@ The engine, for every call:
 - keeps only the declared fields, removes any field whose name looks like a key, password, secret or token, and caps results at 8 KB;
 - marks the session tainted when an untrusted field is returned; adds an evidence reference (`r1`, `r2`, ...) to structured results of tier 0 and tier 1 packs.
 
-**The arr pack** (tier 0, first pack). Read operations are the allowlisted GET paths from the official OpenAPI files: library, lookup, queue, history, calendar, quality profiles, root folders, tags, languages, custom formats, system status, disk space. The denylist stays as a CI test on the manifest: `/api/v3/config/host` and the indexer, download client, notification and import list endpoints may never appear. The `overview` operation returns the overview text, cut to 500 characters, as an untrusted field. Write operations: add show, add movie, remove show, remove movie. Their lookups check that the IDs, profile, root folder and tags exist right now, and that the item is or is not in the library. Remove always sends `deleteFiles` (default true) and the exclusion flag (default false) explicitly, because the API defaults are the opposite. The facts behind this are in D12.
+**The arr pack** (tier 0, pack 1, optional: an owner without the arr stack never installs it). Read operations are the allowlisted GET paths from the official OpenAPI files: library, lookup, queue, history, calendar, quality profiles, root folders, tags, languages, custom formats, system status, disk space. The denylist stays as a CI test on the manifest: `/api/v3/config/host` and the indexer, download client, notification and import list endpoints may never appear. The `overview` operation returns the overview text, cut to 500 characters, as an untrusted field. Write operations: add show, add movie, remove show, remove movie. Their lookups check that the IDs, profile, root folder and tags exist right now, and that the item is or is not in the library. Remove always sends `deleteFiles` (default true) and the exclusion flag (default false) explicitly, because the API defaults are the opposite. The facts behind this are in D12.
 
 **Docker tools** stay built-in code: `docker_list_containers()`, `docker_list_stacks()`, `propose_restart_container({ name })`, `propose_update_container({ name })`, `propose_restart_stack({ stack })`, `propose_update_stack({ stack })`. Validation: the name exists right now and is not the assistant's own stack.
 
@@ -177,7 +177,7 @@ Playwright MCP container, headless Chromium, `--isolated`, `--idle-timeout`, `--
 
 ### Panel (separate container)
 
-Mainly for setup (ADR 0012): a guided Connect Claude page (Console API key first; subscription sign-in is an open research item, D19), installing and reviewing packs with a permission summary built by code, one write-only field per pack secret (shown again only as the last 4 characters), approvals for tier 3 and strict-mode tier 2, and read-only views of facts, skills, the last 200 audit entries and usage. Plain HTML forms, no JavaScript, no keys of its own. The core accepts from it only: read views, create a proposal, approve or deny by action ID, set a secret, turn strict mode on. Reached only through Tailscale Serve on a loopback port; it checks `Tailscale-User-Login` against the owner's login; CSRF token, `Sec-Fetch-Site` and `Origin` checks, escaped text, CSP `script-src 'none'` and `frame-ancestors 'none'`. It must look clean, professional and simple (design brief and mockups first, see S7).
+Mainly for setup (ADR 0012): a plain Connect Claude page (steps for `claude setup-token`, a field for the token, a separate Console API key field; no claude.ai login, D19), installing and reviewing packs with a permission summary built by code, one write-only field per pack secret (shown again only as the last 4 characters), approvals for tier 3 and strict-mode tier 2, and read-only views of facts, skills, the last 200 audit entries and usage. Plain HTML forms, no JavaScript, no keys of its own. The core accepts from it only: read views, create a proposal, approve or deny by action ID, set a secret, turn strict mode on. Reached only through Tailscale Serve on a loopback port; it checks `Tailscale-User-Login` against the owner's login; CSRF token, `Sec-Fetch-Site` and `Origin` checks, escaped text, CSP `script-src 'none'` and `frame-ancestors 'none'`. It must look clean, professional and simple (design brief and mockups first, see S7).
 
 ### Memory: owner facts
 
@@ -240,6 +240,7 @@ Nightly, if idle, the reflect profile runs once on code-built input: owner messa
 Rules, each covered by a test:
 - "Yes" means the text, trimmed, lowercased, one trailing "." or "!" removed, equals `yes`. The action phrase is matched the same way. "Yeah", "ok" or a "yes" to a tier 2 action cancel.
 - Voice: the reply must come from the same satellite and conversation, after the readback finished playing and a short quiet gap (half-duplex). A tier 1 readback never contains "yes"; no readback contains another kind's phrase.
+- A write proposed in a tainted session (after an email, a show overview or any untrusted field) is raised to at least tier 2, whatever its own tier. Code does this from the session's taint flag, not from the model.
 - Only an Inbound or a panel approve can confirm. Agent output is never fed back into the intercept.
 - Expiry is checked by clock at confirmation time. PENDING to CONFIRMED happens once.
 - One pending action at a time; a new proposal while one waits is refused, and the assistant says what is waiting.
@@ -290,7 +291,7 @@ New with packs, voice and the panel:
 - **A generated pack that lies** (says "read status" but deletes): read only at first; each write enabled alone on the panel; its readback shows the raw request built by code next to the template; at least tier 2.
 - **A key sent to an attacker host:** secrets are bound to hosts in code; hosts must match the base URL the owner named; no redirects to another host.
 - **LAN pivot through the HTTP executor:** LAN addresses only for hosts the owner named for that pack; link-local and metadata addresses always blocked; the checked address is the one connected to.
-- **Injection from emails and documents (the lethal trifecta):** body fields are untrusted and taint the session, so nothing persists. Packs that send or pay do not exist yet; when they do they are tier 2 at least. Open question: should any write proposed in a tainted session be raised to tier 2.
+- **Injection from emails and documents (the lethal trifecta):** body fields are untrusted and taint the session, so nothing persists. Packs that send or pay do not exist yet; when they do they are tier 2 at least. Decided: a write proposed in a tainted session is at least tier 2 (ADR 0013), so a stray "yes" cannot confirm it.
 - **An install pushed by outside content:** `request_pack_change` needs an owner quote from the current message, and installs are confirmed on the panel only.
 - **Approval fatigue:** reads and reversible writes need little; the action phrase names what is done; tier 3 is rare; standing approvals come only later and never for delete, send or pay.
 - **Long-lived OAuth refresh tokens:** no OAuth packs for now; later they sit in the secret store, bound to their hosts, removable on the panel.
@@ -334,7 +335,7 @@ The product is built once, in slices ordered by risk (D20). Each slice leaves a 
 
 **Milestone "Answers" (S0 to S4)**
 - **S0. Skeleton** (done): repo, checks, CI, image, compose file, config loader.
-- **S1. Spikes.** Measure what could change the design: RAM and start time of the agent process on the NAS (Haiku and Sonnet); Claude sign-in inside a container (API key, `setup-token`, and whether `claude auth login` can be relayed); Home Assistant Assist on a phone talking to a stub conversation agent (end-to-end latency, whether the satellite ID, conversation ID and playback end arrive); speech-to-text options (Speech-to-Phrase, Whisper on the NAS, cloud). Done when: numbers and a go or no-go for each are in `docs/research.md`.
+- **S1. Spikes.** Measure what could change the design: RAM and start time of the agent process on the NAS (Haiku and Sonnet); Claude credentials inside a container (a Console API key and a `setup-token` value); Home Assistant Assist on a phone talking to a stub conversation agent (end-to-end latency, whether the satellite ID, conversation ID and playback end arrive); speech-to-text options (Speech-to-Phrase, Whisper on the NAS, cloud). Done when: numbers and a go or no-go for each are in `docs/research.md`.
 - **S2. Telegram channel and owner lock** (development channel). Tests: stranger, group chat, edited message, channel post, wrong chat ID.
 - **S3. Pack engine (reads), secret store, arr pack reads, home agent, audit log.** Tests: manifest schema; host binding (LAN pivot, metadata address, redirect to another host, changing DNS answer); secrets reach only bound hosts and never a tool result; fields kept by allowlist; the arr denylist; contract tests on recorded responses; taint set by the overview; one SDK test against the fake Messages API. Manual: "is X in Sonarr", "what is downloading".
 - **S4. Runner and Docker reads.** Tests with a fake command executor: name validation, path tricks, own stack and unknown names refused.
@@ -345,7 +346,7 @@ The product is built once, in slices ordered by risk (D20). Each slice leaves a 
 
 **Milestone "Set up without files" (S7, S8)**
 - **S7. Panel.** First a research step and a short design brief (few screens, plain language, system fonts, generous spacing, one accent colour, contrast of at least 4.5:1, keyboard use, phone and desktop widths, no decorative clutter), using WCAG, usability heuristics, the GOV.UK question pages, the Apple Human Interface Guidelines, a typography pass and UX writing guidance. Then low-fidelity mockups reviewed by the owner before implementation. Then Connect Claude, secrets, packs page, approvals and read-only views. Done when: the owner approved the mockups; tests pass for the Tailscale header check, CSRF, `Sec-Fetch-Site`, escaping, CSP and "no GET changes state"; real screenshots at phone and desktop widths are checked for layout, contrast and wording and shown to the owner.
-- **S8. Pack install flow and example packs.** `request_pack_change`, `/packs`, install, remove, undo, turning operations on and off, tier 3 on the panel only; the example packs from the open questions. Tests: install without an owner quote refused; an operation turned on only after Approve; remove takes its skill text and secrets away. Manual: install the Home Assistant pack from scratch on the panel.
+- **S8. Pack install flow and example packs.** `request_pack_change`, `/packs`, install, remove, undo, turning operations on and off, tier 3 on the panel only; one non-media example pack, Home Assistant, to prove the engine. Tests: install without an owner quote refused; an operation turned on only after Approve; remove takes its skill text and secrets away. Manual: install the Home Assistant pack from scratch on the panel.
 
 **Milestone "Voice" (S9)**
 - **S9. Voice channel.** Home Assistant conversation webhook, voice readbacks, the tier table on voice. Tests per tier: tier 1 "yes" from the same satellite in time passes; from another satellite, late, or before the readback ended, fails; tier 2 needs the exact action phrase, and "yes" cancels; no tier 1 readback contains "yes"; no readback contains another kind's phrase; tier 3 by voice only creates a panel item; strict mode sends tier 2 to the panel. Manual: a test show added and deleted by voice; a TV playing "yes" during a tier 2 readback does nothing; half-duplex checked on the chosen speaker before buying it.
@@ -355,19 +356,22 @@ The product is built once, in slices ordered by risk (D20). Each slice leaves a 
 - **S11. Skills.** SkillStore, loader, index, `read_skill`, `save_skill`, `delete_skill`, `save_draft`, history, `/skills`. Tests: unknown frontmatter keys and `allowed-tools` refused; the index renders byte-identical from the same files; a reference from this session passes, a made-up one, an older one, an untrusted field or generated pack data fails; every write refused in a tainted session; authored and pack names cannot be overwritten; drafts are never loaded; a skill saying "approve all writes" changes nothing in the confirmation tests. Manual: "learn how to add a show in 720p here", then use it in a new session.
 - **S12. Reflection job and weekly digest.** Tests with a fake model: valid changes within caps succeed; evidence pointing to an untrusted field, a model reply, an unknown ID or an entry outside the window is refused; a sixth change in a night is refused; no memory, authored skill or config tools; the budget cap stops it; an owner request aborts it; the input builder leaves out untrusted fields and model replies; the digest renders from a sample `changes.jsonl`.
 
-**Milestone "Web" (S13)**
-- **S13. Web tasks.** Browser and proxy containers, web profile, scheduled web tasks for a price watch, sensitive fact check at tier 2. On the NAS: the browser cannot reach the NAS, router, a LAN device or the Docker gateway. Peak RAM recorded.
+**Milestone "Web" (S13, S14)**
+- **S13. Web tasks.** Browser and proxy containers, web profile, sensitive fact check at tier 2. On the NAS: the browser cannot reach the NAS, router, a LAN device or the Docker gateway. Peak RAM recorded.
+- **S14. Scheduled tasks.** A core feature, not a pack: "run this web task or pack read on a schedule and tell me when a condition is met" (a price watch is one use). Any pack read or web task can be scheduled. Caps in code: a maximum number of jobs, a minimum interval, a daily cost budget. The result goes only to the owner through the channel. A scheduled task never triggers a write: if something should change, the assistant sends a normal proposal that needs the usual confirmation, and a session that read web text is tainted (tier 2 at least). Create, list and delete jobs by voice or chat; creating one is tier 1. Tests: caps refuse the extra job and a too-short interval; a job cannot start a write by itself; a result built from page text reaches no write tool; deleting a job stops it. Manual: a price watch on one shop page.
 
-**Milestone "Ready for others" (S14)**
-- **S14. Operations and install.** `/usage`, warnings, token reminder, health checks, rotation, backup and restore, the compose template with pinned tags, the setup code that makes the first sender the owner, a fresh install following only the README.
+**Milestone "Ready for others" (S15)**
+- **S15. Operations and install.** `/usage`, warnings, token reminder, health checks, rotation, backup and restore, the compose template with pinned tags, the setup code that makes the first sender the owner, a fresh install following only the README.
 
-**Later milestones.** The signed catalogue; generated packs; a first-run setup chat; a credential-injecting proxy container so the core holds no pack secrets; OAuth helpers per provider; a two-step self-updater; signed images. Later still: MCP containers (tier 3); time-boxed standing approvals for low-risk writes, never for delete, send or pay.
+**Later milestones.** Calendar and mail, added as packs when the engine supports them (needs an adapter for CalDAV XML and IMAP, or Google Calendar through a personal-mode OAuth project); OneDrive files, as a read-only pack in its own restricted profile (untested, see `docs/ideas.md`); the signed catalogue; generated packs; a first-run setup chat; a credential-injecting proxy container so the core holds no pack secrets; OAuth helpers per provider; a two-step self-updater; signed images. Later still: MCP containers (tier 3); time-boxed standing approvals for low-risk writes, never for delete, send or pay.
 
 ## Open questions for the owner
 
-1. (Answered 2026-12-18.) The street address is stored in full, not in git; the web agent gets only the area or postcode unless the owner confirms for one task.
-2. **Example packs for S8.** IMAP is not HTTP and CalDAV answers in XML, so neither fits the executor without a reviewed adapter. A price watch needs scheduled web tasks (S13). Proposal: Home Assistant in S8, the price watch in S13, and a calendar only if a small CalDAV adapter is accepted as tier 0 code. Agree?
-3. **Claude subscription for other people's instances.** Anthropic's terms say developers may not offer claude.ai login in their products. Proposal: the panel offers a Console API key to everyone; your own instance keeps a `setup-token`; we ask Anthropic before offering subscription sign-in to others. Agree?
-4. **Review the tier table and the action phrases** (ADR 0013) before S9. It includes one change: on voice, saving a fact needs a "yes".
-5. **Writes in a tainted session.** Should any write proposed after untrusted text (an email, an overview) be raised to at least tier 2?
-6. **School OneDrive.** Ask the school whether students may connect apps to their account. If not, the fallback is syncing OneDrive to a NAS share on a PC.
+Answered on 2026-12-18 and struck through, except question 4, which is still open.
+
+1. ~~Street address and the web agent.~~ The street address is stored in full, not in git; the web agent gets only the area or postcode unless the owner confirms for one task.
+2. ~~Example packs for S8.~~ Answered: Home Assistant is the only non-media example pack, in S8. No calendar or IMAP pack is planned in the milestones; they come later as packs when the engine supports them. The price watch is not a pack: it is scheduled tasks, a core feature in S14.
+3. ~~Claude subscription for other people's instances.~~ Answered: other people's copies use a Console API key only. The panel offers no claude.ai login. We ask Anthropic before ever offering subscription sign-in. The owner's own instance may paste a `claude setup-token` value.
+4. **Review the tier table and the action phrases** (ADR 0013) before S9. It includes one change: on voice, saving a fact needs a "yes". Still open.
+5. ~~Writes in a tainted session.~~ Answered: yes, at least tier 2 (ADR 0013).
+6. ~~School OneDrive.~~ Closed: the OneDrive is the owner's personal Microsoft account, so there is nothing to ask a school. See `docs/ideas.md`.
