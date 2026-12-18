@@ -16,6 +16,12 @@
 
 **Confirmation**: a plain "yes" from the owner, given within 2 minutes of a pending action. Anything else cancels it.
 
+**Channel**: a way the owner talks to the assistant, for example Telegram text now and a satellite later. The assistant behaves the same on every channel.
+
+**Web task**: a request that needs the open web, such as finding a menu. Its answer goes straight to the owner and can never lead to a write action.
+
+**Audit log**: the record of every tool call, every pending action and every confirmation, kept so the owner can see what the assistant did and why.
+
 **Notes**: a plain text file with things the assistant should know about the owner, such as the delivery area and food preferences. The owner can read and edit it.
 
 **Ideas**: the running list of future features, kept so they are not forgotten.

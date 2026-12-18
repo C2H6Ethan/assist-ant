@@ -1,0 +1,22 @@
+# 0004. Web content never reaches the agent that can propose writes
+
+Status: accepted, 2026-12-18
+
+## Context
+A web page the agent reads must never be able to cause a write. Confirmation (ADR 0003) is the last guard, but a page could still try to steer the agent into proposing a harmful action and phrasing it so the owner says yes.
+
+## Decision
+Two agent profiles in separate sessions. The home agent has NAS read tools, write proposals and a `start_web_task` tool, but no browser and no web search. The web agent has the browser and web search, and no NAS tools and no write tools. When a request needs the web, the home agent hands over an instruction and ends its turn. The web agent then runs, and code sends its answer straight to the owner. The home agent only learns that a web task ran and what it was asked, never what the pages said.
+
+## Alternatives
+- **One agent with all tools, relying on confirmation.** Simplest, but injected text would sit in the same context as the write tools.
+- **Browsing as a subagent.** The subagent's report flows back into the parent's context.
+- **Block write tools for the rest of a session after any browsing.** Works, but confusing when the owner switches topic in the same chat.
+
+## Consequences
+- A request like "add the movie that article mentions" takes two steps: the owner reads the web answer, then asks for the add. This is on purpose.
+- Only one agent process runs at a time, which also keeps memory down.
+- Sonarr and Radarr metadata (titles, overviews from TVDB and TMDB) is also outside text, and it does reach the home agent. The tools pass only titles, years and IDs, and confirmation covers the rest.
+
+## Sources
+docs/research.md, D2 and D6. Threat model in docs/design.md.
