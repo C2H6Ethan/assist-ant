@@ -1,0 +1,6 @@
+.env
+*.local.*
+config/local/
+node_modules/
+dist/
+notes.md
