@@ -4,6 +4,8 @@
 
 **Instance**: one running copy of the assistant with its own config, its own credentials and one owner. Other people may run their own instance from the same repo.
 
+**Harness**: the reusable, platform-neutral core: channels, agent runner, confirmation, pack engine, secret store, memory, scheduler, audit log and panel. It knows nothing about media or Docker. Everything else is a pack or a plug-in.
+
 **Assistant**: the whole system the owner talks to, by text or voice.
 
 **Request**: one thing the owner asks the assistant to do.
@@ -12,13 +14,17 @@
 
 **Safety limit**: a rule fixed in code or config that the model cannot change: how write actions are checked, confirmed and run, the confirmation tiers, validation against live data, which hosts a pack may reach, which tools each part may use, size caps and secrets handling. Everything else the model works out from live data and the owner's words.
 
-**Fixed core**: the part of the assistant that holds every safety limit. Neither the model nor a pack can change it; only reviewed code can.
+**Fixed core**: the part of the harness that holds every safety limit, with two seams (platform adapter, audio devices). Neither the model nor a pack can change it; only reviewed code can.
 
 **Read action**: something that only looks and changes nothing, for example searching a show, listing quality profiles, checking a queue, listing container status, browsing a menu. Runs without asking.
 
-**Write action**: something that changes the NAS, another service, or what the assistant may do. Each has a confirmation tier. The built-in ones: add or remove a show or movie (removing deletes the files too, unless the owner says to keep them), update or restart a container or a stack. Others come from installed packs, each turned on by the owner. ~~New kinds of write action come only as reviewed code, never by chat.~~ (Superseded: packs add them, see Pack.)
+**Write action**: something that changes a service, the host, or what the assistant may do. Each has a confirmation tier. Examples from packs: add or remove a show or movie (the arr pack; removing deletes the files too, unless the owner says to keep them), update or restart a container or a stack (the Docker host-control pack). Every write comes from an installed pack and is turned on by the owner. ~~New kinds of write action come only as reviewed code, never by chat.~~ (Superseded: packs add them, see Pack.)
 
 **Read allowlist**: the read operations a pack offers, for example the Sonarr and Radarr paths the assistant may use. Paths that hold secrets can never be on it. The owner can add one path a day, on the panel.
+
+**Platform adapter**: the seam that hides the operating system: service manager, secret backend (Keychain, Credential Manager, a file on Linux) and sandbox backend (Docker, else `srt`, else web tasks off).
+
+**Host control pack**: a platform-specific tier 0 pack with reviewed code that restarts or updates services on the host. Off until enabled on the panel. The Docker one comes first. It refuses the assistant's own stack.
 
 **Stack**: a group of containers that belong together and are managed as one, for example the media stack. Any stack on the NAS may be restarted or updated, except the assistant's own.
 
@@ -26,7 +32,7 @@
 
 **Readback**: the description of a pending action sent or spoken to the owner. It is written by code from checked values, never by the model. It always says the actual action.
 
-**Confirmation**: the owner's go-ahead for a pending action, given the way its confirmation tier asks for. Anything else cancels it. ~~A plain "yes" within 2 minutes.~~ (Superseded by confirmation tiers; still the rule on Telegram during development.)
+**Confirmation**: the owner's go-ahead for a pending action. It makes sure the owner knows something will change and means it. given the way its confirmation tier asks for. Anything else cancels it. ~~A plain "yes" within 2 minutes.~~ (Superseded by confirmation tiers; still the rule on Telegram during development.)
 
 **Confirmation tier**: how much confirmation a kind of action needs. Tier 0: none (reads). Tier 1: a spoken or typed "yes" (reversible actions). Tier 2: a short action phrase such as "delete it" (hard to undo). Tier 3: a tap on the panel (packs and secrets).
 
@@ -36,7 +42,7 @@
 
 **Second channel**: a way to confirm that is separate from the conversation the action came from, such as the panel or a Telegram button tied to one action.
 
-**Channel**: a way the owner talks to the assistant. Voice through a satellite is the main channel; Telegram text is for development and testing. The assistant behaves the same on every channel, apart from how confirmations are given.
+**Channel**: a way the owner talks to the assistant. Voice is the main channel, starting with the Talk page; Telegram text is for development and testing. The assistant behaves the same on every channel, apart from how confirmations are given.
 
 **Web task**: a request that needs the open web, such as finding a menu. Its answer goes straight to the owner and can never lead to a write action, an owner fact or a skill.
 
@@ -62,7 +68,17 @@
 
 **Ideas**: the running list of future features, kept so they are not forgotten.
 
-**Satellite**: a speaker with a microphone that listens for the wake word and carries speech to and from the assistant.
+**Satellite**: a speaker with a microphone that listens for the wake word and carries speech to and from the assistant. Our own satellite program runs on a Mac, PC or Raspberry Pi.
+
+**Room**: a set of audio inputs paired with the audio outputs they can hear. A voice confirmation is bound to the room it was asked in.
+
+**Audio input**: a plug-in that gives utterances with timestamps: a browser microphone, a satellite, a Home Assistant voice device.
+
+**Audio output**: a plug-in that plays audio and reports when playback started and, if it can, ended. Its delay is measured on the Devices page.
+
+**Talk page**: the browser or phone page with push-to-talk. The first voice interface. It is the one panel page that uses JavaScript, on its own path or origin.
+
+**Devices page**: the panel page that lists audio inputs and outputs, picks rooms, tests sound, calibrates delay and chooses the speech engine.
 
 **Wake word**: the word or name that makes a satellite start listening.
 
@@ -70,7 +86,7 @@
 
 **Pack**: a description, in data, of one service the assistant may use: which hosts it may reach, which keys it needs, what it may read and what it may propose to change. The fixed core runs it and enforces what it says. A pack never contains code written by the assistant.
 
-**Trust tier**: how far a pack is trusted, by where it comes from. Tier 0: built in and reviewed (the Sonarr and Radarr pack is the first, and optional). Tier 1: from the catalogue, reviewed and signed. Tier 2: generated. Tier 3: an outside tool server, wrapped by the core (later).
+**Trust tier**: how far a pack is trusted, by where it comes from. Tier 0: shipped with the app and reviewed, such as host-control packs. Tier 1: from the catalogue, reviewed and signed (the Sonarr and Radarr pack is one, and the CI reference pack). Tier 2: generated. Tier 3: an outside tool server, wrapped by the core (later).
 
 **Catalogue**: a public list of reviewed, signed packs that owners can install.
 
@@ -84,7 +100,7 @@
 
 **Scheduled task**: a core feature, not a pack. A web task or a pack read that runs on a schedule and tells the owner when a condition is met, for example a price watch. Capped in number and frequency; it never starts a write without the normal confirmation.
 
-**Panel**: the small private web page for setup: connecting the Claude account, installing packs, entering their keys, approving tier 3 actions, and viewing facts, skills and the audit log. It is not a chat.
+**Panel**: the small private web page for setup (setup pages without JavaScript; the Talk page is the exception): connecting the Claude account, installing packs, entering their keys, approving tier 3 actions, and viewing facts, skills and the audit log. It is not a chat.
 
 **Milestone**: a group of slices that together leave the assistant usable in a new way, for example "Voice". The product is built once, milestone by milestone.
 

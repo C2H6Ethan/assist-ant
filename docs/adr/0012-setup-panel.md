@@ -1,6 +1,6 @@
 # 0012. A small web panel for setup, packs, secrets and tier 3 approvals; not a chat
 
-Status: accepted in principle by the owner, 2026-12-18. Amends ADR 0003 (a second place that may confirm) and the design goal "the core listens on no port".
+Status: accepted in principle by the owner, 2026-12-18. Amends ADR 0003 (a second place that may confirm) and the design goal "the core listens on no port". Amended 2026-12-19 (fourth draft): localhost, claim code, Talk and Devices pages, gallery, backup, native update.
 
 ## Context
 Voice is the main channel of the finished product; Telegram is for development and testing. Some things do not fit voice: connecting the Claude account, entering an API key for a pack, reviewing what a pack may do, looking at saved facts and skills. Today these mean editing files on the NAS and pasting tokens into them, which a non-technical owner cannot do. Secrets must also never pass through the model, so they cannot be typed into chat or spoken. The owner wants risky actions confirmed by voice (ADR 0013), not by opening a website, so the panel is mainly for setup.
@@ -47,6 +47,16 @@ A small web control panel in its own container, built in its own slice after the
 - A compromised panel container could create and approve tier 3 actions. Mitigations: it holds only the bearer secret, the core accepts a short list of calls, the audit log records each one, and a passkey check is planned for tier 3.
 - If Tailscale runs in its own container, Serve must be able to reach the NAS loopback port. Not checked on this NAS.
 - The install for a non-technical owner gets simpler: no secrets folder to fill by hand (the design's install target).
+
+## Amendment 2026-12-19 (fourth draft)
+- **Localhost.** The panel also works on `localhost` of the machine it runs on. Tailscale becomes optional: it is the way to reach the panel from a phone with HTTPS (research D24).
+- **Claiming the panel.** The owner claims the panel with a one-time code, shown in the menu bar or tray helper, or in the container log on the NAS. The code is spent on first use. ~~The panel checks `Tailscale-User-Login` against the owner's login~~ is now one of two ways to identify the owner: the Tailscale header where Tailscale serves the panel, the claimed session cookie otherwise.
+- **Talk page.** A page with JavaScript for push-to-talk, on its own path or origin with `script-src 'self'`. ~~CSP `script-src 'none'`~~ stays for the setup pages only; it would otherwise forbid the Talk page. The Talk page holds no secrets and can only send the owner's text to the core like a channel. The Connect Claude page, secrets, packs and approvals stay script-free.
+- **Devices page.** Lists every audio input and output with machine, type and online state; a room picker; a play-test-sound button and a live mic level; a calibration button that plays a tone and measures whether and when the chosen microphone hears it; speech engine choice with a plain line on privacy and cost; push-to-talk or wake word (ADR 0016). It also shows the sandbox self-test result (ADR 0006).
+- **Pack gallery.** Moves from "later" to required before the sibling uses the product. It still depends on the signed catalogue.
+- **Backup.** A button that makes one file with facts, skills, pack choices and the audit log. Secrets are left out or the file is locked with a passphrase (the choice is open).
+- **Native update.** Updates of a native install start from the tray helper and run outside the agent's reach, so the assistant cannot update or restart itself (ADR 0007).
+- **Risk.** A script-bearing page is a new surface. Its CSP, an origin separate from the setup pages and the "no secrets on it" rule are tested; the S7 slice gets these tests.
 
 ## Sources
 docs/research.md, D17 and D19.

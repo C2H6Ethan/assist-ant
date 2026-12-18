@@ -1,6 +1,6 @@
 # 0011. Capabilities come as integration packs: data run by a fixed core, never code from the assistant
 
-Status: accepted in principle by the owner, 2026-12-18. Amends ADR 0008 (write kinds), ADR 0009 (evidence and taint) and ADR 0010 (third-party MCP servers).
+Status: accepted in principle by the owner, 2026-12-18. Amends ADR 0008 (write kinds), ADR 0009 (evidence and taint) and ADR 0010 (third-party MCP servers). Amended 2026-12-19 (fourth draft) by ADR 0014 and ADR 0017.
 
 ## Context
 The first and second drafts planned Sonarr, Radarr and Docker tools written in code, with the rule that new powers arrive only as reviewed code through git. The owner wants other people, for example a sibling without git knowledge, to run their own instance and add what they need: Home Assistant, a calendar, files. Packs are data that the owner or a sibling adds as needed. Many will not want the arr stack at all. They need a way to add a capability without writing code, and the rules of ADR 0003 and ADR 0004 must still hold.
@@ -53,5 +53,11 @@ The model reaches packs through two generic tools: one runs a read operation, on
 - OAuth providers are hard for a self-hosted assistant (research D16). Services with API keys or app passwords come first.
 - The core holds more secrets until the credential-injecting proxy exists. Listed in the threat model.
 
+## Amendment 2026-12-19 (fourth draft)
+- ~~The Sonarr and Radarr pack is pack 1; it ships in the image but anyone may skip it.~~ Superseded by ADR 0014: it is an ordinary tier 1 catalogue pack, no longer in the image, and stays the CI reference pack. Tier 0 now means reviewed code and manifests shipped with the app, such as the host-control packs (ADR 0015).
+- The manifest language gains lookups with names, parameter rules into lookups, readback templates over lookup fields, a fixed filter set and marked fixed destructive parameters (ADR 0014).
+- The "Never" rule stands. What happens for services that do not fit declarative packs is in ADR 0017.
+- The staging text above is still true for order of work, except that the arr pack is no longer needed before the engine: the engine is built against a small non-media test pack.
+
 ## Sources
-docs/research.md, D15 and D16. Threat model in docs/design.md.
+docs/research.md, D15, D16, D21 and D26. Threat model in docs/design.md.

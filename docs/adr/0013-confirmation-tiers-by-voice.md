@@ -1,9 +1,9 @@
 # 0013. Confirmation tiers: a spoken yes, a spoken action phrase, or the panel
 
-Status: proposed default, agreed in principle by the owner, 2026-12-18; the owner reviews the table before the voice slice. Amends ADR 0003.
+Status: proposed default, agreed in principle by the owner, 2026-12-18; the owner reviews the table before the voice slice. Amends ADR 0003. Amended 2026-12-19 (fourth draft) by ADR 0016.
 
 ## Context
-ADR 0003 has one rule: a plain "yes" from the owner's chat within 2 minutes. Voice is the main channel of the finished product, and voice is weaker: a satellite is not signed in to an account, and Home Assistant says it "can't tell who is speaking". A TV, a guest or the speaker itself can say "yes". Research showed a smart speaker can be made to run commands from audio it plays itself (Alexa versus Alexa). Google's smart home rules ask for a PIN, not a plain acknowledgement, for sensitive actions such as unlocking a door. The owner does not want to open the phone to confirm a delete; voice confirmation is the goal.
+ADR 0003 has one rule: a plain "yes" from the owner's chat within 2 minutes. Voice is the main channel of the finished product, and voice is weaker: a satellite is not signed in to an account, and Home Assistant says it "can't tell who is speaking". The first aim of a confirmation is that the owner knows something is about to change and means it. A second, smaller aim is that a stray "yes" from a TV, a guest or the speaker itself does not count. Research showed a smart speaker can be made to run commands from audio it plays itself (Alexa versus Alexa). Google's smart home rules ask for a PIN, not a plain acknowledgement, for sensitive actions such as unlocking a door. The owner does not want to open the phone to confirm a delete; voice confirmation is the goal.
 
 ## Decision
 Every write kind has a confirmation tier, fixed in code (for packs, ADR 0011 sets the floor rule). `PendingAction` gains a tier and the list of channels allowed to confirm it. One table is used by every channel.
@@ -47,5 +47,11 @@ Rules for the voice channel, each with a test:
 - One pending action at a time stays. A tier 3 or strict-mode action that waits on the panel blocks new proposals until it is approved, denied or expires; the assistant says so.
 - On voice, saving or forgetting a fact is tier 1, because the owner quote check cannot tell who spoke (ADR 0009 amendment). On Telegram the silent save stays.
 
+## Amendment 2026-12-19 (fourth draft)
+- **Why confirmations exist.** The confirmations make the owner aware that something is about to change, and let the owner say they mean it. That is the main purpose. A TV, a guest or the speaker itself saying "yes" is a risk the tiers also cover, but it is not the reason they exist. The tiers, the action phrases and the half-duplex rule stay as they are.
+- **Rooms.** A voice confirmation is bound to a room (ADR 0016), not to a satellite ID. The reply must come from the same room, after playback end plus the measured output delay plus a quiet gap. An output that does not report playback end gets a longer gap.
+- **Browser Talk page.** Push-to-talk is the first voice interface. Tier 1 and tier 2 phrases work the same way there. The rule "audio captured while the assistant speaks is ignored" applies to the Talk page too.
+- The Home Assistant questions in "Consequences" (satellite ID, conversation ID, playback end) apply only to the Home Assistant channel plug-in; they no longer block the first voice slice.
+
 ## Sources
-docs/research.md, D18. Home Assistant voice troubleshooting (satellites cannot tell who is speaking), arXiv 2202.08619 (Alexa versus Alexa), Google Home secondary user verification.
+docs/research.md, D18, D24 and D25. Home Assistant voice troubleshooting (satellites cannot tell who is speaking), arXiv 2202.08619 (Alexa versus Alexa), Google Home secondary user verification.

@@ -9,7 +9,7 @@ Add to this list whenever something good comes up. Nothing here is promised.
 - **Own wake word.** Train a custom name instead of "hey jarvis" or "okay nabu".
 - **More languages.** The owner speaks English; German or others would be a bonus.
 - **More write actions.** Added one at a time, each with tests and a confirmation.
-- **Second room speaker.** A cheap satellite for another room.
+- **More rooms.** A cheap satellite or a spare phone for another room (our own satellite program, ADR 0016).
 - **Long answers to the phone.** Speak a short summary and send the full menu or list to Telegram.
 - **Download finished messages.** Tell the owner when a show or movie finishes downloading, or when a download is stuck.
 - **More write actions for downloads.** Pause, resume or remove items in qBittorrent and SABnzbd, approve Seerr requests. Each one with a readback and a "yes".
@@ -24,6 +24,11 @@ Add to this list whenever something good comes up. Nothing here is promised.
 - **Passkey for tier 3.** A passkey check on the panel before installs and key changes.
 - **Spoken PIN or random words.** Other tier 2 options if the action phrase proves too weak (ADR 0013).
 - **Home Assistant link to the panel.** A sidebar link in Home Assistant that opens the panel.
+- **Host control for more platforms.** launchctl, brew services and Windows services packs, only on demand (ADR 0015).
+- **Adapters with code.** A QuickJS WebAssembly sandbox for pack code, only if a real pack needs it (ADR 0017).
+- **Cast, Sonos, Bluetooth and HomePod outputs.** HomePod over AirPlay is experimental and output only (ADR 0016).
+- **Wake word on the Talk page.** Push-to-talk first; a wake word needs a local engine.
+- **Speech engine comparison.** Measure latency and action-phrase accuracy of browser, whisper.cpp and cloud engines.
 - **Signed images.** Sign release images (for example with cosign) and check them before updating.
 - **Cheaper web tasks.** Try Haiku for simple lookups (opening hours, prices) and keep Sonnet for long pages, once real numbers exist.
 
@@ -38,5 +43,5 @@ Add to this list whenever something good comes up. Nothing here is promised.
 - ~~Notes by chat~~: replaced by owner facts, saved from the owner's own words without a confirmation (ADR 0009).
 - **Improvement proposals from measured evidence.** When the assistant sees, from code-measured facts (timings, exit codes, counts), that another existing tool or approach is faster or more reliable, it sends the owner a proposal with the numbers. New tools or scripts are only added after the owner approves, through git. Free text from tools, packages or web pages never counts as evidence.
 - **Payments.** Not planned for now. If ever added: a single-use or spending-limited virtual card kept in code only, never shown to the model, typed only on a checked shop domain after the owner's "yes" in Telegram, in its own tested slice. Until then the assistant sends the checkout link and the owner pays.
-- **Pack gallery.** A page in the panel where the owner browses reviewed packs with a plain description, sees what each could read or change, and switches on the ones they want, so nobody has to come up with every idea themselves. Needs the signed catalogue.
+- ~~**Pack gallery.** later.~~ Now required before the sibling uses the product (ADR 0012 amendment, S15): a page in the panel where the owner browses reviewed packs with a plain description, sees what each could read or change, and switches on the ones they want. Needs the signed catalogue.
 - **Watches for anything on the web.** Beyond prices: stock, new episodes, changed notices, new listings. Same scheduler (S14), with the learned deterministic check to keep runs cheap.

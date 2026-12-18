@@ -1,6 +1,6 @@
 # 0007. The runner refuses only its own stack; no allowlist of other stacks
 
-Status: accepted, 2026-12-18. Supersedes the allowlist part of ADR 0005.
+Status: accepted, 2026-12-18. Supersedes the allowlist part of ADR 0005. Amended 2026-12-19 (fourth draft) by ADR 0015.
 
 ## Context
 ADR 0005 limited stack operations to an allowlist from config, with the assistant's own stack, Dockge, Vaultwarden and Tailscale left off. The owner decided they may restart or update any stack or container they name, except the assistant's own. The project may also be reused by others whose stacks have other names, so a fixed list does not travel.
@@ -17,6 +17,10 @@ The runner accepts any stack folder that exists in the stacks folder from config
 - A compromised core or a leaked runner secret can now restart or update every stack except the assistant's own, including the owner's remote access. This is accepted and listed in the threat model.
 - The runner tests cover: own stack refused, unknown names refused, path tricks refused, any other existing stack accepted.
 - Open question 3 of the first draft (which stacks) is closed.
+
+## Amendment 2026-12-19 (fourth draft)
+- "The runner" now means the Docker host-control pack (ADR 0005, 0015). The refuse-own-stack rule applies to every host-control pack: it refuses to restart or update the stack, service or unit that runs the assistant itself, detected without a setting where the platform allows (the Compose label on Docker; the other platforms are decided when their pack is written).
+- The updater in the tray helper (ADR 0012) is the one path that may restart the assistant, and it sits outside the agent's reach.
 
 ## Sources
 docs/research.md, D4 and D13.
