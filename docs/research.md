@@ -151,3 +151,13 @@ Each entry: choice, why, why not the alternatives, sources. Sources were opened 
 - **Unverified:** that Hermes Agent uses plan credentials in a way the legal page does not allow (its SECURITY.md does not mention plan credentials; not checked elsewhere); whether mcp-arr's queue delete needs `confirmed=true` (its README does not say).
 - **Also checked:** `permission_policy` on in-process tools is TypeScript-only and needs Agent SDK v0.3.301 or later [10]. We do not depend on it (D3), but D1 lists it as a reason for TypeScript. Tool search is on by default and defers SDK MCP tools [10]; the home profile keeps it off while the tool count stays near ten (D2).
 - **Source:** [10] https://code.claude.com/docs/en/agent-sdk/custom-tools
+
+## S0 notes (2026-12-18)
+
+Versions pinned exactly in `package.json`, read with `npm view <package> version` on 2026-12-18:
+- typescript 6.0.3, not the newest 7.1.2: typescript-eslint 8.76.0 declares `typescript >=4.8.4 <6.1.0` as peer range, so TypeScript 7 would break linting. Revisit when typescript-eslint supports 7.
+- vitest 5.1.2 (needs Node ^22.12 or newer), eslint 10.17.0 (needs ^22.13 or newer), @eslint/js 10.0.1, typescript-eslint 8.76.0, zod 4.6.7 (the only runtime dependency, used by the config loader).
+- @types/node 22.20.8 (latest 22.x, not 26): types match the Node 22 floor that the engines field and the image use.
+- Base image `node:22.24.0-slim`: tag existence checked with `docker manifest inspect`, and `node -v` inside it printed v22.24.0 (>= 22.18, so type stripping is on by default).
+- GitHub Actions pinned by commit SHA, read from the GitHub API on 2026-12-18: actions/checkout v7.0.1 = 3d3c42e5aac5ba805825da76410c181273ba90b1, actions/setup-node v7.2.0 = 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce. Latest release tags came from the releases API. Not verified: that these SHAs are on the official release pages by eye.
+- Measured locally, not on the NAS: the S0 image started with a read-only root filesystem, non-root user and `mem_limit: 512m` reached "healthy" on Docker Desktop. RAM and start time on the NAS are still the S0 manual check.

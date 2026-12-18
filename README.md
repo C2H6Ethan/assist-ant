@@ -2,7 +2,7 @@
 
 A personal assistant for one person's NAS. Ask it by Telegram text (later also by voice) to look things up, browse the web, and manage Sonarr, Radarr and Docker stacks. Anything that changes the NAS asks for a "yes" first. It remembers what you tell it about yourself and learns how your NAS is set up.
 
-Status: design phase. No code yet. Start with `docs/design.md`, then `GLOSSARY.md`, `docs/adr/`, `docs/research.md` and `docs/ideas.md`.
+Status: slice S0, a skeleton. It has the project setup, checks, config loader and a container that starts and reports healthy, but no features yet: no Telegram, no agent, no Sonarr, Radarr or Docker tools. Start with `docs/design.md`, then `GLOSSARY.md`, `docs/adr/`, `docs/research.md` and `docs/ideas.md`.
 
 ## Who it is for
 
@@ -10,15 +10,25 @@ Anyone with a Docker host who wants this for themselves (it is built on a UGREEN
 
 ## Install (planned, once version 1 exists)
 
-You need: Docker with Compose, Sonarr and Radarr with API keys, a Telegram bot token from BotFather, your Telegram user ID, and either `claude setup-token` output or an Anthropic API key.
+Not possible yet. The plan, which may change: you need Docker with Compose, Sonarr and Radarr with API keys, a Telegram bot token from BotFather, your Telegram user ID, and either `claude setup-token` output or an Anthropic API key. You copy `config/config.example.json` to `config.json` and fill it in (every key is explained in `config/README.md`), put each secret in its own file in a secrets folder, and start the compose stack. Back up the data folder: it will hold your owner facts, learned skills and the audit log.
 
-1. Copy the stack folder into your stacks folder (for Dockge, its `stacks` directory).
-2. Copy `config.example.yaml` to `config.yaml` and fill in your owner ID, service URLs and paths. Every key is explained in the file. Nothing in the code assumes a path or a name.
-3. Put each secret in its own file in the secrets folder, readable by you only: Telegram token, Claude token or API key, Sonarr key, Radarr key, a random runner secret.
-4. Start the stack. Send the bot a message. It answers only your Telegram account.
-5. Optional: put your own how-to texts in the authored skills folder (see "Skills" in `docs/design.md`).
+## Development
 
-Back up the data folder: it holds your owner facts, learned skills and the audit log.
+Needs Node 22.18 or newer (Node runs the `.ts` files directly, there is no build step) and, for the image, Docker.
+
+```
+npm ci
+npm run check
+```
+
+`npm run check` runs the four checks below. Each one also runs alone.
+
+- `npm test`: Vitest, including a test that proves the import rule below fails on a bad file.
+- `npm run lint`: ESLint. Files under `src/tools/` may not import anything under `src/executor/` (ADR 0003).
+- `npm run typecheck`: `tsc --noEmit` with strict settings.
+- `npm run check:paths`: fails if `src/` or `config/config.example.json` contain host paths such as `/Users/`, `/volume1`, `/volume2` or `/home/`.
+
+Run the skeleton in a container: set `CONFIG_DIR`, `DATA_DIR` and `SECRETS_DIR` to your own folders (see the top of `compose.yaml`), then `docker compose up --build`. CI (`.github/workflows/ci.yml`) runs the checks and builds the image; it does not publish it yet.
 
 ## Rules for this repo
 
