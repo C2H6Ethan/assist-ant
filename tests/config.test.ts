@@ -1,0 +1,38 @@
+import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { ConfigError, loadConfig, parseConfig } from "../src/config/load.ts";
+
+const examplePath = join(import.meta.dirname, "..", "config", "config.example.json");
+const example = readFileSync(examplePath, "utf8");
+
+describe("config loader", () => {
+  it("accepts the committed example", () => {
+    expect(parseConfig(example, "example").timeZone).toBe("Europe/Zurich");
+  });
+
+  it("loads the file named by CONFIG_PATH", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cfg-"));
+    const file = join(dir, "config.json");
+    writeFileSync(file, example);
+    expect(loadConfig({ CONFIG_PATH: file }).ownerTelegramId).toBe(123456789);
+  });
+
+  it("fails clearly when CONFIG_PATH is missing", () => {
+    expect(() => loadConfig({})).toThrow(/CONFIG_PATH is not set/);
+  });
+
+  it("fails clearly when the file does not exist", () => {
+    expect(() => loadConfig({ CONFIG_PATH: "/nonexistent/config.json" })).toThrow(/cannot read config file/);
+  });
+
+  it("fails on bad JSON", () => {
+    expect(() => parseConfig("{", "x")).toThrow(ConfigError);
+  });
+
+  it("lists the bad key and refuses unknown keys", () => {
+    const bad = { ...JSON.parse(example), ownerTelegramId: "abc", extra: 1 };
+    expect(() => parseConfig(JSON.stringify(bad), "x")).toThrow(/ownerTelegramId[\s\S]*extra|extra[\s\S]*ownerTelegramId/);
+  });
+});
