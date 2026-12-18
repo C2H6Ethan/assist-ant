@@ -16,7 +16,7 @@ Playwright MCP runs in its own container on an internal Docker network with no r
 ## Consequences
 - Two extra small containers (browser, proxy) in the stack.
 - Sites that need non-HTTP traffic will not work. Plain web browsing does.
-- Isolation is tested on the NAS in slice 6: requests from the browser container to the NAS, the router and a LAN device must fail.
+- Isolation is tested on the NAS in slice 7 (slice 6 in the first draft): requests from the browser container to the NAS, the router and a LAN device must fail.
 
 ## Sources
 docs/research.md, D6.

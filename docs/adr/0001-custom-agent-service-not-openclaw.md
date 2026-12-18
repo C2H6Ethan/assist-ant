@@ -16,6 +16,7 @@ Build a small service on the Claude Agent SDK, signed in with the owner's own Cl
 ## Consequences
 - We write and test the safety rules ourselves. A write action can never run without the owner's confirmation, enforced in code and not only in the prompt.
 - If Anthropic changes the rules for subscriptions, we switch the same service to an API key.
+- Note 2026-12-18: others may run their own instance from this repo, each with one owner and that owner's own subscription token or API key. Anthropic is the only provider in v1 (research D2, D13).
 
 ## Sources
 Found by a research agent and not yet re-checked by hand. See docs/research.md.
