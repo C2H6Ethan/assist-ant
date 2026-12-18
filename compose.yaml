@@ -1,0 +1,53 @@
+# S0: core service only. Host folders come from variables (set them in a .env
+# file next to this one, or in the shell); nothing about your NAS is hardcoded.
+#   CONFIG_DIR   folder with config.json
+#   DATA_DIR     folder for facts, skills and logs (writable by APP_UID)
+#   SECRETS_DIR  folder with one file per secret, readable by you only
+services:
+  core:
+    build: .
+    image: ${IMAGE:-nas-assistant:dev}
+    restart: unless-stopped
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m # placeholder until S0 measures real use
+    # No ports: the core only makes outbound connections.
+    environment:
+      CONFIG_PATH: /config/config.json
+    volumes:
+      - ${CONFIG_DIR:?set CONFIG_DIR to the folder with config.json}:/config:ro
+      - ${DATA_DIR:?set DATA_DIR to the data folder}:/data
+    secrets:
+      - telegram_token
+      - claude_credential
+      - sonarr_key
+      - radarr_key
+      - runner_secret
+    healthcheck:
+      test: ["CMD", "node", "scripts/healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+secrets:
+  telegram_token:
+    file: ${SECRETS_DIR:?set SECRETS_DIR to the secrets folder}/telegram_token
+  claude_credential:
+    file: ${SECRETS_DIR}/claude_credential
+  sonarr_key:
+    file: ${SECRETS_DIR}/sonarr_key
+  radarr_key:
+    file: ${SECRETS_DIR}/radarr_key
+  runner_secret:
+    file: ${SECRETS_DIR}/runner_secret

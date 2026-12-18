@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+tests
+docs
+coverage
+config/config.json
+secrets
+data
+.env
+*.md
