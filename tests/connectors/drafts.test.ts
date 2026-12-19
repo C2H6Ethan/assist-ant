@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDrafts, type Drafts } from "../../src/connectors/drafts.ts";
+import { createInstallStore } from "../../src/connectors/install-store.ts";
 
+const CATALOGUE = join(import.meta.dirname, "..", "..", "catalogue");
 let dir: string;
 let drafts: Drafts;
 beforeEach(() => {
@@ -86,5 +88,31 @@ describe("connectors the assistant drafts", () => {
     writeFileSync(join(dir, "broken.json"), "{ not json");
     writeFileSync(join(dir, "other.json"), JSON.stringify({ baseUrl: "http://h", allowedWrites: [], manifest: recipes() }));
     expect(createDrafts({ dir, taken: [] }).list()).toEqual([]);
+  });
+});
+
+describe("a drafted connector in the install store", () => {
+  const address = "http://192.168.1.20:9000";
+  const store = () => createInstallStore({ file: join(dir, "installs.json"), catalogueDir: CATALOGUE, configured: [], drafts });
+  const record = { id: "recipes", baseUrl: address, network: "lan" as const, allowedAddresses: ["192.168.1.20"], enabled: true };
+
+  it("can be picked and turned on like any other, read only", () => {
+    save(recipes());
+    const s = store();
+    expect(s.catalogue().find((c) => c.id === "recipes")).toMatchObject({ name: "Recipes", draft: { baseUrl: address } });
+    expect(s.add(record)).toEqual({ ok: true });
+    expect(s.installs()[0]).toMatchObject({ showRequest: true, manifest: { writes: [] } });
+    drafts.allowWrite("recipes", "add_item");
+    expect(s.installs()[0]!.manifest.writes.map((w) => w.id)).toEqual(["add_item"]);
+  });
+
+  it("is off when its draft is gone", () => {
+    save(recipes());
+    const s = store();
+    s.add(record);
+    drafts.remove("recipes");
+    expect(s.installs()).toEqual([]);
+    expect(s.records()).toEqual([]);
+    expect(store().installs()).toEqual([]);
   });
 });

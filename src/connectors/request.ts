@@ -4,6 +4,8 @@ import type { Manifest, ParamSpec } from "./manifest.ts";
 /** One installed connector: the manifest plus what the owner told us at install time. */
 export interface Install {
   manifest: Manifest;
+  /** Nobody reviewed the manifest, so its confirmations also show the request as code would send it. */
+  showRequest?: boolean;
   /** The one host this connector may call, named by the owner. */
   baseUrl: string;
   /** "lan" connectors may reach private addresses; "internet" connectors may not. */

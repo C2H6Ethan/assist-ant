@@ -163,11 +163,14 @@ export function createConnectorEngine(deps: ConnectorEngineDeps): ConnectorEngin
         const line = value.replace(/[\p{C}\s]+/gu, " ").trim();
         return line.length > READBACK_VALUE_LIMIT ? `${line.slice(0, READBACK_VALUE_LIMIT)}...` : line;
       };
-      const summary = op.confirmationText.replace(/\{([^}]+)\}/g, (_, ph: string) => {
+      const sentence = op.confirmationText.replace(/\{([^}]+)\}/g, (_, ph: string) => {
         const [base = "", suffix] = ph.split(".");
         if (suffix === "label") return plain(labels[base] ?? "");
         return plain(fills[base] ?? String(checked.values[base] ?? ""));
       });
+      // Built by code from the request itself, so a drafted sentence cannot hide where it goes.
+      const request = () => `${op.method} ${new URL(install.baseUrl).host}${op.path.replace(/\{([^}]+)\}/g, (_, key: string) => plain(String(checked.values[key] ?? "")))}`;
+      const summary = install.showRequest ? `${sentence} (this sends ${request()})` : sentence;
       return {
         ok: true,
         prepared: {
