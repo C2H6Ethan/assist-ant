@@ -328,3 +328,5 @@ code { white-space: nowrap; }
 .decide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); margin: var(--s5) 0 var(--s6); }
 .decide .form { margin: 0; }
 .decide .actions { margin-top: 0; }
+
+.after { margin-top: var(--s4); }

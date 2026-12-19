@@ -28,7 +28,7 @@ export interface Waiting {
   summary: string;
   /** The assistant's own words about the impact. Shown as the assistant's words, not as a fact. */
   note?: string;
-  where: "telegram" | "voice";
+  where: "telegram" | "voice" | "dashboard";
   room?: string;
   /** Milliseconds since the epoch. */
   askedAt: number;

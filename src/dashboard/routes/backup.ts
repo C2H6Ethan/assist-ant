@@ -1,10 +1,14 @@
+import type { Confirmation } from "../../confirm/confirmation.ts";
 import type { BackupStore } from "../../backup/store.ts";
 import { page, plain, queryValue, redirect } from "../http.ts";
 import { backupPage } from "../pages/backup.ts";
+import { restorePage, restoreSummary } from "../pages/restore.ts";
 import type { Context, Handler, Record, Routes } from "./context.ts";
 
 export interface BackupDeps {
   backups: BackupStore;
+  /** Starts a change that then waits for the owner's approval. The Dashboard never runs a restore itself. */
+  propose: Confirmation["propose"];
   now: () => number;
   timeZone: string;
   record: Record;
@@ -37,5 +41,19 @@ export function backupRoutes(deps: BackupDeps): Routes {
     return { status: 200, file: { path, name } };
   };
 
-  return { "GET /backup": showBackup, "POST /backup/create": createBackup, "GET /backup/download": downloadBackup };
+  const listed = (name: string) => deps.backups.list().find((b) => b.name === name);
+  const askRestore: Handler = (ctx) => {
+    const backup = listed(queryValue(ctx.req, "name") ?? "");
+    return backup ? page(200, restorePage(backup, deps.timeZone, ctx.chrome!)) : plain(404, "There is no such backup.");
+  };
+  const startRestore: Handler = (ctx) => {
+    const backup = listed(ctx.form["name"] ?? "");
+    if (!backup) return plain(404, "There is no such backup.");
+    const result = deps.propose({ kind: "backup:restore", params: { name: backup.name }, summary: restoreSummary(backup, deps.timeZone), baseTier: 3, tainted: false, origin: "dashboard" });
+    if (!result.ok) return page(409, restorePage(backup, deps.timeZone, ctx.chrome!, "Another change is waiting. Answer it on the Needs your OK page first, then try again."));
+    record("propose_restore", "ok", { name: backup.name });
+    return redirect("/needs-your-ok");
+  };
+
+  return { "GET /backup/restore": askRestore, "POST /backup/restore": startRestore, "GET /backup": showBackup, "POST /backup/create": createBackup, "GET /backup/download": downloadBackup };
 }

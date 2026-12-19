@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, type Stats, mkdirSync, readdirSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { dayIn } from "../text/day.ts";
-import { createBackup } from "./backup.ts";
+import { createBackup, restoreBackup, type RestoreResult } from "./backup.ts";
 
 export interface BackupInfo {
   name: string;
@@ -15,6 +15,8 @@ export interface BackupStore {
   list(): BackupInfo[];
   /** Makes a backup now. Throws a plain message when there are already too many. */
   create(): { name: string; bytes: number };
+  /** Puts a listed backup back. What it replaces is kept aside in the data folder. Only the confirmation machinery may call this. */
+  restore(name: string): RestoreResult;
   /** The path of a backup that is in the list, or undefined for any other name. */
   pathOf(name: string): string | undefined;
   /** The folder the backups are saved in, for the owner to find them. */
@@ -66,6 +68,10 @@ export function createBackupStore({ dataDir, now, timeZone }: BackupStoreDeps): 
       createBackup(dataDir, join(folder, name), { now });
       utimesSync(join(folder, name), now() / 1000, now() / 1000); // the list shows when it was made, by the same clock as everything else
       return { name, bytes: regularFile(join(folder, name))?.size ?? 0 };
+    },
+    restore(name) {
+      const path = this.pathOf(name);
+      return path ? restoreBackup(path, dataDir, { force: true, now }) : { ok: false, error: "There is no such backup." };
     },
     pathOf: (name) => (NAME.test(name) && regularFile(join(folder, name)) ? join(folder, name) : undefined),
   };

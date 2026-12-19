@@ -102,7 +102,7 @@ describe("watch_list and watch_delete", () => {
 describe("watch executor", () => {
   it("creates a confirmed watch, checking the data again, and deletes one", async () => {
     const { store } = rig();
-    const executor = createExecutor({ connectors: {} as never, facts: {} as never, undoLast: {} as never, watches: store, webTasks: {} as never });
+    const executor = createExecutor({ connectors: {} as never, facts: {} as never, undoLast: {} as never, watches: store, webTasks: {} as never, backups: {} as never });
     const params = { name: "w", target: { connector: "shop", op: "get_item", params: {} }, path: "item.price", condition: { kind: "exists" }, everyMinutes: 60 };
     const made = await executor.run({ id: "a", kind: "watch:create", params, summary: "watch w" } as never);
     expect(made.ok).toBe(true);

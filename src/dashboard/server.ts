@@ -29,7 +29,7 @@ export interface DashboardDeps {
   claude: ClaudeConnection;
   backups: BackupStore;
   /** Answers to the one waiting change. The Dashboard may only approve or refuse it, by its id. */
-  actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard">;
+  actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard" | "propose">;
   /** Fresh snapshots of the running assistant, asked for when a page is opened. */
   views: Views;
   now: () => number;
@@ -110,7 +110,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), ctx.chrome!)),
     "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
     ...approvalRoutes({ actions: deps.actions, views: deps.views, now: deps.now, record }),
-    ...backupRoutes({ backups: deps.backups, now: deps.now, timeZone: deps.timeZone, record }),
+    ...backupRoutes({ backups: deps.backups, propose: deps.actions.propose, now: deps.now, timeZone: deps.timeZone, record }),
     "GET /history": (ctx) => page(200, historyPage(deps.views.history(), deps.now(), deps.timeZone, ctx.chrome!)),
     "GET /connectors": (ctx) => page(200, connectorsPage(deps.views.overview(), ctx.chrome!)),
     "GET /claude": showClaude,

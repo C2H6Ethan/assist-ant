@@ -324,6 +324,16 @@ describe("dashboard", () => {
     expect(await c.approveOnDashboard("f1")).toMatchObject({ handled: true, failed: true });
   });
 
+  it("accepts a change the owner started on the Dashboard only as tier 3, and chat cannot answer it", async () => {
+    expect(confirmation.propose(add({ origin: "dashboard" })).ok).toBe(false); // tier 1 from the Dashboard makes no sense: refused
+    expect(confirmation.propose(add({ baseTier: 3, origin: "dashboard" })).ok).toBe(true);
+    confirmation.confirmationText("telegram");
+    expect((await confirmation.respond(tg("yes"))).handled).toBe(true);
+    expect(ran).toHaveLength(0);
+    expect((await confirmation.approveOnDashboard(confirmation.current()!.id)).handled).toBe(true);
+    expect(ran).toHaveLength(1);
+  });
+
   it("expires a tier 3 action after 10 minutes", async () => {
     confirmation.propose(add({ baseTier: 3 }));
     const id = confirmation.current()!.id;

@@ -65,8 +65,15 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
   const dataDir = mkdtempSync(join(tmpdir(), "dash-data-"));
   writeFileSync(join(dataDir, "facts.md"), "- delivery_area | sensitive | 2026-12-01 | Kreis 4\n");
   const backups = createBackupStore({ dataDir, now: () => NOW, timeZone: "Europe/Zurich" });
+  const proposals: { kind: string; params: unknown; summary: string; baseTier: number; origin: string; tainted: boolean }[] = [];
+  let busy = false;
   const decisions: string[] = [];
   const actions = {
+    propose: (input: { kind: string; params: Record<string, unknown>; summary: string; baseTier: 1 | 2 | 3; origin: string; tainted: boolean }) => {
+      if (busy) return { ok: false as const, error: "Another action is waiting for the owner. Do not ask again." };
+      proposals.push(input);
+      return { ok: true as const, action: {} as never };
+    },
     approveOnDashboard: async (id: string) => (decisions.push(`approve ${id}`), id === "a1b2" ? { handled: true as const, reply: "Done.", ...(over.failing ? { failed: true as const } : {}) } : { handled: false as const }),
     denyOnDashboard: async (id: string) => (decisions.push(`deny ${id}`), { handled: true as const, reply: "Cancelled." }),
   };
@@ -86,7 +93,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { base, go, form, signUp, csrfOf, saved, audited, decisions, backups };
+  return { base, go, form, signUp, csrfOf, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -440,6 +447,57 @@ describe("dashboard: backup", () => {
     expect(r.status).toBe(400);
     expect(await r.text()).toContain("already 60 backups");
     expect(audited.some((e) => (e as { op: string; outcome: string }).op === "create_backup" && (e as { outcome: string }).outcome === "failed")).toBe(true);
+  });
+});
+
+describe("dashboard: restore", () => {
+  it("asks first, in words: what goes back, what is lost, what stays", async () => {
+    const { go, signUp, backups } = await start();
+    const cookie = await signUp();
+    const { name } = backups.create();
+    const html = await (await go(`/backup/restore?name=${name}`, { cookie })).text();
+    for (const text of ["Restore the backup from 19 December?", "Goes back", "Is lost", "Stays the same", "Your login, the Claude key, connectors and their keys", "back up now first"]) expect(html, text).toContain(text);
+  });
+
+  it("does not offer to restore a name that is not a listed backup", async () => {
+    const { go, signUp } = await start();
+    expect((await go("/backup/restore?name=../facts.md", { cookie: await signUp() })).status).toBe(404);
+  });
+
+  it("starts a Dashboard-only change that then waits on Needs your OK, and runs nothing itself", async () => {
+    const { go, form, signUp, csrfOf, backups, proposals, audited } = await start();
+    const cookie = await signUp();
+    const { name } = backups.create();
+    const r = await go("/backup/restore", { ...form({ csrf: await csrfOf(cookie, "/backup"), name }), cookie });
+    expect([r.status, r.headers.get("location")]).toEqual([303, "/needs-your-ok"]);
+    expect(proposals).toEqual([{ kind: "backup:restore", params: { name }, summary: expect.stringContaining("restore the backup from 19 December"), baseTier: 3, origin: "dashboard", tainted: false }]);
+    expect(audited.map((e) => (e as { op: string }).op)).toContain("propose_restore");
+  });
+
+  it("says so when another change is already waiting", async () => {
+    const { go, form, signUp, csrfOf, backups, setBusy } = await start();
+    const cookie = await signUp();
+    const { name } = backups.create();
+    setBusy(true);
+    const r = await go("/backup/restore", { ...form({ csrf: await csrfOf(cookie, "/backup"), name }), cookie });
+    expect(r.status).toBe(409);
+    expect(await r.text()).toContain("Another change is waiting");
+  });
+
+  it("does not start without the form token, or for an unlisted name", async () => {
+    const { go, form, signUp, csrfOf, backups, proposals } = await start();
+    const cookie = await signUp();
+    const { name } = backups.create();
+    expect((await go("/backup/restore", { ...form({ csrf: "forged", name }), cookie })).status).toBe(403);
+    expect((await go("/backup/restore", { ...form({ csrf: await csrfOf(cookie, "/backup"), name: "../facts.md" }), cookie })).status).toBe(404);
+    expect(proposals).toEqual([]);
+  });
+
+  it("each listed backup has a Restore link", async () => {
+    const { go, signUp, backups } = await start();
+    const cookie = await signUp();
+    const { name } = backups.create();
+    expect(await (await go("/backup", { cookie })).text()).toContain(`/backup/restore?name=${name}`);
   });
 });
 

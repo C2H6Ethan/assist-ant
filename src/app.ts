@@ -10,6 +10,7 @@ import { actionDetail, auditedExecutor } from "./audit/audited-executor.ts";
 import { createAuditLog } from "./audit/log.ts";
 import { TelegramChannel } from "./channels/telegram/channel.ts";
 import type { Config } from "./config/schema.ts";
+import { createBackupStore, type BackupStore } from "./backup/store.ts";
 import { createConfirmation, type Confirmation } from "./confirm/confirmation.ts";
 import type { Where } from "./confirm/proposer.ts";
 import { createCore } from "./core/core.ts";
@@ -56,7 +57,8 @@ export interface App {
   /** What the Dashboard shows: a fresh snapshot each time. */
   views: Views;
   /** Approve or refuse the waiting change from the Dashboard. */
-  actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard">;
+  actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard" | "propose">;
+  backups: BackupStore;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -104,6 +106,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       prompt = buildPrompt(); // the home agent hears about web tasks only while they work
     },
   });
+  const backups = createBackupStore({ dataDir, now: Date.now, timeZone: config.timeZone });
   const undoLast = createUndoLast([facts, skills]);
   const connectorDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
   const engine = createConnectorEngine(connectorDeps);
@@ -112,7 +115,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     now: Date.now,
     newId: newActionId,
     onSettled: (action, how) => audit.record({ kind: "action", op: action.kind, outcome: how, detail: actionDetail(action) }),
-    executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches, webTasks }), audit),
+    executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches, webTasks, backups }), audit),
   });
   let context: Where = { origin: "telegram" };
 
@@ -279,6 +282,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       return channel?.stop() ?? Promise.resolve();
     },
     actions: confirmation,
+    backups,
     views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, confirmation, dataDir, now: Date.now }),
   };
 }

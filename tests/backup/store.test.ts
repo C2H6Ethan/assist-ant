@@ -1,4 +1,4 @@
-import { mkdirSync, symlinkSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -69,6 +69,21 @@ describe("backup store", () => {
     mkdirSync(join(dataDir, "backups", "assistant-2026-12-03.backup"));
     expect(store.list()).toEqual([]);
     for (const name of ["assistant-2026-12-01.backup", "assistant-2026-12-02.backup", "assistant-2026-12-03.backup"]) expect(store.pathOf(name), name).toBeUndefined();
+  });
+
+  it("restores a listed backup into the data folder, keeping what was there aside", () => {
+    const { dataDir, store } = setup();
+    const made = store.create();
+    writeFileSync(join(dataDir, "facts.md"), "- changed later\n");
+    const result = store.restore(made.name);
+    expect(result.ok).toBe(true);
+    expect(readFileSync(join(dataDir, "facts.md"), "utf8")).toContain("Kreis 4");
+    expect(readdirSync(dataDir).some((n) => n.startsWith("before-restore-"))).toBe(true);
+  });
+
+  it("refuses to restore a name that is not listed", () => {
+    const { store } = setup();
+    expect(store.restore("../facts.md")).toEqual({ ok: false, error: "There is no such backup." });
   });
 
   it("the backup folder and files are private", () => {

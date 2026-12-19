@@ -1,7 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { createBackupStore } from "./backup/store.ts";
 import { createAuditLog } from "./audit/log.ts";
 import { createAuth } from "./dashboard/auth.ts";
 import { createClaudeConnection } from "./dashboard/claude-connection.ts";
@@ -40,7 +39,7 @@ const dashboard = createServer(
     auth: createAuth({ file: join(config.paths.dataDir, "dashboard", "login.json"), now: Date.now }), // refuses to start when the login file is damaged
     claude,
     views: app.views,
-    backups: createBackupStore({ dataDir: config.paths.dataDir, now: Date.now, timeZone: config.timeZone }),
+    backups: app.backups,
     actions: app.actions,
     now: Date.now,
     timeZone: config.timeZone,

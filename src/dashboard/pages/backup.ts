@@ -16,7 +16,7 @@ export interface BackupView {
   problem?: string | undefined;
 }
 
-const dayText = (at: number, timeZone: string): string => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone });
+export const dayText = (at: number, timeZone: string): string => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone });
 
 export function backupPage(view: BackupView, chrome: Chrome): string {
   const { backups, now, timeZone } = view;
@@ -37,7 +37,7 @@ export function backupPage(view: BackupView, chrome: Chrome): string {
     ? `<div class="group">\n${backups
         .map(
           (b) =>
-            `<div class="row"><span class="k">${esc(dayText(b.at, timeZone))}</span><span class="v"><span>${esc(sizeLabel(b.bytes))}</span><span class="hint">${esc(b.name)}</span></span><a href="/backup/download?name=${encodeURIComponent(b.name)}">Download</a></div>`,
+            `<div class="row"><span class="k">${esc(dayText(b.at, timeZone))}</span><span class="v"><span>${esc(sizeLabel(b.bytes))}</span><span class="hint">${esc(b.name)}</span></span><span class="a"><a href="/backup/download?name=${encodeURIComponent(b.name)}">Download</a> <a href="/backup/restore?name=${encodeURIComponent(b.name)}">Restore</a></span></div>`,
         )
         .join("\n")}\n</div>`
     : "";
@@ -49,6 +49,6 @@ export function backupPage(view: BackupView, chrome: Chrome): string {
 ${banner}
 ${rowList(summary)}
 ${postForm("/backup/create", chrome.csrf, "", { label: "Back up now" })}
-${section("Your backups", backups.length ? "The newest first. To put one back, ask the person who installed AssistAnt (install guide, “Restore a backup”). Restoring from the Dashboard comes later." : "None yet.", list)}`,
+${section("Your backups", backups.length ? "The newest first. Restore puts one back after you approve it on the Needs your OK page." : "None yet.", list)}`,
   );
 }

@@ -10,6 +10,8 @@ export { PHRASES, type PhraseKind };
 
 export type Tier = 1 | 2 | 3;
 export type Origin = "telegram" | "voice";
+/** Where a waiting action came from. Only the owner, on the Dashboard, can start one from there; the agent never can. */
+export type ActionOrigin = Origin | "dashboard";
 
 export interface ProposalInput {
   kind: string;
@@ -27,7 +29,7 @@ export interface ProposalInput {
   impactNote?: string;
   /** The session read outside text. */
   tainted: boolean;
-  origin: Origin;
+  origin: ActionOrigin;
   room?: string;
 }
 
@@ -39,7 +41,7 @@ export interface PendingAction {
   note?: string;
   tier: Tier;
   phrase?: string;
-  origin: Origin;
+  origin: ActionOrigin;
   room?: string;
   createdAt: number;
   expiresAt: number;
@@ -116,8 +118,8 @@ function tierFor(input: ProposalInput, hasNoteOrYes: boolean): Tier {
   return Math.max(input.baseTier, raised ? 2 : 1) as Tier;
 }
 
-function windowFor(tier: Tier, origin: Origin): number {
-  if (tier === 3) return PANEL_WINDOW_MS;
+function windowFor(tier: Tier, origin: ActionOrigin): number {
+  if (tier === 3 || origin === "dashboard") return PANEL_WINDOW_MS;
   if (origin === "telegram") return TELEGRAM_WINDOW_MS;
   return VOICE_WINDOW_MS[tier];
 }
@@ -179,6 +181,8 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
     propose(input) {
       sweep();
       if (pending) return { ok: false, error: "Another action is waiting for the owner. Do not ask again." };
+
+      if (input.origin === "dashboard" && input.baseTier !== 3) return { ok: false, error: "A change started on the Dashboard must be a Dashboard-only one." };
 
       const note = oneLine(input.impactNote ?? "") ? oneLine(input.impactNote ?? "").slice(0, NOTE_LIMIT) : undefined;
       // "yes" in the confirmationText would let a stray yes confirm: such an action needs a phrase instead.
