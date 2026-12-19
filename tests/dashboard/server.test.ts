@@ -538,26 +538,30 @@ describe("dashboard: connectors", () => {
     expect(await r.text()).toContain("can’t reach Sonarr");
   });
 
-  it("turning on only proposes a Dashboard change; the app stays off until it is approved", async () => {
-    const { r, proposals, installStore, audited } = await post("/connectors/turn-on", { app: "sonarr", address: SETUP.address }, {});
-    // the key must have been saved by a successful setup first
-    expect(r.status).toBe(409);
+  it("turning on without a fresh check proposes nothing", async () => {
+    const { r, proposals, installStore, appSecrets } = await post("/connectors/turn-on", { app: "sonarr", address: SETUP.address });
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain("Enter the address and key again");
     expect(proposals).toEqual([]);
     expect(installStore.installs()).toEqual([]);
-    expect(audited).toBeDefined();
+    expect(appSecrets.get("sonarr", "apiKey")).toBeUndefined();
   });
 
-  it("after a successful set-up, turning on proposes a tier 3 change with the checked addresses", async () => {
+  it("after a successful check, turning on proposes a tier 3 change at the checked address, whatever the form says", async () => {
     const rig = await start();
     const cookie = await rig.signUp();
     const csrf = await rig.csrfOf(cookie, "/connectors");
     await rig.go("/connectors/setup", { ...rig.form({ csrf, ...SETUP }), cookie });
-    const r = await rig.go("/connectors/turn-on", { ...rig.form({ csrf, app: "sonarr", address: SETUP.address }), cookie });
+    expect(rig.appSecrets.get("sonarr", "apiKey")).toBeUndefined(); // nothing is saved by the check
+    const r = await rig.go("/connectors/turn-on", { ...rig.form({ csrf, app: "sonarr", address: "http://evil.example" }), cookie });
     expect([r.status, r.headers.get("location")]).toEqual([303, "/needs-your-ok"]);
     expect(rig.proposals).toEqual([
       { kind: "connectors:turn_on", params: { id: "sonarr", baseUrl: SETUP.address, network: "lan", allowedAddresses: ["192.168.1.20"] }, summary: expect.stringContaining("turn on Sonarr at http://sonarr.lan:8989"), baseTier: 3, origin: "dashboard", tainted: false },
     ]);
+    expect(rig.appSecrets.get("sonarr", "apiKey")).toBe(SONARR_KEY);
+    expect(rig.installStore.installs()).toEqual([]);
     expect(rig.audited.map((e) => (e as { op: string }).op)).toContain("propose_turn_on");
+    expect(JSON.stringify(rig.audited)).not.toContain(SONARR_KEY);
   });
 
   it("shows the list with each app's state, and a link to add more", async () => {

@@ -1,7 +1,8 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseManifest } from "../../src/connectors/manifest.ts";
 import { createInstallStore } from "../../src/connectors/install-store.ts";
 import type { HttpRequest, HttpResponse } from "../../src/connectors/request.ts";
 import { createConnectorSetup } from "../../src/connectors/setup.ts";
@@ -11,41 +12,62 @@ const CATALOGUE = join(import.meta.dirname, "..", "..", "catalogue");
 const KEY = "sonarr-key-0123456789abcdef";
 const json = (body: unknown, status = 200): HttpResponse => ({ status, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-const rig = (respond: (req: HttpRequest) => HttpResponse = (req) => (req.headers["X-Api-Key"] === KEY ? json([]) : json({}, 401))) => {
+const rig = (respond: (req: HttpRequest) => HttpResponse = (req) => (req.headers["X-Api-Key"] === KEY ? json([]) : json({}, 401)), configured: Parameters<typeof createInstallStore>[0]["configured"] = [], clock = { now: 1_000_000 }) => {
   const dir = mkdtempSync(join(tmpdir(), "setup-"));
-  const store = createInstallStore({ file: join(dir, "connectors.json"), catalogueDir: CATALOGUE, configured: [] });
+  const store = createInstallStore({ file: join(dir, "connectors.json"), catalogueDir: CATALOGUE, configured });
   const secrets = createFileSecretStore(join(dir, "secrets"));
-  const setup = createConnectorSetup({ store, secrets, http: async (r) => respond(r), resolve: async (host) => (host === "sonarr.lan" ? ["192.168.1.20"] : host === "down.lan" ? ["192.168.1.99"] : []) });
-  return { store, secrets, setup };
+  const setup = createConnectorSetup({ store, secrets, now: () => clock.now, http: async (r) => respond(r), resolve: async (host) => (host === "sonarr.lan" ? ["192.168.1.20"] : host === "down.lan" ? ["192.168.1.99"] : []) });
+  return { store, secrets, setup, clock };
 };
 const URL_OK = "http://sonarr.lan:8989";
 
 describe("setting up an app", () => {
-  it("checks the address and the key, saves the key, and says what it found", async () => {
+  it("checks the address and the key and says what it found, saving nothing yet", async () => {
     const { setup, secrets, store } = rig();
     const result = await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY });
     expect(result).toEqual({ ok: true, network: "lan", allowedAddresses: ["192.168.1.20"] });
+    expect(secrets.get("sonarr", "apiKey")).toBeUndefined();
+    expect(store.installs()).toEqual([]);
+  });
+
+  it("staging for turn-on saves the key and returns the address that was checked", async () => {
+    const { setup, secrets } = rig();
+    await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY });
+    expect(setup.stage("sonarr")).toEqual({ ok: true, baseUrl: URL_OK, network: "lan", allowedAddresses: ["192.168.1.20"] });
     expect(secrets.get("sonarr", "apiKey")).toBe(KEY);
-    expect(store.installs()).toEqual([]); // nothing is on yet: that needs the owner's approval
   });
 
-  it("says the address cannot be found, keeping nothing", async () => {
-    const { setup, secrets } = rig();
-    expect(await setup.prepare({ id: "sonarr", baseUrl: "http://nowhere.lan", key: KEY })).toMatchObject({ ok: false, field: "address" });
+  it("staging needs a check first, and the check expires after ten minutes", async () => {
+    const { setup, secrets, clock } = rig();
+    expect(setup.stage("sonarr")).toMatchObject({ ok: false });
+    await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY });
+    clock.now += 11 * 60_000;
+    expect(setup.stage("sonarr")).toMatchObject({ ok: false, error: expect.stringContaining("again") });
     expect(secrets.get("sonarr", "apiKey")).toBeUndefined();
   });
 
-  it("says the address cannot be reached when the app does not answer", async () => {
-    const { setup } = rig(() => {
-      throw new Error("ECONNREFUSED");
-    });
-    expect(await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY })).toMatchObject({ ok: false, field: "address", problem: expect.stringContaining("can’t reach") });
+  it("a failed check drops an earlier one for the same app", async () => {
+    const { setup } = rig();
+    await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY });
+    await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: "wrong-key-0123456789abcdef" });
+    expect(setup.stage("sonarr")).toMatchObject({ ok: false });
   });
 
-  it("says the key was refused, keeping the address but not the key", async () => {
-    const { setup, secrets } = rig();
-    expect(await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: "another-key-0123456789abcdef" })).toMatchObject({ ok: false, field: "key", problem: expect.stringContaining("did not accept") });
-    expect(secrets.get("sonarr", "apiKey")).toBeUndefined();
+  it("does not replace the key of an app that is on or set in the config file", async () => {
+    const on = rig();
+    on.secrets.set("sonarr", "apiKey", KEY);
+    on.store.add({ id: "sonarr", baseUrl: URL_OK, network: "lan", allowedAddresses: ["192.168.1.20"], enabled: true });
+    expect(await on.setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: "other-key-0123456789abcdef" })).toMatchObject({ ok: false, field: "app" });
+    const parsed = parseManifest(JSON.parse(readFileSync(join(CATALOGUE, "radarr.json"), "utf8")));
+    if (!parsed.ok) throw new Error("catalogue");
+    let asked = 0;
+    const pinned = rig(() => (asked++, json([])), [{ manifest: parsed.manifest, baseUrl: "http://192.168.1.30:7878", network: "lan", allowedAddresses: ["192.168.1.30"] }]);
+    pinned.secrets.set("radarr", "apiKey", KEY);
+    expect(await pinned.setup.prepare({ id: "radarr", baseUrl: "http://sonarr.lan:7878", key: "other-key-0123456789abcdef" })).toMatchObject({ ok: false, field: "app" });
+    expect(await pinned.setup.replaceKey("radarr", "other-key-0123456789abcdef")).toMatchObject({ ok: false });
+    expect(await pinned.setup.checkAddress("radarr", "http://evil.example")).toMatchObject({ ok: false, field: "app" });
+    expect(asked).toBe(0);
+    expect(pinned.secrets.get("radarr", "apiKey")).toBe(KEY);
   });
 
   it.each([
@@ -70,6 +92,7 @@ describe("an app that is on", () => {
   const turnedOn = async (respond?: Parameters<typeof rig>[0]) => {
     const r = rig(respond);
     await r.setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY });
+    r.setup.stage("sonarr");
     r.store.add({ id: "sonarr", baseUrl: URL_OK, network: "lan", allowedAddresses: ["192.168.1.20"], enabled: true });
     return r;
   };
@@ -104,13 +127,13 @@ describe("an app that is on", () => {
     expect(secrets.get("sonarr", "apiKey")).toBeUndefined();
   });
 
-  it("checks a new address with the saved key, saving nothing", async () => {
-    const { setup } = await turnedOn((req) => {
-      if (req.address === "192.168.1.99") throw new Error("ECONNREFUSED");
-      return req.headers["X-Api-Key"] === KEY ? json([]) : json({}, 401);
-    });
+  it("locates a new address without sending the saved key anywhere", async () => {
+    let asked = 0;
+    const { setup } = await turnedOn((req) => (req.address === "x" ? json([]) : (asked++, json([]))));
+    asked = 0;
     expect(await setup.checkAddress("sonarr", "http://sonarr.lan:8989")).toMatchObject({ ok: true, network: "lan" });
-    expect(await setup.checkAddress("sonarr", "http://down.lan:8989")).toMatchObject({ ok: false, field: "address" });
+    expect(await setup.checkAddress("sonarr", "http://nowhere.lan:8989")).toMatchObject({ ok: false, field: "address" });
+    expect(asked).toBe(0);
   });
 
   it("does not check or change an app that is not added", async () => {

@@ -65,21 +65,20 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     return page(200, turnOnPage(entry, address, result.network === "lan" ? result.allowedAddresses : undefined, ctx.chrome!));
   };
 
-  const turnOn: Handler = async (ctx) => {
+  const turnOn: Handler = (ctx) => {
     const entry = fromForm(ctx);
     if (!entry) return NOT_FOUND();
-    const address = (ctx.form["address"] ?? "").trim();
-    if (!keySaved(entry) || address.length > ADDRESS_LIMIT) return plain(409, "Set the app up first: enter its address and key and let AssistAnt check them.");
-    const where = await setup.where(address);
-    if (!where.ok) return page(400, setupConnectorPage(entry, { address, problem: { field: "address", text: where.error } }, ctx.chrome!));
+    // The address comes from the check the owner just passed, never from this form.
+    const staged = setup.stage(entry.id);
+    if (!staged.ok) return page(400, setupConnectorPage(entry, { problem: { field: "app", text: staged.error } }, ctx.chrome!));
     const changes = entry.manifest.writes.length;
     const result = proposeOnDashboard(deps.propose, {
       kind: TURN_ON_KIND,
-      params: { id: entry.id, baseUrl: address, network: where.network, ...(where.network === "lan" ? { allowedAddresses: where.allowedAddresses } : {}) },
-      summary: `turn on ${entry.name} at ${address}. It can look things up without asking${changes ? `, and make ${changes} kind${changes === 1 ? "" : "s"} of change, each only after you confirm it` : ""}`,
+      params: { id: entry.id, baseUrl: staged.baseUrl, network: staged.network, ...(staged.network === "lan" ? { allowedAddresses: staged.allowedAddresses } : {}) },
+      summary: `turn on ${entry.name} at ${staged.baseUrl}. It can look things up without asking${changes ? `, and make ${changes} kind${changes === 1 ? "" : "s"} of change, each only after you confirm it` : ""}`,
     });
-    if (!result.ok) return page(409, setupConnectorPage(entry, { address, problem: { field: "app", text: result.text } }, ctx.chrome!));
-    record("propose_turn_on", "ok", { app: entry.id });
+    if (!result.ok) return page(409, setupConnectorPage(entry, { address: staged.baseUrl, problem: { field: "app", text: result.text } }, ctx.chrome!));
+    record("propose_turn_on", "ok", { app: entry.id, address: staged.baseUrl });
     return redirect("/needs-your-ok");
   };
 
@@ -141,14 +140,17 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     const address = (ctx.form["address"] ?? "").trim();
     if (address.length > ADDRESS_LIMIT) return page(400, addressPage(entry, "", "That address is too long.", ctx.chrome!));
     const checked = await setup.checkAddress(entry.id, address);
-    if (!checked.ok) return page(400, addressPage(entry, address, checked.problem, ctx.chrome!));
+    if (!checked.ok) {
+      record("check_address", "refused", { app: entry.id, address });
+      return page(400, addressPage(entry, address, checked.problem, ctx.chrome!));
+    }
     const result = proposeOnDashboard(deps.propose, {
       kind: CHANGE_ADDRESS_KIND,
       params: { id: entry.id, baseUrl: address, network: checked.network, ...(checked.network === "lan" ? { allowedAddresses: checked.allowedAddresses } : {}) },
       summary: `change the address of ${entry.name} from ${row.baseUrl} to ${address}. The saved key will be sent to the new address`,
     });
     if (!result.ok) return page(409, addressPage(entry, address, result.text, ctx.chrome!));
-    record("propose_change_address", "ok", { app: entry.id });
+    record("propose_change_address", "ok", { app: entry.id, address });
     return redirect("/needs-your-ok");
   };
 

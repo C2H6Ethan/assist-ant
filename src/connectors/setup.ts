@@ -4,12 +4,14 @@ import type { Done, InstallStore } from "./install-store.ts";
 import type { HttpClient, Install, Resolver, SecretReader } from "./request.ts";
 
 export type PrepareResult = { ok: true; network: "lan" | "internet"; allowedAddresses?: string[] } | { ok: false; field: "address" | "key" | "app"; problem: string };
+export type StageResult = { ok: true; baseUrl: string; network: "lan" | "internet"; allowedAddresses?: string[] } | { ok: false; error: string };
+
 export interface ConnectorSetup {
-  /** Checks the address and the key of an app that is not on yet. The key is saved only when both work. Nothing is turned on. */
+  /** Checks the address and the key of an app that is not on yet. Nothing is saved and nothing is turned on: the checked address and key wait in memory for `stage`. */
   prepare(input: { id: string; baseUrl: string; key: string }): Promise<PrepareResult>;
-  /** Where an address leads, for the turn-on step. */
-  where(baseUrl: string): ReturnType<typeof locate>;
-  /** Checks a new address of an app that is on, with its saved key. Saves nothing. */
+  /** The turn-on step: saves the key that was checked and returns the address it was checked at. Only works for ten minutes after a successful `prepare`. */
+  stage(id: string): StageResult;
+  /** Works out where a new address of an app that is on leads. Sends nothing to it, so the saved key stays put until the change is approved. */
   checkAddress(id: string, baseUrl: string): Promise<PrepareResult>;
   /** Asks an app that is on one harmless question, with the saved key. Undefined when the app is not on. */
   status(id: string): Promise<CheckResult | undefined>;
@@ -26,6 +28,16 @@ export interface ConnectorSetupDeps {
   secrets: SecretStore;
   http: HttpClient;
   resolve: Resolver;
+  now?: () => number;
+}
+
+const PENDING_MS = 10 * 60_000;
+interface Pending {
+  baseUrl: string;
+  key: string | undefined;
+  network: "lan" | "internet";
+  allowedAddresses: string[] | undefined;
+  at: number;
 }
 
 /** A key goes into a request header, so it must be plain visible characters: no space, no line break. */
@@ -35,6 +47,9 @@ const KEY_TEXT = "That does not look like a key. Copy it again, with nothing bef
 
 export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
   const { store, secrets } = deps;
+  const now = deps.now ?? Date.now;
+  const pending = new Map<string, Pending>();
+  const isProtected = (id: string): boolean => store.records().some((r) => r.id === id && (r.fixed || r.enabled));
   const candidate = (id: string, name: string, key: string): SecretReader => ({ get: (c, n) => (c === id && n === name ? key : secrets.get(c, n)), allValues: () => [key] });
   const nameOf = (id: string): string => store.catalogue().find((c) => c.id === id)?.name ?? id;
 
@@ -53,8 +68,10 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
 
   return {
     async prepare({ id, baseUrl, key }) {
+      pending.delete(id);
       const entry = store.catalogue().find((c) => c.id === id);
       if (!entry) return { ok: false, field: "app", problem: "That app is not in the catalogue." };
+      if (isProtected(id)) return { ok: false, field: "app", problem: `${entry.name} is already on. Change its key or address on its own page.` };
       const manifest = entry.manifest;
       if (manifest.secrets.length > 1) return { ok: false, field: "app", problem: `${entry.name} needs more than one key, which is not supported yet.` };
       const needsKey = manifest.auth.type !== "none";
@@ -67,21 +84,27 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const reader = secretName ? candidate(id, secretName, key) : secrets;
       const checked = await checkConnection({ secrets: reader, http: deps.http, resolve: deps.resolve }, install);
       if (!checked.ok) return { ok: false, ...refusal(checked.reason, entry.name) };
-      if (secretName) secrets.set(id, secretName, key);
+      pending.set(id, { baseUrl: baseUrl.trim(), key: secretName ? key : undefined, network: where.network, allowedAddresses: where.network === "lan" ? where.allowedAddresses : undefined, at: now() });
       return where.network === "lan" ? { ok: true, network: "lan", allowedAddresses: where.allowedAddresses } : { ok: true, network: "internet" };
     },
 
-    where: (baseUrl) => locate(baseUrl.trim(), deps.resolve),
+    stage(id) {
+      const wait = pending.get(id);
+      pending.delete(id);
+      if (!wait || now() - wait.at > PENDING_MS) return { ok: false, error: "That check has run out. Enter the address and key again." };
+      const entry = store.catalogue().find((c) => c.id === id);
+      if (!entry || isProtected(id)) return { ok: false, error: "That app is already on." };
+      const auth = entry.manifest.auth;
+      if (auth.type !== "none" && wait.key !== undefined) secrets.set(id, auth.secret, wait.key);
+      return { ok: true, baseUrl: wait.baseUrl, network: wait.network, ...(wait.allowedAddresses ? { allowedAddresses: wait.allowedAddresses } : {}) };
+    },
 
     async checkAddress(id, baseUrl) {
       const entry = store.catalogue().find((c) => c.id === id);
-      const current = store.installs().find((i) => i.manifest.id === id);
-      if (!entry || !current) return { ok: false, field: "app", problem: "That app is not on." };
+      const row = store.records().find((r) => r.id === id);
+      if (!entry || !row?.enabled || row.fixed) return { ok: false, field: "app", problem: "That app’s address can’t be changed here." };
       const where = await locate(baseUrl.trim(), deps.resolve);
       if (!where.ok) return { ok: false, field: "address", problem: where.error };
-      const install: Install = { manifest: entry.manifest, baseUrl: baseUrl.trim(), network: where.network, ...(where.network === "lan" ? { allowedAddresses: where.allowedAddresses } : {}) };
-      const checked = await checkConnection({ secrets, http: deps.http, resolve: deps.resolve }, install);
-      if (!checked.ok) return { ok: false, ...refusal(checked.reason, entry.name) };
       return where.network === "lan" ? { ok: true, network: "lan", allowedAddresses: where.allowedAddresses } : { ok: true, network: "internet" };
     },
 
@@ -94,7 +117,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
     async replaceKey(id, key) {
       const install = store.installs().find((i) => i.manifest.id === id);
       const auth = install?.manifest.auth;
-      if (!install || !auth || auth.type === "none") return { ok: false, error: "That app is not on." };
+      if (!install || !auth || auth.type === "none" || store.records().find((r) => r.id === id)?.fixed) return { ok: false, error: "That app’s key can’t be changed here." };
       if (!KEY_SHAPE.test(key)) return { ok: false, error: KEY_TEXT };
       const checked = await checkConnection({ secrets: candidate(id, auth.secret, key), http: deps.http, resolve: deps.resolve }, install);
       if (!checked.ok) {

@@ -31,6 +31,20 @@ describe("locating an address", () => {
     expect(await locate("http://x.example", resolver({ "x.example": addresses }))).toMatchObject({ ok: false });
   });
 
+  it.each([
+    ["an IPv4-mapped loopback", "http://[::ffff:127.0.0.1]:8787", "::ffff:7f00:1"],
+    ["an IPv4-mapped loopback in long form", "http://[0:0:0:0:0:ffff:7f00:1]", "::ffff:7f00:1"],
+    ["NAT64 wrapping loopback", "http://[64:ff9b::7f00:1]", "64:ff9b::7f00:1"],
+    ["6to4 wrapping loopback", "http://[2002:7f00:1::]", "2002:7f00:1::"],
+    ["the whole 127 range", "http://x.example", "127.8.8.8"],
+  ])("refuses %s", async (_why, url, address) => {
+    expect(await locate(url, async () => [address])).toMatchObject({ ok: false });
+  });
+
+  it("refuses an address with a name and password in it", async () => {
+    expect(await locate("http://user:pass@sonarr.lan:8989", resolver({ "sonarr.lan": ["192.168.1.20"] }))).toMatchObject({ ok: false, error: expect.stringContaining("name or password") });
+  });
+
   it("refuses a name that mixes home and public addresses, which could be a trick", async () => {
     expect(await locate("https://x.example", resolver({ "x.example": ["192.168.1.20", "93.184.216.34"] }))).toMatchObject({ ok: false });
   });

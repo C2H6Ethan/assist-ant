@@ -42,9 +42,9 @@ export function turnOnPage(entry: CatalogueEntry, address: string, allowedAddres
     `${back}
 ${pageHead(`Turn on ${entry.name}?`, `AssistAnt reached ${entry.name}${entry.manifest.auth.type === "none" ? "" : " and the key works"}. Once on, it can do these things:`)}
 ${rowList(abilities.map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) })))}
-${allowedAddresses ? `<p class="hint">AssistAnt will only talk to ${esc(allowedAddresses.join(", "))} for ${esc(entry.name)}.</p>` : ""}
+<p class="hint">AssistAnt will use ${esc(entry.name)} at ${esc(address)}${allowedAddresses ? `, and only at ${esc(allowedAddresses.join(", "))}` : ""}. The key you entered is saved and sent only there.</p>
 <p class="hint">Turning it on needs your approval on the Needs your OK page. You can turn it off later on ${esc(entry.name)}’s page.</p>
-${postForm("/connectors/turn-on", chrome.csrf, `<input type="hidden" name="app" value="${esc(entry.id)}"><input type="hidden" name="address" value="${esc(address)}">`, { label: `Turn on ${entry.name}` })}
+${postForm("/connectors/turn-on", chrome.csrf, `<input type="hidden" name="app" value="${esc(entry.id)}">`, { label: `Turn on ${entry.name}` })}
 <p class="after"><a href="/connectors/add">Cancel</a></p>`,
   );
 }

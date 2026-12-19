@@ -30,6 +30,19 @@ export function classifyAddress(address: string): AddressClass {
   return bytes.length === 4 ? classifyV4(bytes) : classifyV6(bytes);
 }
 
+/** True for any spelling of loopback, including IPv6 forms that wrap an IPv4 loopback (mapped, NAT64, 6to4). */
+export function isLoopback(address: string): boolean {
+  const b = addressBytes(address);
+  if (!b) return false;
+  if (b.length === 4) return b[0] === 127;
+  const zeros = (from: number, to: number): boolean => b.slice(from, to).every((x) => x === 0);
+  if (zeros(0, 15) && b[15] === 1) return true; // ::1
+  if (zeros(0, 10) && b[10] === 0xff && b[11] === 0xff) return b[12] === 127; // ::ffff:a.b.c.d
+  if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && zeros(4, 12)) return b[12] === 127; // 64:ff9b::/96
+  if (b[0] === 0x20 && b[1] === 0x02) return b[2] === 127; // 2002:a.b.c.d::/48
+  return false;
+}
+
 function parseV6(address: string): number[] | undefined {
   let text = address.toLowerCase();
   const tail = /(\d+\.\d+\.\d+\.\d+)$/.exec(text);

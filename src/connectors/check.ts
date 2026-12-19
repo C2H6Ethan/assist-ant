@@ -1,4 +1,4 @@
-import { classifyAddress } from "./egress.ts";
+import { classifyAddress, isLoopback } from "./egress.ts";
 import { createConnectorEngine } from "./engine.ts";
 import type { Manifest } from "./manifest.ts";
 import type { ConnectorEngineDeps, Install, Resolver } from "./request.ts";
@@ -17,6 +17,7 @@ export async function locate(baseUrl: string, resolve: Resolver): Promise<Locate
     return { ok: false, error: "That is not a web address. It should start with http:// or https://." };
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return { ok: false, error: "The address must start with http:// or https://." };
+  if (url.username || url.password) return { ok: false, error: "The address must not contain a name or password." };
   let addresses: string[];
   try {
     addresses = await resolve(url.hostname.replace(/^\[|\]$/g, ""));
@@ -25,7 +26,7 @@ export async function locate(baseUrl: string, resolve: Resolver): Promise<Locate
   }
   if (addresses.length === 0) return { ok: false, error: "AssistAnt cannot find that address. Check the spelling." };
   // Loopback would be this very program or its own computer, never the app the owner means.
-  if (addresses.some((a) => /^127\./.test(a) || a === "::1" || a.toLowerCase().startsWith("::ffff:127."))) return { ok: false, error: "AssistAnt may not use that address." };
+  if (addresses.some(isLoopback)) return { ok: false, error: "AssistAnt may not use that address." };
   const kinds = new Set(addresses.map(classifyAddress));
   if (kinds.has("forbidden")) return { ok: false, error: "AssistAnt may not use that address." };
   if (kinds.size > 1) return { ok: false, error: "That name points to both home-network and internet addresses, so AssistAnt will not use it." };
