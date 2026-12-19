@@ -102,6 +102,7 @@ describe("everything else", () => {
       secret: SECRET,
       docker: { listContainers: async () => { throw new Error("connect ECONNREFUSED /var/run/docker.sock token=abc"); } },
       stacksDir,
+      ownProject: "assistant",
     });
     await new Promise<void>((r) => broken.listen(0, "127.0.0.1", r));
     const res = await fetch(`http://127.0.0.1:${(broken.address() as AddressInfo).port}/containers`, { headers: { authorization: `Bearer ${SECRET}` } });

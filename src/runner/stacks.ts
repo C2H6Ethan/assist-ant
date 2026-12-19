@@ -1,6 +1,7 @@
 import { lstatSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ContainerInfo } from "./docker-client.ts";
+import { isOwnStack, isSafeName } from "./names.ts";
 
 export interface StackInfo {
   name: string;
@@ -10,20 +11,17 @@ export interface StackInfo {
   assistant: boolean;
 }
 
-/** A stack name is one plain path segment. Anything else never reaches a command or a path. */
-export const SAFE_STACK_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
-
 const COMPOSE_FILES = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
 
 /** Stack folders (a real folder, a plain name, a compose file inside), with the containers Docker reports for each. */
-export function listStacks(stacksDir: string, containers: ContainerInfo[], ownProject: string | undefined): StackInfo[] {
+export function listStacks(stacksDir: string, containers: ContainerInfo[], ownProject: string): StackInfo[] {
   const stacks: StackInfo[] = [];
   for (const name of readdirSync(stacksDir).sort()) {
-    if (!SAFE_STACK_NAME.test(name)) continue;
+    if (!isSafeName(name)) continue;
     const folder = join(stacksDir, name);
     if (!isRealFolder(folder) || !COMPOSE_FILES.some((file) => isFile(join(folder, file)))) continue;
     const members = containers.filter((c) => c.project === name);
-    stacks.push({ name, running: members.filter((c) => c.state === "running").length, total: members.length, assistant: name === ownProject });
+    stacks.push({ name, running: members.filter((c) => c.state === "running").length, total: members.length, assistant: isOwnStack(name, ownProject) });
   }
   return stacks;
 }

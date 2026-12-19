@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { ContainerInfo, DockerClient } from "./docker-client.ts";
+import { isOwnStack } from "./names.ts";
 import { listStacks } from "./stacks.ts";
 
 export interface RunnerDeps {
@@ -9,7 +10,7 @@ export interface RunnerDeps {
   docker: DockerClient;
   stacksDir: string;
   /** The Compose project the runner itself runs in: that stack is marked, and (from S6) never touched. */
-  ownProject?: string;
+  ownProject: string;
 }
 
 const send = (res: ServerResponse, status: number, body?: unknown): void => {
@@ -26,16 +27,18 @@ function authorised(header: string | undefined, secret: string): boolean {
   return given.length === wanted.length && timingSafeEqual(given, wanted);
 }
 
+const containerView = (c: ContainerInfo, ownProject: string) => ({
+  name: c.name,
+  image: c.image,
+  state: c.state,
+  status: c.status,
+  ...(c.project ? { stack: c.project } : {}),
+  assistant: isOwnStack(c.project, ownProject),
+});
+
 /** The Docker host-control runner (ADR 0005, 0007, 0015). Reads only for now. */
 export function createRunnerServer(deps: RunnerDeps): Server {
-  const view = (c: ContainerInfo) => ({
-    name: c.name,
-    image: c.image,
-    state: c.state,
-    status: c.status,
-    ...(c.project ? { stack: c.project } : {}),
-    assistant: deps.ownProject !== undefined && c.project === deps.ownProject,
-  });
+  const view = (c: ContainerInfo) => containerView(c, deps.ownProject);
 
   return createServer(async (req, res) => {
     // Authentication comes before anything else, so unknown paths look the same as known ones.
