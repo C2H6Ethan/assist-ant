@@ -67,11 +67,16 @@ describe("save_fact", () => {
     expect(store.list()).toHaveLength(1);
   });
 
-  it("refuses in a tainted session and tells the model to ask the owner to say it again later", async () => {
+  it("after outside text, saves the owner's whole sentence letter for letter, never the model's wording and never shareable", async () => {
+    const { save, store } = rig({ tainted: true, message: "Thanks. I don't live in St. Gallen any more! And to Bern?" });
+    const out = await save.handler(args({ key: "home", text: "Lives in St. Gallen", ownerQuote: "live in St. Gallen any more", shareable: true }));
+    expect(out.isError).toBe(false);
+    expect(store.list()).toMatchObject([{ key: "home", text: "I don't live in St. Gallen any more!", label: "sensitive" }]);
+  });
+
+  it("after outside text, still needs a quote from the owner's message", async () => {
     const { save, store } = rig({ tainted: true });
-    const out = await save.handler(args());
-    expect(out).toMatchObject({ isError: true });
-    expect(out.text).toContain("/new");
+    expect((await save.handler(args({ ownerQuote: "I live in Bern near the station" }))).isError).toBe(true);
     expect(store.list()).toEqual([]);
   });
 

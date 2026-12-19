@@ -6,7 +6,7 @@ import { MEMORY_KIND } from "../memory/kinds.ts";
 import type { UndoLast } from "../memory/undo.ts";
 import { looksPersonal, textFollowsQuote } from "../memory/provenance.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
-import { quoteIsFromOwner } from "./owner-quote.ts";
+import { quoteIsFromOwner, sentenceWith } from "./owner-quote.ts";
 import { ok, recordOrRefuse, refuse, WAITING } from "./tool-output.ts";
 import type { Session, ToolDefinition, ToolOutput } from "./tools.ts";
 
@@ -20,14 +20,14 @@ interface MemoryToolDeps {
   undoLast: UndoLast;
 }
 
-/** `save_fact`, `forget_fact` and `undo_last_memory_change`. Only the owner's own words can change what is remembered; on voice the owner confirms first (ADR 0009, 0013). */
+/** `save_fact`, `forget_fact` and `undo_last_memory_change`. Only the owner's own words can change what is remembered (after outside text: saved letter for letter); on voice the owner confirms first (ADR 0009, 0013). */
 export function createMemoryTools(deps: MemoryToolDeps): ToolDefinition[] {
   const { store, session, audit, proposer, origin, undoLast } = deps;
 
   /** The checks every memory tool shares. A refusal, or undefined when the call may go on. */
-  const gate = (tool: string, quote: string, textToCheck: string): ToolOutput | undefined => {
-    if (session.tainted) {
-      return refuse("This conversation has read text from outside, so nothing can be remembered now. Ask the owner to say it again after /new.");
+  const gate = (tool: string, quote: string, textToCheck: string, afterOutsideText: "refused" | "allowed" = "refused"): ToolOutput | undefined => {
+    if (session.tainted && afterOutsideText === "refused") {
+      return refuse("This conversation has read text from outside, so nothing can be forgotten or undone now. Ask the owner to say it again after /new.");
     }
     if (!quoteIsFromOwner(quote, session.ownerMessage)) {
       return refuse("ownerQuote must be the owner's own words, copied from the message they just sent (at least 10 characters).");
@@ -62,20 +62,23 @@ export function createMemoryTools(deps: MemoryToolDeps): ToolDefinition[] {
     },
     async handler(args) {
       const quote = String(args["ownerQuote"] ?? "");
-      const refused = gate("save_fact", quote, String(args["text"] ?? ""));
+      // After outside text the model may have been steered, so it chooses neither the words nor who may see them.
+      const exact = session.tainted ? sentenceWith(quote, session.ownerMessage ?? "") : undefined;
+      const text = exact ?? String(args["text"] ?? "");
+      const refused = gate("save_fact", quote, text, "allowed");
       if (refused) return refused;
       // Contact and address data is never shareable, whatever the model says.
-      const label = args["shareable"] === true && !looksPersonal(String(args["text"] ?? "")) ? ("shareable" as const) : ("sensitive" as const);
+      const label = exact === undefined && args["shareable"] === true && !looksPersonal(text) ? ("shareable" as const) : ("sensitive" as const);
       const fact = {
         key: String(args["key"] ?? ""),
-        text: String(args["text"] ?? ""),
+        text,
         label,
         ...(typeof args["reviewAfter"] === "string" ? { reviewAfter: args["reviewAfter"] } : {}),
       };
       // Everything the store would refuse is refused now, before the owner is asked anything.
       const checked = store.check(fact);
       if (!checked.ok) return refuse(checked.error);
-      if (!textFollowsQuote(checked.text, quote)) return refuse("The fact must say what the owner said. Word it from their quote, or ask them.");
+      if (exact === undefined && !textFollowsQuote(checked.text, quote)) return refuse("The fact must say what the owner said. Word it from their quote, or ask them.");
       const cleaned = { ...fact, text: checked.text };
       return proceed(MEMORY_KIND.save, `remember that ${checked.text}`, cleaned, () => {
         const result = store.save(cleaned);

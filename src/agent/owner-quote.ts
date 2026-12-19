@@ -9,3 +9,18 @@ export function quoteIsFromOwner(quote: string, message: string | undefined): bo
   const m = fold(message);
   return q !== "" && m.includes(q) && (q.length >= MIN_QUOTE || q === m);
 }
+
+/**
+ * The whole sentences of the message that hold the quote, exactly as typed, so a cut-out piece cannot lose a "not".
+ * A full stop ends a sentence only before a capital letter that does not follow a short word such as "St.".
+ */
+export function sentenceWith(quote: string, message: string): string {
+  const sentences = message.split(/(?<=[!?]|(?<!\b\p{L}{1,3})\.)\s+(?=\p{Lu})|\n+/u);
+  for (let length = 1; length < sentences.length; length++) {
+    for (let start = 0; start + length <= sentences.length; start++) {
+      const run = sentences.slice(start, start + length).join(" ");
+      if (fold(run).includes(fold(quote))) return run.trim();
+    }
+  }
+  return message.trim();
+}
