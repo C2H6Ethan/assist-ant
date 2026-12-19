@@ -53,7 +53,7 @@ export const configSchema = z.strictObject({
     )
     .default([]),
   /** The browser server for web tasks. Leave it out and web tasks are off. */
-  web: z.strictObject({ browserUrl: url }).optional(),
+  web: z.strictObject({ browserUrl: url, /** Addresses of your own router, NAS or LAN devices the browser must not reach. The self-test tries each one. */ lanTargets: z.array(z.string().min(1)).max(20).optional() }).optional(),
   timeZone: z.string().min(1),
   claudeTokenIssued: z.iso.date().nullable(),
 });

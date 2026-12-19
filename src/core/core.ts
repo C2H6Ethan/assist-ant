@@ -33,6 +33,8 @@ export interface Core {
 }
 
 const MAX_WAITING = 3;
+const WEB_FAILED = "The web task did not work. Please try again.";
+const WEB_TOO_SLOW = "The web task took too long and was stopped.";
 
 /** The core loop (design.md, Core): commands, secret guard, then a queue of one running request. */
 export function createCore(deps: CoreDeps): Core {
@@ -71,59 +73,65 @@ export function createCore(deps: CoreDeps): Core {
     return notices.length ? `${text}\n\n${notices.join("\n")}` : text;
   };
 
-  /** Runs a web task in its own fresh conversation. Only the instruction goes in; the answer goes straight to the owner (design: web tasks). */
-  const runWebTask = async (instruction: string, controller: AbortController, queuedIn: number): Promise<void> => {
-    const timeout = AbortSignal.timeout(deps.webTimeoutMs ?? 120_000);
-    const stale = () => controller.signal.aborted || queuedIn !== generation;
-    try {
-      const result = await deps.runner.run({ profile: "web", prompt: instruction, signal: AbortSignal.any([controller.signal, timeout]) });
-      if (stale()) return;
-      if (timeout.aborted) await reply("The web task took too long and was stopped.");
-      else if (result.error === "usage_limit" || result.error === "not_connected") await reply(failureMessage(result.error));
-      else if (result.error || result.text.trim() === "") await reply("The web task did not work. Please try again.");
-      else await reply(`From the web:\n${result.text}`);
-    } catch {
-      if (stale()) return;
-      await reply(timeout.aborted ? "The web task took too long and was stopped." : "The web task did not work. Please try again.");
-    }
-  };
-
-  const runOne = async (msg: Inbound, text: string, queuedIn: number): Promise<void> => {
-    const channel = msg.channel;
-    if (queuedIn !== generation) return; // /stop or /new was sent while this one waited
+  /** One piece of work for the owner: its own abort handle, tied to the conversation it started in. It does nothing if /stop or /new came first. */
+  interface Scope {
+    signal: AbortSignal;
+    /** True once /stop or /new happened, or the work was aborted. The work must not touch the conversation then. */
+    stale(): boolean;
+  }
+  const inScope = async (epoch: number, work: (scope: Scope) => Promise<void>): Promise<void> => {
+    if (epoch !== generation) return;
     const controller = new AbortController();
     running = controller;
-    deps.onRequestStart?.({ ...msg, text });
+    const scope: Scope = { signal: controller.signal, stale: () => controller.signal.aborted || epoch !== generation };
     try {
-      const result = await deps.runner.run({
-        profile: "home",
-        prompt: text,
-        ...(sessionId ? { sessionId } : {}),
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted || queuedIn !== generation) {
-        deps.confirmation.cancel("stale request"); // a proposal from a request that was stopped or replaced
-        deps.takeWebTask?.();
-        return;
-      }
-      if (result.error || result.text.trim() === "") {
-        // A proposal made before the failure still gets its confirmationText, or it would wait unseen.
-        if (!(await sendConfirmationTextIfNew(channel))) await reply(failureMessage(result.error ?? ""));
-        deps.takeWebTask?.(); // a task left by a failed turn is dropped
-        return;
-      }
-      sessionId = result.sessionId;
-      // When the agent proposed something, the confirmationText replaces its own closing text (design: one voice).
-      if (!(await sendConfirmationTextIfNew(channel))) await reply(withNotices(result.text));
-      const instruction = deps.takeWebTask?.();
-      if (instruction) await runWebTask(instruction, controller, queuedIn);
-    } catch {
-      deps.takeWebTask?.();
-      if (!controller.signal.aborted && queuedIn === generation) await reply("Something went wrong while answering. Please try again.");
+      await work(scope);
     } finally {
       running = undefined;
     }
   };
+
+  /** Runs a web task in its own fresh conversation. Only the instruction goes in; the answer goes straight to the owner (design: web tasks). */
+  const runWebTask = async (instruction: string, scope: Scope): Promise<void> => {
+    const timeout = AbortSignal.timeout(deps.webTimeoutMs ?? 120_000);
+    let message: string;
+    try {
+      const result = await deps.runner.run({ profile: "web", prompt: instruction, signal: AbortSignal.any([scope.signal, timeout]) });
+      if (timeout.aborted) message = WEB_TOO_SLOW;
+      else if (result.error === "usage_limit" || result.error === "not_connected") message = failureMessage(result.error);
+      else if (result.error || result.text.trim() === "") message = WEB_FAILED;
+      else message = `From the web:\n${result.text}`;
+    } catch {
+      message = timeout.aborted ? WEB_TOO_SLOW : WEB_FAILED;
+    }
+    if (!scope.stale()) await reply(message);
+  };
+
+  const runOne = (msg: Inbound, text: string, epoch: number): Promise<void> =>
+    inScope(epoch, async (scope) => {
+      const channel = msg.channel;
+      deps.onRequestStart?.({ ...msg, text });
+      let answered = false;
+      try {
+        const result = await deps.runner.run({ profile: "home", prompt: text, ...(sessionId ? { sessionId } : {}), signal: scope.signal });
+        if (scope.stale()) {
+          deps.confirmation.cancel("stale request"); // a proposal from a request that was stopped or replaced
+        } else if (result.error || result.text.trim() === "") {
+          // A proposal made before the failure still gets its confirmationText, or it would wait unseen.
+          if (!(await sendConfirmationTextIfNew(channel))) await reply(failureMessage(result.error ?? ""));
+        } else {
+          sessionId = result.sessionId;
+          // When the agent proposed something, the confirmationText replaces its own closing text (design: one voice).
+          if (!(await sendConfirmationTextIfNew(channel))) await reply(withNotices(result.text));
+          answered = true;
+        }
+      } catch {
+        if (!scope.stale()) await reply("Something went wrong while answering. Please try again.");
+      }
+      // A web task this turn left runs only after a good answer. After a failure or a stop it is dropped, never kept for later.
+      const instruction = deps.takeWebTask?.();
+      if (answered && instruction) await runWebTask(instruction, scope);
+    });
 
   return {
     isIdle: () => pending === 0,
@@ -143,16 +151,7 @@ export function createCore(deps: CoreDeps): Core {
         const instruction = deps.takeWebTask?.();
         if (instruction) {
           const epoch = generation;
-          tail = tail.then(async () => {
-            if (epoch !== generation) return;
-            const controller = new AbortController();
-            running = controller;
-            try {
-              await runWebTask(instruction, controller, epoch);
-            } finally {
-              running = undefined;
-            }
-          });
+          tail = tail.then(() => inScope(epoch, (scope) => runWebTask(instruction, scope)));
         }
         return;
       }

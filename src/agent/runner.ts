@@ -5,6 +5,7 @@ import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk"
 import type { AuditLog } from "../audit/log.ts";
 import type { AgentRequest, AgentResult, AgentRunner } from "../core/agent-runner.ts";
 import { BROWSER_SERVER, browserToolNames } from "../web/browser-tools.ts";
+import { onlyWebAddresses } from "../web/navigate-rule.ts";
 import { createToolGate, type ToolDefinition } from "./tools.ts";
 
 const SERVER_NAME = "nas";
@@ -39,7 +40,7 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
   mkdirSync(join(options.workDir, "cwd"), { recursive: true, mode: 0o700 });
   const fullNames = options.tools.map((t) => `mcp__${SERVER_NAME}__${t.name}`);
   const extraTools = options.browser ? [...browserToolNames(), ...options.browser.builtinTools] : [];
-  const gate = createToolGate([...(options.gateAllows ?? options.tools.map((t) => t.name)).map((n) => `mcp__${SERVER_NAME}__${n}`), ...extraTools], options.audit);
+  const gate = createToolGate([...(options.gateAllows ?? options.tools.map((t) => t.name)).map((n) => `mcp__${SERVER_NAME}__${n}`), ...extraTools], options.audit, options.browser ? { [`mcp__${BROWSER_SERVER}__browser_navigate`]: onlyWebAddresses } : {});
 
   return {
     async run(req: AgentRequest): Promise<AgentResult> {

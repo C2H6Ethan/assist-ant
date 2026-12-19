@@ -17,7 +17,7 @@
   },
   "limits": {
     "maxTurnsHome": 10,
-    "maxTurnsWeb": 20,
+    "maxTurnsWeb": 25,
     "maxTurnsReflect": 15,
     "maxBudgetUsdPerRequest": 0.5,
     "maxBudgetUsdReflect": 0.5,

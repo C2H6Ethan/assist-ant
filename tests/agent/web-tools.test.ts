@@ -26,7 +26,7 @@ function rig(over: { enabled?: boolean; tainted?: boolean } = {}) {
     audit: createAuditLog(join(dir, "audit.jsonl")),
     proposer: { propose: (input) => (proposals.push(input), { ok: true, action: {} as never }) },
     origin: () => ({ origin: "telegram" }),
-    enabled: over.enabled ?? true,
+    enabled: () => over.enabled ?? true,
   });
   return { start: start!, queue, proposals, session };
 }
@@ -48,6 +48,19 @@ describe("start_web_task", () => {
     expect(proposals).toHaveLength(1);
     expect(proposals[0]).toMatchObject({ kind: "web:share", baseTier: 2, phraseKind: "share", params: { instruction: "Which sushi place delivers to langstrasse 12 in zurich?" } });
     expect(proposals[0]?.summary).toContain("langstrasse 12 in zurich");
+  });
+
+  it("also asks when only part of a saved address is used, such as the street with its number", async () => {
+    const { start, proposals } = rig();
+    await start.handler({ instruction: "Which sushi place delivers to Langstrasse, 12?" });
+    expect(proposals).toHaveLength(1);
+  });
+
+  it("does not ask for a city or a street name on its own, which carry no house number", async () => {
+    const { start, queue, proposals } = rig();
+    await start.handler({ instruction: "Find sushi in Zurich, near Langstrasse" });
+    expect(proposals).toHaveLength(0);
+    expect(queue.take()).toBeDefined();
   });
 
   it("also asks when the instruction holds personal data such as an e-mail or phone number", async () => {

@@ -17,18 +17,37 @@ interface WebToolDeps {
   audit: AuditLog;
   proposer: Proposer;
   origin(): Where;
-  /** False when no safe browser is set up (the start-up self-test failed or web tasks are off in the config). */
-  enabled: boolean;
+  /** False when no safe browser is set up (not configured, or the browser self-test has not passed). Asked on every call. */
+  enabled(): boolean;
 }
 
 const MAX_INSTRUCTION = 1000;
 /** A confirmation must read out everything that is shared, so a sensitive instruction has to stay short enough to say. */
 const MAX_SENSITIVE_INSTRUCTION = 300;
 
-/** True when the instruction holds the text of a fact labelled sensitive, or something that looks like personal data. */
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** True when `needle` appears in `haystack` as consecutive words. */
+function hasRun(haystack: string[], needle: string[]): boolean {
+  return needle.length > 0 && haystack.some((_, i) => needle.every((w, j) => haystack[i + j] === w));
+}
+
+/**
+ * True when the instruction holds a saved sensitive fact or looks like personal data. A fact counts when all of its words
+ * appear in a row, or when two neighbouring words of it appear in a row and one has a digit (a street with its house number).
+ * A city or a street name on its own does not count. This is a best-effort check; the model is also told never to include these details.
+ */
 function holdsPersonalData(instruction: string, facts: FactStore): boolean {
-  const lower = instruction.toLowerCase();
-  return looksPersonal(instruction) || facts.list().some((f) => f.label === "sensitive" && lower.includes(f.text.toLowerCase().replace(/\.$/, "")));
+  if (looksPersonal(instruction)) return true;
+  const said = wordsOf(instruction);
+  return facts
+    .list()
+    .filter((f) => f.label === "sensitive")
+    .some((f) => {
+      const words = wordsOf(f.text);
+      if (hasRun(said, words)) return true;
+      return words.slice(0, -1).some((w, i) => (/\d/.test(w) || /\d/.test(words[i + 1]!)) && hasRun(said, [w, words[i + 1]!]));
+    });
 }
 
 /** `start_web_task`. It only leaves an instruction for the core; the web agent runs after this reply, in its own conversation (design: web tasks). */
@@ -42,7 +61,7 @@ export function createWebTools({ queue, facts, session, audit, proposer, origin,
       "The answer goes straight to the owner after your reply. You will not see it. Tell the owner you are looking it up, in one short sentence.",
     inputShape: { instruction: z.string().describe("What to find out, in full") },
     async handler(args) {
-      if (!enabled) return refuse("Web tasks are off. The owner can see why on the Dashboard.");
+      if (!enabled()) return refuse("Web tasks are off. The owner can see why on the Dashboard.");
       if (session.tainted) return refuse("This conversation has read text from outside, so no web task can start now. Ask the owner to say it again after /new.");
       const instruction = squash(String(args["instruction"] ?? ""));
       if (instruction === "") return refuse("The instruction is empty.");

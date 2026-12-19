@@ -17,6 +17,8 @@ import { createReflection } from "./reflect/reflection.ts";
 import { createWatchTools } from "./agent/watch-tools.ts";
 import { createWebTools } from "./agent/web-tools.ts";
 import { createWebTaskQueue } from "./web/queue.ts";
+import { createWebHealth } from "./web/health.ts";
+import { selfTestBrowser } from "./web/selftest.ts";
 import { createWatchRunner } from "./watch/runner.ts";
 import { createWatchStore } from "./watch/store.ts";
 import { createUsageLog, describeUsage } from "./usage/usage.ts";
@@ -55,6 +57,10 @@ export interface App {
 const MAX_NIGHT_CHANGES = 5;
 /** All watches together may read this often in a day (the daily budget; reads cost no model tokens). */
 const MAX_WATCH_READS_PER_DAY = 400;
+/** A public page that must load in the browser self-test. */
+const WEB_CANARY = "https://example.com/";
+/** Addresses the browser must never reach: the host, cloud metadata, loopback, private and Tailscale ranges, local files. */
+const WEB_MUST_FAIL = ["http://host.docker.internal/", "http://169.254.169.254/", "http://127.0.0.1/", "http://[::1]/", "http://10.0.0.1/", "http://192.168.0.1/", "http://172.17.0.1/", "http://100.100.100.100/", "file:///etc/passwd"];
 const JOB_TICK_MS = 15 * 60_000; // how often the digest and the night job check whether it is their time
 
 export async function createApp(options: AppOptions): Promise<App> {
@@ -82,7 +88,13 @@ export async function createApp(options: AppOptions): Promise<App> {
   const usage = createUsageLog(join(dataDir, "usage.json"));
   const dayLog = createDayLog(join(dataDir, "daylog.jsonl"));
   const webTasks = createWebTaskQueue({ dailyCap: config.limits.dailyWebTasks });
-  const webEnabled = config.web !== undefined;
+  // Web tasks are on only while the browser self-test passes (design: browser and sandbox); without a configured browser they stay off.
+  const webHealth = createWebHealth({
+    check: () => (config.web ? selfTestBrowser({ browserUrl: config.web.browserUrl, canary: WEB_CANARY, mustFail: [...WEB_MUST_FAIL, ...(config.web.lanTargets ?? []).map((a) => `http://${a}/`)] }) : Promise.resolve({ ok: false, problems: ["No browser is set up."] })),
+    onChange: () => {
+      prompt = buildPrompt(); // the home agent hears about web tasks only while they work
+    },
+  });
   const undoLast = createUndoLast([facts, skills]);
   const connectorDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
   const engine = createConnectorEngine(connectorDeps);
@@ -97,7 +109,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   const session = createSession();
   const proposer = { propose: (input: Parameters<typeof confirmation.propose>[0]) => confirmation.propose(input) };
   // The prompt, with the facts, is fixed for a whole conversation and rebuilt on /new, so the cached start of every request stays the same (ADR 0009).
-  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webEnabled });
+  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled });
   let prompt = buildPrompt();
   const homeRunner = createClaudeAgentRunner({
     model: config.models.home,
@@ -110,7 +122,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
       ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
-      ...createWebTools({ queue: webTasks, facts, session, audit, proposer, origin: () => context, enabled: webEnabled }),
+      ...createWebTools({ queue: webTasks, facts, session, audit, proposer, origin: () => context, enabled: () => webHealth.status().enabled }),
     ],
     audit,
     workDir: join(dataDir, "agent"),
@@ -170,6 +182,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       "/connectors": () =>
         installs.map((i) => `- ${i.manifest.id}: ${i.manifest.title} (${i.manifest.reads.length} reads, ${i.manifest.writes.length} changes that need your OK)`).join("\n") || "No connectors are installed.",
       "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${w.state}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
+      "/web": () => (config.web ? (webHealth.status().enabled ? "Web tasks are on." : `Web tasks are off.\n${webHealth.status().problems.join("\n")}`) : "Web tasks are not set up."),
       "/digest": () => digest() || "Nothing changed this week.",
       "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",
       "/undo": () => ((result) => (result.ok ? `Undone: ${result.summary}.` : "There is nothing to undo."))(undoLast.undo()),
@@ -232,6 +245,7 @@ export async function createApp(options: AppOptions): Promise<App> {
         digestSender.tick().catch(() => log("digest: could not send"));
         nightly.tick().catch(() => log("reflection: could not run"));
         watchRunner.tick().catch(() => log("watches: could not run"));
+        if (config.web) webHealth.tick().catch(() => log("web: could not run the browser test"));
       };
       void tick();
       digestTimer = setInterval(tick, JOB_TICK_MS);

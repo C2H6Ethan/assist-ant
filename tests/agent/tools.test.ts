@@ -82,6 +82,16 @@ describe("tool gate", () => {
     }
   });
 
+  it("checks the arguments of a tool that has an input rule, and audits the refusal", async () => {
+    const path = auditFile();
+    const rule = (i: unknown) => ((i as { url?: string }).url?.startsWith("https://") ? undefined : "web addresses only");
+    const gate = createToolGate(["mcp__browser__browser_navigate"], createAuditLog(path), { mcp__browser__browser_navigate: rule });
+    const call = (url: string) => gate({ ...input("mcp__browser__browser_navigate"), tool_input: { url } });
+    expect((await call("https://example.com")).decision).toBe("allow");
+    expect(await call("file:///etc/passwd")).toMatchObject({ decision: "deny", reason: "web addresses only" });
+    expect(auditLines(path)).toHaveLength(1);
+  });
+
   it("writes every denial to the audit log", async () => {
     const path = auditFile();
     const gate = createToolGate(["mcp__nas__connector_read"], createAuditLog(path));

@@ -101,17 +101,24 @@ export interface GateDecision {
   reason?: string;
 }
 
-/** The deny hook: only the named tools may run. Every denial is written to the audit log. */
-export function createToolGate(allowed: string[], audit: AuditLog): (input: GateInput) => Promise<GateDecision> {
+/** A check on the arguments of one tool. Returns the reason to refuse, or nothing to allow. */
+export type InputRule = (input: unknown) => string | undefined;
+
+/** The deny hook: only the named tools may run, and a tool with an input rule only with arguments the rule accepts. Every denial is written to the audit log. */
+export function createToolGate(allowed: string[], audit: AuditLog, rules: Record<string, InputRule> = {}): (input: GateInput) => Promise<GateDecision> {
   const allowedSet = new Set(allowed);
-  return async (input) => {
-    if (allowedSet.has(input.tool_name)) return { decision: "allow" };
+  const deny = (tool: string, reason: string): GateDecision => {
     try {
-      audit.record({ kind: "tool_denied", tool: input.tool_name, outcome: "denied" });
+      audit.record({ kind: "tool_denied", tool, outcome: "denied" });
     } catch {
       // Denied either way.
     }
-    return { decision: "deny", reason: "This tool is not available." };
+    return { decision: "deny", reason };
+  };
+  return async (input) => {
+    if (!allowedSet.has(input.tool_name)) return deny(input.tool_name, "This tool is not available.");
+    const refusal = Object.hasOwn(rules, input.tool_name) ? rules[input.tool_name]!(input.tool_input) : undefined;
+    return refusal ? deny(input.tool_name, refusal) : { decision: "allow" };
   };
 }
 
