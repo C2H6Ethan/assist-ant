@@ -1,20 +1,46 @@
-import { appPage, type Chrome } from "../html.ts";
-import type { Overview } from "../overview.ts";
-import { pageHead, plural, rowHtml } from "./layout.ts";
+import type { CatalogueEntry, InstallRow } from "../../connectors/install-store.ts";
+import { appPage, esc, type Chrome } from "../html.ts";
+import { pageHead, rowHtml, type Row } from "./layout.ts";
 
-export function connectorsPage(overview: Overview, chrome: Chrome): string {
-  const list = overview.connectors.length
-    ? `<div class="group">\n${overview.connectors
-        .map((c) =>
-          rowHtml({ label: c.title, state: "Installed", hint: `${plural(c.reads, "thing")} it can look up, ${plural(c.changes, "change")} that need your OK. Not checked live yet.` }),
+/** The list of apps that are added, and the way to add another. */
+export function connectorsPage(rows: InstallRow[], summaries: Map<string, string>, canAddMore: boolean, chrome: Chrome): string {
+  const list = rows.length
+    ? `<div class="group">\n${rows
+        .map((r): string =>
+          rowHtml({
+            label: r.name,
+            state: r.enabled ? "On" : "Off",
+            hint: [summaries.get(r.id), r.fixed ? "Set in the config file." : undefined].filter(Boolean).join(" "),
+            href: `/connectors/detail?app=${encodeURIComponent(r.id)}`,
+          } satisfies Row),
         )
         .join("\n")}\n</div>`
-    : `<div class="group"><div class="row"><span class="k">No connectors yet</span><span class="v"><span class="hint">A connector lets AssistAnt use an app you run, for example Sonarr to add shows. Adding one from the Dashboard comes soon.</span></span></div></div>`;
+    : `<div class="group"><div class="row"><span class="k">No connectors yet</span><span class="v"><span class="hint">A connector lets AssistAnt use an app you run, for example Sonarr to add shows.</span></span></div></div>`;
   return appPage(
     "Connectors",
     "/connectors",
     chrome,
-    `${pageHead("Connectors", "Connectors let AssistAnt use apps you already run, such as Sonarr or Home Assistant. Each one can only do what is listed here, and every change needs your OK.")}
-${list}`,
+    `${pageHead("Connectors", "Connectors let AssistAnt use apps you already run, such as Sonarr or Home Assistant. Each one shows what it may do before you turn it on.")}
+${list}
+${canAddMore ? '<p class="after"><a class="btn btn-primary" href="/connectors/add">Add a connector</a></p>' : ""}`,
+  );
+}
+
+/** The catalogue to pick from. */
+export function addConnectorPage(catalogue: CatalogueEntry[], added: Set<string>, chrome: Chrome): string {
+  const rows = catalogue
+    .map((c) =>
+      added.has(c.id)
+        ? rowHtml({ label: c.name, state: "Already added", hint: c.summary })
+        : `<a class="row" href="/connectors/setup?app=${encodeURIComponent(c.id)}"><span class="k">${esc(c.name)}</span><span class="v"><span class="hint">${esc(c.summary)}</span></span></a>`,
+    )
+    .join("\n");
+  return appPage(
+    "Add a connector",
+    "/connectors",
+    chrome,
+    `<a class="back" href="/connectors">Connectors</a>
+${pageHead("Add a connector", "Pick the app. Next you enter its address and, for most apps, its key.")}
+<div class="group">\n${rows}\n</div>`,
   );
 }

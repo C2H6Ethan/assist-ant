@@ -4,8 +4,6 @@ import type { Done, InstallStore } from "./install-store.ts";
 import type { HttpClient, Install, Resolver, SecretReader } from "./request.ts";
 
 export type PrepareResult = { ok: true; network: "lan" | "internet"; allowedAddresses?: string[] } | { ok: false; field: "address" | "key" | "app"; problem: string };
-export type StatusResult = CheckResult | { ok: false; reason: "not_added" };
-
 export interface ConnectorSetup {
   /** Checks the address and the key of an app that is not on yet. The key is saved only when both work. Nothing is turned on. */
   prepare(input: { id: string; baseUrl: string; key: string }): Promise<PrepareResult>;
@@ -13,8 +11,8 @@ export interface ConnectorSetup {
   where(baseUrl: string): ReturnType<typeof locate>;
   /** Checks a new address of an app that is on, with its saved key. Saves nothing. */
   checkAddress(id: string, baseUrl: string): Promise<PrepareResult>;
-  /** Asks an app that is on one harmless question, with the saved key. */
-  status(id: string): Promise<StatusResult>;
+  /** Asks an app that is on one harmless question, with the saved key. Undefined when the app is not on. */
+  status(id: string): Promise<CheckResult | undefined>;
   /** Saves a new key only when the app accepts it. */
   replaceKey(id: string, key: string): Promise<Done>;
   /** The app goes out of use; its address and key stay. */
@@ -89,7 +87,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
 
     async status(id) {
       const install = store.installs().find((i) => i.manifest.id === id);
-      if (!install) return { ok: false, reason: "not_added" };
+      if (!install) return undefined;
       return checkConnection({ secrets, http: deps.http, resolve: deps.resolve }, install);
     },
 

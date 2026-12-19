@@ -1,0 +1,170 @@
+import type { Confirmation } from "../../confirm/confirmation.ts";
+import { CHANGE_ADDRESS_KIND, TURN_ON_KIND } from "../../confirm/dashboard-changes.ts";
+import type { CatalogueEntry, InstallStore } from "../../connectors/install-store.ts";
+import type { ConnectorSetup } from "../../connectors/setup.ts";
+import type { SecretStore } from "../../secrets/store.ts";
+import { page, plain, queryValue, redirect } from "../http.ts";
+import { addressPage, connectorDetailPage, keyPage, removePage } from "../pages/connector-detail.ts";
+import { setupConnectorPage, turnOnPage } from "../pages/connector-setup.ts";
+import { addConnectorPage, connectorsPage } from "../pages/connectors.ts";
+import type { Context, Handler, Record, Routes } from "./context.ts";
+import { proposeOnDashboard } from "./propose.ts";
+
+export interface ConnectorsDeps {
+  store: InstallStore;
+  setup: ConnectorSetup;
+  /** Only to ask whether a key is saved. The Dashboard never reads a key. */
+  secrets: Pick<SecretStore, "hint">;
+  propose: Confirmation["propose"];
+  record: Record;
+}
+
+const NOT_FOUND = () => plain(404, "There is no such connector.");
+const ADDRESS_LIMIT = 200;
+
+/** Add, check, turn on and off, change and remove the apps AssistAnt can use. Turning on and changing the address wait for approval. */
+export function connectorRoutes(deps: ConnectorsDeps): Routes {
+  const { store, setup, record } = deps;
+  const entryOf = (name: string | undefined): CatalogueEntry | undefined => store.catalogue().find((c) => c.id === name);
+  const rowOf = (id: string) => store.records().find((r) => r.id === id);
+  const keyName = (entry: CatalogueEntry): string | undefined => (entry.manifest.auth.type === "none" ? undefined : entry.manifest.auth.secret);
+  const keySaved = (entry: CatalogueEntry): boolean => {
+    const name = keyName(entry);
+    return name === undefined || deps.secrets.hint(entry.id, name) !== undefined;
+  };
+  const fromQuery = (ctx: Context) => entryOf(queryValue(ctx.req, "app"));
+  const fromForm = (ctx: Context) => entryOf(ctx.form["app"]);
+  const detailLink = (entry: CatalogueEntry, result?: string): string => `/connectors/detail?app=${encodeURIComponent(entry.id)}${result ? `&result=${result}` : ""}`;
+
+  const list: Handler = (ctx) => {
+    const summaries = new Map(store.catalogue().map((c) => [c.id, c.summary]));
+    const added = new Set(store.records().map((r) => r.id));
+    return page(200, connectorsPage(store.records(), summaries, store.catalogue().some((c) => !added.has(c.id)), ctx.chrome!));
+  };
+
+  const add: Handler = (ctx) => page(200, addConnectorPage(store.catalogue(), new Set(store.records().filter((r) => r.enabled).map((r) => r.id)), ctx.chrome!));
+
+  const showSetup: Handler = (ctx) => {
+    const entry = fromQuery(ctx);
+    if (!entry) return NOT_FOUND();
+    const row = rowOf(entry.id);
+    return row?.enabled ? redirect(detailLink(entry)) : page(200, setupConnectorPage(entry, row ? { address: row.baseUrl } : {}, ctx.chrome!));
+  };
+
+  const runSetup: Handler = async (ctx) => {
+    const entry = fromForm(ctx);
+    if (!entry) return NOT_FOUND();
+    const address = (ctx.form["address"] ?? "").trim();
+    if (address.length > ADDRESS_LIMIT) return page(400, setupConnectorPage(entry, { address: "", problem: { field: "address", text: "That address is too long." } }, ctx.chrome!));
+    const result = await setup.prepare({ id: entry.id, baseUrl: address, key: ctx.form["key"] ?? "" });
+    if (!result.ok) {
+      record("check_connector", "refused", { app: entry.id, field: result.field });
+      return page(400, setupConnectorPage(entry, { address, problem: { field: result.field, text: result.problem } }, ctx.chrome!));
+    }
+    record("check_connector", "ok", { app: entry.id });
+    return page(200, turnOnPage(entry, address, result.network === "lan" ? result.allowedAddresses : undefined, ctx.chrome!));
+  };
+
+  const turnOn: Handler = async (ctx) => {
+    const entry = fromForm(ctx);
+    if (!entry) return NOT_FOUND();
+    const address = (ctx.form["address"] ?? "").trim();
+    if (!keySaved(entry) || address.length > ADDRESS_LIMIT) return plain(409, "Set the app up first: enter its address and key and let AssistAnt check them.");
+    const where = await setup.where(address);
+    if (!where.ok) return page(400, setupConnectorPage(entry, { address, problem: { field: "address", text: where.error } }, ctx.chrome!));
+    const changes = entry.manifest.writes.length;
+    const result = proposeOnDashboard(deps.propose, {
+      kind: TURN_ON_KIND,
+      params: { id: entry.id, baseUrl: address, network: where.network, ...(where.network === "lan" ? { allowedAddresses: where.allowedAddresses } : {}) },
+      summary: `turn on ${entry.name} at ${address}. It can look things up without asking${changes ? `, and make ${changes} kind${changes === 1 ? "" : "s"} of change, each only after you confirm it` : ""}`,
+    });
+    if (!result.ok) return page(409, setupConnectorPage(entry, { address, problem: { field: "app", text: result.text } }, ctx.chrome!));
+    record("propose_turn_on", "ok", { app: entry.id });
+    return redirect("/needs-your-ok");
+  };
+
+  const detail: Handler = async (ctx) => {
+    const entry = fromQuery(ctx);
+    const row = entry && rowOf(entry.id);
+    if (!entry || !row) return NOT_FOUND();
+    const status = row.enabled ? await setup.status(entry.id) : undefined;
+    return page(200, connectorDetailPage(entry, row, status, keySaved(entry), queryValue(ctx.req, "result"), ctx.chrome!));
+  };
+
+  const turnOff: Handler = (ctx) => {
+    const entry = fromForm(ctx);
+    if (!entry) return NOT_FOUND();
+    const done = setup.turnOff(entry.id);
+    if (!done.ok) return plain(409, done.error);
+    record("turn_off_connector", "ok", { app: entry.id });
+    return redirect(detailLink(entry));
+  };
+
+  const askRemove: Handler = (ctx) => {
+    const entry = fromQuery(ctx);
+    return entry && rowOf(entry.id) ? page(200, removePage(entry, ctx.chrome!)) : NOT_FOUND();
+  };
+  const remove: Handler = (ctx) => {
+    const entry = fromForm(ctx);
+    if (!entry) return NOT_FOUND();
+    const done = setup.remove(entry.id);
+    if (!done.ok) return plain(409, done.error);
+    record("remove_connector", "ok", { app: entry.id });
+    return redirect("/connectors");
+  };
+
+  const askKey: Handler = (ctx) => {
+    const entry = fromQuery(ctx);
+    return entry && rowOf(entry.id)?.enabled ? page(200, keyPage(entry, undefined, ctx.chrome!)) : NOT_FOUND();
+  };
+  const saveKey: Handler = async (ctx) => {
+    const entry = fromForm(ctx);
+    if (!entry) return NOT_FOUND();
+    const done = await setup.replaceKey(entry.id, ctx.form["key"] ?? "");
+    if (!done.ok) {
+      record("replace_connector_key", "refused", { app: entry.id }); // the key itself is never written down
+      return page(400, keyPage(entry, done.error, ctx.chrome!));
+    }
+    record("replace_connector_key", "ok", { app: entry.id });
+    return redirect(detailLink(entry, "key_saved"));
+  };
+
+  const askAddress: Handler = (ctx) => {
+    const entry = fromQuery(ctx);
+    const row = entry && rowOf(entry.id);
+    return entry && row?.enabled ? page(200, addressPage(entry, row.baseUrl, undefined, ctx.chrome!)) : NOT_FOUND();
+  };
+  const changeAddress: Handler = async (ctx) => {
+    const entry = fromForm(ctx);
+    const row = entry && rowOf(entry.id);
+    if (!entry || !row?.enabled) return NOT_FOUND();
+    const address = (ctx.form["address"] ?? "").trim();
+    if (address.length > ADDRESS_LIMIT) return page(400, addressPage(entry, "", "That address is too long.", ctx.chrome!));
+    const checked = await setup.checkAddress(entry.id, address);
+    if (!checked.ok) return page(400, addressPage(entry, address, checked.problem, ctx.chrome!));
+    const result = proposeOnDashboard(deps.propose, {
+      kind: CHANGE_ADDRESS_KIND,
+      params: { id: entry.id, baseUrl: address, network: checked.network, ...(checked.network === "lan" ? { allowedAddresses: checked.allowedAddresses } : {}) },
+      summary: `change the address of ${entry.name} from ${row.baseUrl} to ${address}. The saved key will be sent to the new address`,
+    });
+    if (!result.ok) return page(409, addressPage(entry, address, result.text, ctx.chrome!));
+    record("propose_change_address", "ok", { app: entry.id });
+    return redirect("/needs-your-ok");
+  };
+
+  return {
+    "GET /connectors": list,
+    "GET /connectors/add": add,
+    "GET /connectors/setup": showSetup,
+    "POST /connectors/setup": runSetup,
+    "POST /connectors/turn-on": turnOn,
+    "GET /connectors/detail": detail,
+    "POST /connectors/turn-off": turnOff,
+    "GET /connectors/remove": askRemove,
+    "POST /connectors/remove": remove,
+    "GET /connectors/key": askKey,
+    "POST /connectors/key": saveKey,
+    "GET /connectors/address": askAddress,
+    "POST /connectors/address": changeAddress,
+  };
+}

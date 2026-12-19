@@ -1,0 +1,91 @@
+import { abilitiesOf } from "../../connectors/abilities.ts";
+import type { CheckResult } from "../../connectors/check.ts";
+import type { CatalogueEntry, InstallRow } from "../../connectors/install-store.ts";
+import { appPage, esc, field, postForm, type Chrome } from "../html.ts";
+import { notice, pageHead, rowList, section, type Row } from "./layout.ts";
+
+const RESULT_TEXT: Record<string, string> = { key_saved: "Key saved. The app is working again." };
+const link = (path: string, entry: CatalogueEntry): string => `${path}?app=${encodeURIComponent(entry.id)}`;
+const back = (entry: CatalogueEntry): string => `<a class="back" href="/connectors/detail?app=${encodeURIComponent(entry.id)}">${esc(entry.name)}</a>`;
+const hidden = (entry: CatalogueEntry): string => `<input type="hidden" name="app" value="${esc(entry.id)}">`;
+
+function statusRow(row: InstallRow, status: CheckResult | undefined, name: string): Row {
+  if (!row.enabled) return { label: "Status", state: "Off", hint: "Turned off by you. The address and key stay saved." };
+  if (!status) return { label: "Status", state: "On" };
+  if (status.ok) return { label: "Status", state: "Working", hint: "Checked just now." };
+  switch (status.reason) {
+    case "key_refused":
+      return { label: "Status", state: "Key refused", hint: `${name} stopped accepting the saved key, usually because it was changed in ${name}. Until you enter the new one, AssistAnt can’t use ${name}.`, problem: true };
+    case "address_not_allowed":
+      return { label: "Status", state: "Address not allowed", hint: "The address now leads somewhere AssistAnt may not use. Change the address.", problem: true };
+    case "not_this_app":
+      return { label: "Status", state: `Not ${name}`, hint: `Something answers at this address, but it does not look like ${name}.`, problem: true };
+    default:
+      return { label: "Status", state: `Can’t reach ${name}`, hint: `Check that ${name} is running. If its address changed, change it below.`, problem: true };
+  }
+}
+
+export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, status: CheckResult | undefined, keySaved: boolean, result: string | undefined, chrome: Chrome): string {
+  const done = result && Object.hasOwn(RESULT_TEXT, result) ? notice("info", RESULT_TEXT[result]!) : "";
+  const rows: Row[] = [
+    statusRow(row, status, entry.name),
+    { label: "Source", state: "From the project" },
+    { label: "Address", state: row.baseUrl, ...(row.fixed ? { hint: "Set in the config file." } : {}) },
+    ...(entry.manifest.auth.type === "none" ? [] : [{ label: "Key", state: keySaved ? "Saved" : "Not saved", ...(keySaved ? {} : { problem: true }) } as Row]),
+  ];
+  const actions = row.fixed
+    ? ""
+    : `<div class="decide">
+<a class="btn" href="${esc(link("/connectors/address", entry))}">Change address</a>
+${entry.manifest.auth.type === "none" ? "" : `<a class="btn" href="${esc(link("/connectors/key", entry))}">${keySaved ? "Replace key" : "Enter key"}</a>`}
+${row.enabled ? postForm("/connectors/turn-off", chrome.csrf, hidden(entry), { label: "Turn off", primary: false }) : `<a class="btn" href="${esc(link("/connectors/setup", entry))}">Turn on again</a>`}
+<a class="btn" href="${esc(link("/connectors/remove", entry))}">Remove</a>
+</div>`;
+  return appPage(
+    entry.name,
+    "/connectors",
+    chrome,
+    `<a class="back" href="/connectors">Connectors</a>
+${pageHead(entry.name, entry.summary)}
+${done}
+${rowList(rows)}
+${actions}
+${section("What it can do", "", rowList(abilitiesOf(entry.manifest).map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) }))))}`,
+  );
+}
+
+export function removePage(entry: CatalogueEntry, chrome: Chrome): string {
+  return appPage(
+    `Remove ${entry.name}`,
+    "/connectors",
+    chrome,
+    `${back(entry)}
+${pageHead(`Remove ${entry.name}?`, `AssistAnt deletes the saved address and key. Your data in ${entry.name} stays as it is. To use it again, add it again.`)}
+${postForm("/connectors/remove", chrome.csrf, hidden(entry), { label: `Remove ${entry.name}` })}
+<p class="after"><a href="/connectors/detail?app=${encodeURIComponent(entry.id)}">Cancel</a></p>`,
+  );
+}
+
+export function keyPage(entry: CatalogueEntry, problem: string | undefined, chrome: Chrome): string {
+  return appPage(
+    `${entry.name} key`,
+    "/connectors",
+    chrome,
+    `${back(entry)}
+${pageHead(`${entry.name} key`, `AssistAnt uses the key to talk to ${entry.name}. It is saved only on the computer AssistAnt runs on and is never shown again.`)}
+${postForm("/connectors/key", chrome.csrf, `${hidden(entry)}\n${field({ name: "key", label: "New key", hint: entry.keyHelp, type: "password", ...(problem ? { error: problem } : {}) }, "key")}`, { label: "Save" })}
+<p class="after"><a href="/connectors/detail?app=${encodeURIComponent(entry.id)}">Cancel</a></p>`,
+  );
+}
+
+export function addressPage(entry: CatalogueEntry, current: string, problem: string | undefined, chrome: Chrome): string {
+  return appPage(
+    `${entry.name} address`,
+    "/connectors",
+    chrome,
+    `${back(entry)}
+${pageHead(`${entry.name} address`, "AssistAnt checks the new address with the saved key. Changing the address needs your approval on the Needs your OK page.")}
+${postForm("/connectors/address", chrome.csrf, `${hidden(entry)}\n${field({ name: "address", label: "Address", hint: `For example ${entry.exampleAddress}`, value: current, ...(problem ? { error: problem } : {}) }, "address")}`, { label: "Check and continue" })}
+<p class="after"><a href="/connectors/detail?app=${encodeURIComponent(entry.id)}">Cancel</a></p>`,
+  );
+}

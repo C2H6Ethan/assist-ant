@@ -4,6 +4,8 @@ import type { Manifest } from "./manifest.ts";
 export interface Ability {
   text: string;
   how: string;
+  /** More words under the line, for the reads. */
+  detail?: string;
 }
 
 /**
@@ -11,7 +13,7 @@ export interface Ability {
  * All reads are one line; every change is its own line with the way it is confirmed.
  */
 export function abilitiesOf(manifest: Manifest): Ability[] {
-  const reads: Ability = { text: `Look things up: ${manifest.reads.map((r) => r.description.replace(/\.$/, "")).join("; ")}.`, how: "Without asking." };
+  const reads: Ability = { text: "Look things up", how: "Without asking.", detail: `${manifest.reads.map((r) => r.description.replace(/\.$/, "")).join("; ")}.` };
   const writes = manifest.writes.map((w): Ability => {
     const strict = w.risk === 2 || w.destructive === true;
     const phrase = PHRASES[w.phraseKind ?? "generic"];

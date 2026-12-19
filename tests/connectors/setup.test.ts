@@ -115,7 +115,7 @@ describe("an app that is on", () => {
 
   it("does not check or change an app that is not added", async () => {
     const { setup } = rig();
-    expect(await setup.status("sonarr")).toEqual({ ok: false, reason: "not_added" });
+    expect(await setup.status("sonarr")).toBeUndefined();
     expect(await setup.replaceKey("sonarr", KEY)).toMatchObject({ ok: false });
     expect(setup.turnOff("sonarr")).toMatchObject({ ok: false });
     expect(setup.remove("sonarr")).toMatchObject({ ok: false });

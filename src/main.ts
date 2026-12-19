@@ -42,6 +42,7 @@ const dashboard = createServer(
     backups: app.backups,
     autoBackup: app.autoBackup,
     strict: app.strict,
+    connectors: app.connectors,
     actions: app.actions,
     now: Date.now,
     timeZone: config.timeZone,

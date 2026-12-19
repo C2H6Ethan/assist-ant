@@ -13,7 +13,7 @@ const manifest = (id: string) => {
 describe("what an app may do, in plain words, from its manifest", () => {
   it("says reads happen without asking, and each change says how it is confirmed", () => {
     const abilities = abilitiesOf(manifest("sonarr"));
-    expect(abilities[0]).toMatchObject({ how: "Without asking." });
+    expect(abilities[0]).toMatchObject({ text: "Look things up", how: "Without asking.", detail: expect.stringContaining("Every show") });
     const remove = abilities.find((a) => a.text.includes("delete its files"));
     expect(remove?.how).toBe("Only after you say a set phrase, such as “delete it”.");
     const add = abilities.find((a) => a.text.toLowerCase().startsWith("add"));

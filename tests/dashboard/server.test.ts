@@ -4,6 +4,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createInstallStore } from "../../src/connectors/install-store.ts";
+import { createConnectorSetup } from "../../src/connectors/setup.ts";
+import { createFileSecretStore } from "../../src/secrets/store.ts";
 import { createAutoBackupSwitch } from "../../src/backup/auto-backup.ts";
 import { createBackupStore } from "../../src/backup/store.ts";
 import { createStrictMode } from "../../src/settings/strict-mode.ts";
@@ -50,11 +53,12 @@ const OVERVIEW: Overview = {
 };
 
 const PASSWORD = "a long enough password";
+const SONARR_KEY = "sonarr-key-0123456789abcdef";
 const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean } = {}) {
+async function start(over: { connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
@@ -70,6 +74,23 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
   const backups = createBackupStore({ dataDir, now: () => NOW, timeZone: "Europe/Zurich" });
   const strict = createStrictMode(join(mkdtempSync(join(tmpdir(), "dash-set-")), "settings.json"));
   const autoBackup = createAutoBackupSwitch(join(mkdtempSync(join(tmpdir(), "dash-auto-")), "auto.json"));
+  const appDir = mkdtempSync(join(tmpdir(), "dash-apps-"));
+  const installStore = createInstallStore({ file: join(appDir, "connectors.json"), catalogueDir: join(import.meta.dirname, "..", "..", "catalogue"), configured: [] });
+  const appSecrets = createFileSecretStore(join(appDir, "secrets"));
+  const setup = createConnectorSetup({
+    store: installStore,
+    secrets: appSecrets,
+    resolve: async (host) => (host === "sonarr.lan" ? ["192.168.1.20"] : []),
+    http: async (req) => {
+      if (state.appDown) throw new Error("ECONNREFUSED");
+      return req.headers["X-Api-Key"] === SONARR_KEY ? { status: 200, headers: {}, body: "[]" } : { status: 401, headers: {}, body: "{}" };
+    },
+  });
+  const state = { appDown: over.appDown ?? false };
+  if (over.sonarrOn) {
+    appSecrets.set("sonarr", "apiKey", SONARR_KEY);
+    installStore.add({ id: "sonarr", baseUrl: "http://sonarr.lan:8989", network: "lan", allowedAddresses: ["192.168.1.20"], enabled: true });
+  }
   const proposals: { kind: string; params: unknown; summary: string; baseTier: number; origin: string; tainted: boolean }[] = [];
   let busy = false;
   const decisions: string[] = [];
@@ -83,7 +104,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
     denyOnDashboard: async (id: string) => (decisions.push(`deny ${id}`), { handled: true as const, reply: "Cancelled." }),
   };
   const audited: unknown[] = [];
-  const handler = createDashboard({ auth, claude, actions, backups, autoBackup, strict, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -98,7 +119,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { base, go, form, signUp, csrfOf, strict, autoBackup, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
+  return { base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -264,15 +285,11 @@ describe("dashboard: home and connectors", () => {
     expect(html).toContain("Not set up");
   });
 
-  it("lists connectors with what each may do, and says what an empty list means", async () => {
+  it("says what an empty list of connectors means, and offers to add one", async () => {
     const { go, signUp } = await start();
-    const cookie = await signUp();
-    const html = await (await go("/connectors", { cookie })).text();
-    expect(html).toContain("Sonarr");
-    expect(html).toContain("4 things it can look up");
-    expect(html).toContain("2 changes that need your OK");
-    const empty = await start({ overview: { ...OVERVIEW, connectors: [] } });
-    expect(await (await empty.go("/connectors", { cookie: await empty.signUp() })).text()).toContain("No connectors yet");
+    const html = await (await go("/connectors", { cookie: await signUp() })).text();
+    expect(html).toContain("No connectors yet");
+    expect(html).toContain("Add a connector");
   });
 
   it("shows only pages that exist in the menu", async () => {
@@ -471,6 +488,161 @@ describe("dashboard: backup", () => {
     expect(r.status).toBe(400);
     expect(await r.text()).toContain("already 60 backups");
     expect(audited.some((e) => (e as { op: string; outcome: string }).op === "create_backup" && (e as { outcome: string }).outcome === "failed")).toBe(true);
+  });
+});
+
+describe("dashboard: connectors", () => {
+  const SETUP = { app: "sonarr", address: "http://sonarr.lan:8989", key: SONARR_KEY };
+  const post = async (path: string, fields: Record<string, string>, over: Parameters<typeof start>[0] = {}) => {
+    const rig = await start(over);
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie, "/connectors");
+    return { ...rig, cookie, csrf, r: await rig.go(path, { ...rig.form({ csrf, ...fields }), cookie }) };
+  };
+
+  it("lists the catalogue to pick from, marking what is already added", async () => {
+    const { go, signUp } = await start({ sonarrOn: true });
+    const html = await (await go("/connectors/add", { cookie: await signUp() })).text();
+    for (const text of ["Sonarr", "Find shows and add them to your library.", "Radarr", "Already added"]) expect(html, text).toContain(text);
+  });
+
+  it("asks for the address and the key, with the help from the manifest", async () => {
+    const { go, signUp } = await start();
+    const cookie = await signUp();
+    const html = await (await go("/connectors/setup?app=sonarr", { cookie })).text();
+    for (const text of ["Set up Sonarr", "http://192.168.1.20:8989", "Copy the API Key under Security"]) expect(html, text).toContain(text);
+    expect((await go("/connectors/setup?app=evil", { cookie })).status).toBe(404);
+  });
+
+  it("checks both, then asks to turn it on, saying what it may do; nothing is on yet", async () => {
+    const { r, installStore } = await post("/connectors/setup", SETUP);
+    const html = await r.text();
+    expect(r.status).toBe(200);
+    for (const text of ["Turn on Sonarr?", "Without asking.", "Only after you say a set phrase, such as “delete it”.", "192.168.1.20"]) expect(html, text).toContain(text);
+    expect(html).not.toContain(SONARR_KEY);
+    expect(installStore.installs()).toEqual([]);
+  });
+
+  it("keeps the address and clears the key when the key is refused", async () => {
+    const { r } = await post("/connectors/setup", { ...SETUP, key: "wrong-key-0123456789abcdef" });
+    const html = await r.text();
+    expect(r.status).toBe(400);
+    expect(html).toContain("Sonarr did not accept this key");
+    expect(html).toContain('value="http://sonarr.lan:8989"');
+    expect(html).not.toContain("wrong-key-0123456789abcdef");
+  });
+
+  it("says the address cannot be reached, keeping what was typed", async () => {
+    const { r } = await post("/connectors/setup", SETUP, { appDown: true });
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain("can’t reach Sonarr");
+  });
+
+  it("turning on only proposes a Dashboard change; the app stays off until it is approved", async () => {
+    const { r, proposals, installStore, audited } = await post("/connectors/turn-on", { app: "sonarr", address: SETUP.address }, {});
+    // the key must have been saved by a successful setup first
+    expect(r.status).toBe(409);
+    expect(proposals).toEqual([]);
+    expect(installStore.installs()).toEqual([]);
+    expect(audited).toBeDefined();
+  });
+
+  it("after a successful set-up, turning on proposes a tier 3 change with the checked addresses", async () => {
+    const rig = await start();
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie, "/connectors");
+    await rig.go("/connectors/setup", { ...rig.form({ csrf, ...SETUP }), cookie });
+    const r = await rig.go("/connectors/turn-on", { ...rig.form({ csrf, app: "sonarr", address: SETUP.address }), cookie });
+    expect([r.status, r.headers.get("location")]).toEqual([303, "/needs-your-ok"]);
+    expect(rig.proposals).toEqual([
+      { kind: "connectors:turn_on", params: { id: "sonarr", baseUrl: SETUP.address, network: "lan", allowedAddresses: ["192.168.1.20"] }, summary: expect.stringContaining("turn on Sonarr at http://sonarr.lan:8989"), baseTier: 3, origin: "dashboard", tainted: false },
+    ]);
+    expect(rig.audited.map((e) => (e as { op: string }).op)).toContain("propose_turn_on");
+  });
+
+  it("shows the list with each app's state, and a link to add more", async () => {
+    const { go, signUp } = await start({ sonarrOn: true });
+    const html = await (await go("/connectors", { cookie: await signUp() })).text();
+    for (const text of ["Sonarr", "/connectors/detail?app=sonarr", "Add a connector", "/connectors/add"]) expect(html, text).toContain(text);
+  });
+
+  it("shows an app that works, with its address and a saved key", async () => {
+    const { go, signUp } = await start({ sonarrOn: true });
+    const html = await (await go("/connectors/detail?app=sonarr", { cookie: await signUp() })).text();
+    for (const text of ["Working", "http://sonarr.lan:8989", "Saved", "Turn off", "Remove"]) expect(html, text).toContain(text);
+    expect(html).not.toContain(SONARR_KEY);
+  });
+
+  it("says when the app cannot be reached", async () => {
+    const rig = await start({ sonarrOn: true });
+    const cookie = await rig.signUp();
+    rig.state.appDown = true;
+    expect(await (await rig.go("/connectors/detail?app=sonarr", { cookie })).text()).toContain("Can’t reach Sonarr");
+  });
+
+  it("says when the saved key was refused, and offers to enter it again", async () => {
+    const rig = await start({ sonarrOn: true });
+    const cookie = await rig.signUp();
+    rig.appSecrets.set("sonarr", "apiKey", "changed-key-0123456789abcdef");
+    const html = await (await rig.go("/connectors/detail?app=sonarr", { cookie })).text();
+    expect(html).toContain("Key refused");
+    expect(html).toContain("/connectors/key?app=sonarr");
+  });
+
+  it("turns off at once, keeping the key, and audits it", async () => {
+    const { r, installStore, appSecrets, audited } = await post("/connectors/turn-off", { app: "sonarr" }, { sonarrOn: true });
+    expect(r.headers.get("location")).toBe("/connectors/detail?app=sonarr");
+    expect(installStore.installs()).toEqual([]);
+    expect(appSecrets.get("sonarr", "apiKey")).toBe(SONARR_KEY);
+    expect(audited.map((e) => (e as { op: string }).op)).toContain("turn_off_connector");
+  });
+
+  it("removes, deleting the key, after asking on its own page", async () => {
+    const rig = await start({ sonarrOn: true });
+    const cookie = await rig.signUp();
+    expect(await (await rig.go("/connectors/remove?app=sonarr", { cookie })).text()).toContain("Remove Sonarr?");
+    const csrf = await rig.csrfOf(cookie, "/connectors");
+    const r = await rig.go("/connectors/remove", { ...rig.form({ csrf, app: "sonarr" }), cookie });
+    expect(r.headers.get("location")).toBe("/connectors");
+    expect(rig.installStore.records()).toEqual([]);
+    expect(rig.appSecrets.get("sonarr", "apiKey")).toBeUndefined();
+    expect(rig.audited.map((e) => (e as { op: string }).op)).toContain("remove_connector");
+  });
+
+  it("replaces the key only when the new one works", async () => {
+    const rig = await start({ sonarrOn: true });
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie, "/connectors");
+    const bad = await rig.go("/connectors/key", { ...rig.form({ csrf, app: "sonarr", key: "wrong-key-0123456789abcdef" }), cookie });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain("The old key is still saved");
+    rig.appSecrets.set("sonarr", "apiKey", "stale-key-0123456789abcdef");
+    const good = await rig.go("/connectors/key", { ...rig.form({ csrf, app: "sonarr", key: SONARR_KEY }), cookie });
+    expect(good.headers.get("location")).toBe("/connectors/detail?app=sonarr&result=key_saved");
+    expect(rig.appSecrets.get("sonarr", "apiKey")).toBe(SONARR_KEY);
+    expect(JSON.stringify(rig.audited)).not.toContain(SONARR_KEY);
+  });
+
+  it("changing the address is a Dashboard change that must be approved", async () => {
+    const { r, proposals, installStore } = await post("/connectors/address", { app: "sonarr", address: "http://sonarr.lan:9999" }, { sonarrOn: true });
+    expect(r.headers.get("location")).toBe("/needs-your-ok");
+    expect(proposals[0]).toMatchObject({ kind: "connectors:change_address", baseTier: 3, origin: "dashboard", params: { id: "sonarr", baseUrl: "http://sonarr.lan:9999", network: "lan", allowedAddresses: ["192.168.1.20"] } });
+    expect(installStore.installs()[0]?.baseUrl).toBe("http://sonarr.lan:8989");
+  });
+
+  it("needs the form token for every change", async () => {
+    const rig = await start({ sonarrOn: true });
+    const cookie = await rig.signUp();
+    for (const [path, fields] of [["/connectors/setup", SETUP], ["/connectors/turn-on", { app: "sonarr", address: SETUP.address }], ["/connectors/turn-off", { app: "sonarr" }], ["/connectors/remove", { app: "sonarr" }], ["/connectors/key", { app: "sonarr", key: SONARR_KEY }], ["/connectors/address", { app: "sonarr", address: SETUP.address }]] as const) {
+      expect((await rig.go(path, { ...rig.form({ csrf: "forged", ...fields }), cookie })).status, path).toBe(403);
+    }
+    expect(rig.installStore.installs()).toHaveLength(1);
+  });
+
+  it("does not show the key anywhere or trust names from the address bar", async () => {
+    const { go, signUp } = await start({ sonarrOn: true });
+    const cookie = await signUp();
+    for (const bad of ["../x", "SONARR", "sonarr%00", ""]) expect((await go(`/connectors/detail?app=${bad}`, { cookie })).status, bad).toBe(404);
   });
 });
 

@@ -18,7 +18,8 @@ import { createConfirmation, type Confirmation } from "./confirm/confirmation.ts
 import type { Where } from "./confirm/proposer.ts";
 import { createCore } from "./core/core.ts";
 import { createExecutor } from "./executor/index.ts";
-import { createInstallStore } from "./connectors/install-store.ts";
+import { createInstallStore, type InstallStore } from "./connectors/install-store.ts";
+import { createConnectorSetup, type ConnectorSetup } from "./connectors/setup.ts";
 import { loadInstalls } from "./connectors/installs.ts";
 import { createDayLog } from "./reflect/day-log.ts";
 import { createNightlyJob } from "./reflect/nightly.ts";
@@ -42,7 +43,7 @@ import { createMemoryTools } from "./agent/memory-tools.ts";
 import { newActionId } from "./executor/action-id.ts";
 import { createConnectorEngine, createConnectorWriter } from "./connectors/engine.ts";
 import { createHttpClient, systemResolver } from "./connectors/net.ts";
-import { createFileSecretStore } from "./secrets/store.ts";
+import { createFileSecretStore, type SecretStore } from "./secrets/store.ts";
 
 /** The folder of reviewed connector manifests that ships with the app. */
 const CATALOGUE_DIR = fileURLToPath(new URL("../catalogue", import.meta.url));
@@ -67,6 +68,8 @@ export interface App {
   actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard" | "propose">;
   backups: BackupStore;
   strict: StrictMode;
+  /** What the Dashboard needs to add, check, change and remove apps. */
+  connectors: { store: InstallStore; setup: ConnectorSetup; secrets: Pick<SecretStore, "hint"> };
   autoBackup: AutoBackupSwitch;
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -308,6 +311,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     backups,
     strict,
     autoBackup: autoBackupSwitch,
+    connectors: { store: installStore, setup: createConnectorSetup({ store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
     views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, backups, confirmation, dataDir, now: Date.now }),
   };
 }
