@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="note">Mockup 9 of 15, low fidelity. Devices: test sound, mic level with number, room picker, calibration result. <a href="index.html">All mockups</a></div>
+<div class="note">Mockup 9 of 15. Rooms and audio: one page for microphone, speaker, test sound, level and calibration. <a href="index.html">All mockups</a></div>
 <div class="shell">
 <nav class="side" aria-label="Main">
 <input type="checkbox" id="menu" class="menu-toggle" aria-label="Show menu">
@@ -23,30 +23,31 @@
 <li><a href="14-updates.html">Updates</a></li>
 </ul></nav>
 <main id="main">
-
-<h1>Devices</h1>
+<header><h1>Rooms and audio</h1>
+<p class="lead">Pick the microphone and speaker for each room, then test and calibrate. Only devices you connected are listed.</p></header>
 <p class="state">State: empty</p>
-<div class="empty"><p>No microphone found. Plug one in or use your phone.</p><p><a href="#">Open Talk on this phone</a></p></div>
+<div class="empty"><p>No microphone found. Plug one in or use your phone.</p><p><a href="10-talk-states.html">Open Talk on this phone</a></p></div>
 <p class="state">State: list</p>
-<ul class="list">
-<li><div class="head"><span class="name">Kitchen speaker</span><span class="st st-ok"><span class="shape sh-dot" aria-hidden="true"></span>Online</span></div>
-<dl class="facts">
-<div><dt>Machine</dt><dd>kitchen-pi</dd></div>
-<div><dt>Microphone level</dt><dd><div class="meter"><div class="bar"><span style="width:62%"></span></div><span>62 of 100</span></div></dd></div>
-</dl>
+<ul class="grid">
+<li class="card"><div class="head"><span class="name">Kitchen speaker</span><span class="st st-ok"><span class="shape" aria-hidden="true"></span>Online</span></div>
+<p class="muted">Room Kitchen, on machine kitchen-pi</p>
 <form method="post" action="#">
 <div class="field"><label for="room1">Room</label>
 <select id="room1" name="room"><option>Kitchen</option><option>Living room</option><option>Bedroom</option></select></div>
-<div class="actions"><button class="btn" type="submit" name="act" value="test">Play test sound</button><button class="btn primary" type="submit">Continue</button></div>
+<div class="field"><label for="mic1">Microphone</label>
+<select id="mic1" name="mic"><option>USB microphone (kitchen-pi)</option><option>Built-in microphone (kitchen-pi)</option></select></div>
+<div class="field"><label for="spk1">Speaker</label>
+<select id="spk1" name="spk"><option>Kitchen speaker (kitchen-pi)</option><option>HDMI output (kitchen-pi)</option></select></div>
+<div class="field"><p class="label">Microphone level</p><div class="meter"><div class="bar2"><span style="width:62%"></span></div><span>62 of 100</span></div></div>
+<div class="actions"><button class="btn" type="submit" name="act" value="test">Play test sound</button><button class="btn" type="submit" name="act" value="calibrate">Calibrate</button><button class="btn primary" type="submit">Save</button></div>
 </form>
 <h3>Calibration result</h3>
-<p><span class="st st-ok"><span class="shape sh-dot" aria-hidden="true"></span>Done</span> Room noise is low. Speaker volume set to 60 of 100.</p>
+<p><span class="st st-ok"><span class="shape" aria-hidden="true"></span>Done</span> Room noise is low. Speaker volume set to 60 of 100.</p>
 </li>
-<li><div class="head"><span class="name">Office laptop</span><span class="st st-err"><span class="shape sh-dia" aria-hidden="true"></span>Offline</span></div>
-<dl class="facts"><div><dt>Machine</dt><dd>office-laptop</dd></div><div><dt>Room</dt><dd>Office</dd></div></dl>
+<li class="card"><div class="head"><span class="name">Office laptop</span><span class="st st-err"><span class="shape" aria-hidden="true"></span>Offline</span></div>
+<p class="muted">Room Office, on machine office-laptop</p>
 <p>The assistant cannot reach this device. Check that it is on and on the same network.</p></li>
 </ul>
-
 </main>
 
 </div>

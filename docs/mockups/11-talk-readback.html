@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="note">Mockup 11 of 15, low fidelity. Talk, tier 2 readback with phrase and countdown (countdown shown as static text). <a href="index.html">All mockups</a></div>
+<div class="note">Mockup 11 of 15. Talk: the readback and the answer, all in the conversation. <a href="index.html">All mockups</a></div>
 <div class="shell">
 <nav class="side" aria-label="Main">
 <input type="checkbox" id="menu" class="menu-toggle" aria-label="Show menu">
@@ -23,20 +23,19 @@
 <li><a href="14-updates.html">Updates</a></li>
 </ul></nav>
 <main id="main">
-
-<h1>Talk</h1>
-<p class="state">State: readback with phrase and countdown</p>
-<div class="talk"><div class="stateline" aria-live="polite"><span class="st st-neutral"><span class="shape sh-play" aria-hidden="true"></span>Speaking</span></div>
+<div class="talk"><header><h1>Talk</h1>
+<p class="lead">Speak to the assistant, or type. Anything risky is read back to you first.</p></header>
+<p class="state">State: readback, waiting for your answer</p>
+<div class="stateline" aria-live="polite"><span class="st st-neutral"><span class="shape" aria-hidden="true"></span>Speaking</span></div>
 <div class="readback" role="group" aria-label="Confirm this action">
-<p>I will delete Severance and its 61 GB of files. Say <strong>'delete it'</strong> to confirm.</p>
-<p class="count-line">Say <strong>'delete it'</strong> within 30 seconds. 28 seconds left.</p>
+<p>I will delete Severance, Silo and Bad Monkey (61 GB in total). Say <strong>'delete them'</strong>.</p>
+<p class="count-line">Answer by voice or type yes. 28 seconds left.</p>
 <a class="btn" href="#">Cancel</a>
 </div>
 <button class="hold" type="button" disabled>Speaking</button>
-<ul class="transcript" aria-label="Conversation"><li><span class="who">You</span><span>What is on my watchlist?</span></li><li><span class="who">You</span><span>Delete Severance.</span></li></ul><p class="privacy">Your browser may send audio to its speech service. <a href="#">Change the speech engine in Devices</a></p></div>
-<p class="state">State: after the phrase: waiting for the Approvals page</p>
-<div class="talk"><div class="readback"><p>Waiting for your OK on the Approvals page. Expires in 9 minutes.</p><a href="#">Open Approvals</a> <a class="btn" href="#">Cancel</a></div></div>
-
+<ul class="transcript" aria-label="Conversation"><li><span class="who">You</span><span>What is on my watchlist?</span></li><li><span class="who">You</span><span>Delete Severance, Silo and Bad Monkey.</span></li><li><span class="who">Assistant</span><span>I will delete Severance, Silo and Bad Monkey (61 GB in total). Say 'delete them'.</span></li></ul>
+<form method="post" action="#" class="typed"><div class="field"><label for="t11">Or type yes</label><input id="t11" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Send</button></form>
+<p class="privacy">Your browser may send audio to its speech service. <a href="09-devices.html">Change the speech engine in Rooms and audio</a></p></div>
 </main>
 
 </div>

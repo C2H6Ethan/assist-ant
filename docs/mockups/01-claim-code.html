@@ -3,30 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Claim this assistant (mockup 1)</title>
+<title>Setup code (mockup 1)</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="note">Mockup 1 of 15, low fidelity. First-run step 1: claim code. Single column, no menu, no Back link on the first step. <a href="index.html">All mockups</a></div>
+<div class="note">Mockup 1 of 15. First-run step 1: setup code. Single column, no menu. <a href="index.html">All mockups</a></div>
 <div class="wizard">
 
 <p class="step">Step 1 of 6</p>
-<h1>Enter the code</h1>
-<p>Enter the code shown on your computer. It is in the tray helper or in the log.</p>
+<h1>Enter your setup code</h1>
+<p class="lead">The code proves it is you, so nobody else on your network can take over the settings.</p>
+<h2>Where to find it</h2>
+<ul class="plain"><li>The assistant sent it to you as a Telegram message.</li><li>Or open this page from the native app. It fills the code in for you.</li></ul>
+<p class="small muted">Fallback only: the code is also written as one line in the container log.</p>
 <p class="state">State: empty</p>
 <form method="post" action="#">
 <div class="field">
-<label for="code">One-time code</label>
-<p class="hint" id="code-hint">Six letters and numbers, for example K7QX-92MD.</p>
+<label for="code">Setup code</label>
+<p class="hint" id="code-hint">Eight letters and numbers, for example K7QX-92MD.</p>
 <input id="code" name="code" type="text" class="code-in" autocomplete="off" aria-describedby="code-hint">
 </div>
 <div class="actions"><button class="btn primary" type="submit">Continue</button></div>
 </form>
+<p class="state">State: opened from the app, code already filled in</p>
+<form method="post" action="#">
+<div class="field"><label for="code3">Setup code</label><input id="code3" name="code" type="text" class="code-in" autocomplete="off" value="K7QX-92MD"></div>
+<div class="actions"><button class="btn primary" type="submit">Continue</button></div>
+</form>
 <p class="state">State: error, code did not match (typed value kept)</p>
-<div class="banner b-err" role="alert"><span class="st st-err"><span class="shape sh-dia" aria-hidden="true"></span>Code not accepted</span><p>This code did not match. Check the code on your computer, then try again.</p></div>
+<div class="banner b-err" role="alert"><span class="st st-err"><span class="shape" aria-hidden="true"></span>Code not accepted</span><p>This code did not match. Check the message from the assistant, then try again.</p></div>
 <form method="post" action="#">
 <div class="field has-error">
-<label for="code2">One-time code</label>
+<label for="code2">Setup code</label>
 <p class="msg-err">This code did not match.</p>
 <input id="code2" name="code" type="text" class="code-in" autocomplete="off" value="K7QX-92MC">
 </div>

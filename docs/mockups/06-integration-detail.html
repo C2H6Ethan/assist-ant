@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="note">Mockup 6 of 15, low fidelity. Integration detail with permission summary, then the install confirm page. <a href="index.html">All mockups</a></div>
+<div class="note">Mockup 6 of 15. Integration detail with permission summary, then the confirm page. <a href="index.html">All mockups</a></div>
 <div class="shell">
 <nav class="side" aria-label="Main">
 <input type="checkbox" id="menu" class="menu-toggle" aria-label="Show menu">
@@ -23,26 +23,23 @@
 <li><a href="14-updates.html">Updates</a></li>
 </ul></nav>
 <main id="main">
-
-<p><a href="#">Back to Integrations</a></p>
-<h1>Sonarr</h1>
-<p>Search for shows and add them to your library.</p>
+<div class="col"><a class="back" href="05-integrations.html">Back to Integrations</a><header><h1>Sonarr</h1>
+<p class="lead">Search for shows and add them to your library.</p></header>
 <dl class="facts">
-<div><dt>Trust</dt><dd>Community</dd></div>
-<div><dt>Status</dt><dd><span class="st st-neutral"><span class="shape sh-sq" aria-hidden="true"></span>Not installed</span></dd></div>
+<div><dt>Source</dt><dd>Added by you</dd></div>
+<div><dt>Status</dt><dd><span class="st st-neutral"><span class="shape" aria-hidden="true"></span>Off</span></dd></div>
 </dl>
 <h2>What it can do</h2>
 <ul class="plain"><li>Can read your library.</li><li>Can add shows after you confirm.</li></ul>
-<div class="actions"><a class="btn primary" href="#confirm">Install Sonarr integration</a></div>
+<div class="actions"><a class="btn primary" href="#confirm">Turn on Sonarr</a></div>
 <hr>
 <p class="state">State: confirm page (a page, not a modal)</p>
-<h1 id="confirm">Install Sonarr integration?</h1>
-<p>The assistant will be able to read your Sonarr library. It will ask you to confirm before it adds a show.</p>
+<h1 id="confirm">Turn on Sonarr?</h1>
+<p>The assistant will be able to read your Sonarr library. It will ask you to confirm before it adds a show. You can turn it off again at any time.</p>
 <ul class="plain"><li>Can read your library.</li><li>Can add shows after you confirm.</li></ul>
 <form method="post" action="#"><div class="actions">
-<button class="btn primary" type="submit">Install Sonarr integration</button><a href="#">Cancel</a>
-</div></form>
-
+<button class="btn primary" type="submit">Turn on Sonarr</button><a href="#">Cancel</a>
+</div></form></div>
 </main>
 
 </div>

@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="note">Mockup 4 of 15, low fidelity. Home status page with one warning (old backup). <a href="index.html">All mockups</a></div>
+<div class="note">Mockup 4 of 15. Home status page with one warning (old backup). <a href="index.html">All mockups</a></div>
 <div class="shell">
 <nav class="side" aria-label="Main">
 <input type="checkbox" id="menu" class="menu-toggle" aria-label="Show menu">
@@ -23,18 +23,17 @@
 <li><a href="14-updates.html">Updates</a></li>
 </ul></nav>
 <main id="main">
-
-<h1>Home</h1>
-<div class="banner b-warn" role="status"><span class="st st-warn"><span class="shape sh-tri" aria-hidden="true"></span>Needs attention</span><p>Your last backup was 12 days ago. Back up before you change anything.</p><p><a class="btn" href="#">Back up now</a></p></div>
-<ul class="list links">
-<li><a href="#"><span>Claude</span><span class="st st-ok"><span class="shape sh-dot" aria-hidden="true"></span>Connected</span></a></li>
-<li><a href="#"><span>Integrations</span><span class="st st-ok"><span class="shape sh-dot" aria-hidden="true"></span>2 working</span></a></li>
-<li><a href="#"><span>Devices</span><span class="st st-ok"><span class="shape sh-dot" aria-hidden="true"></span>1 online</span></a></li>
-<li><a href="#"><span>Approvals</span><span class="st st-warn"><span class="shape sh-tri" aria-hidden="true"></span>1 waiting</span></a></li>
-<li><a href="#"><span>Backup</span><span class="st st-warn"><span class="shape sh-tri" aria-hidden="true"></span>Needs attention</span></a></li>
-<li><a href="#"><span>Updates</span><span class="st st-neutral"><span class="shape sh-dot" aria-hidden="true"></span>Version 1.4 is available</span></a></li>
+<header><h1>Home</h1>
+<p class="lead">What the assistant is doing, and what needs you.</p></header>
+<div class="banner b-warn" role="status"><span class="st st-warn"><span class="shape" aria-hidden="true"></span>Needs attention</span><p>Your last backup was 12 days ago. Back up before you change anything.</p><p><a class="btn" href="13-backup.html">Back up now</a></p></div>
+<ul class="grid">
+<li class="card"><p class="name">Claude</p><p><span class="st st-ok"><span class="shape" aria-hidden="true"></span>Connected</span></p><p class="muted">Usage: available. Last checked 2 min ago.</p><a href="02-connect-claude.html">Open Connect Claude</a></li>
+<li class="card"><p class="name">Integrations</p><p><span class="st st-ok"><span class="shape" aria-hidden="true"></span>2 working</span></p><p class="muted">Each one shows Working because the assistant ran one small test read just now (Last checked 2 min ago). It changes nothing. If a test fails, the row says what to fix.</p><a href="05-integrations.html">Open Integrations</a></li>
+<li class="card"><p class="name">Rooms and audio</p><p><span class="st st-ok"><span class="shape" aria-hidden="true"></span>1 speaker online</span></p><p class="muted">Lists only the speakers and microphones you connected yourself. The panel does not scan your network.</p><a href="09-devices.html">Open Rooms and audio</a></li>
+<li class="card"><p class="name">Needs your OK</p><p><span class="st st-warn"><span class="shape" aria-hidden="true"></span>1 waiting</span></p><p class="muted">Changes that can only be allowed on screen, such as turning on a connector. Things you approve by voice are not listed here.</p><a href="08-approvals.html">Open Needs your OK</a></li>
+<li class="card"><p class="name">Backup</p><p><span class="st st-warn"><span class="shape" aria-hidden="true"></span>Last backup 12 days ago</span></p><p class="muted">Copy of what I remember: your notes, how-to notes and watches. No passwords or keys. Saved to the backups folder on this machine; you can also download it.</p><a href="13-backup.html">Open Backup</a></li>
+<li class="card"><p class="name">Updates</p><p><span class="st st-neutral"><span class="shape" aria-hidden="true"></span>Version 1.4 is available</span></p><p class="muted">The assistant keeps working while you decide. Back up first, then update.</p><a href="14-updates.html">Open Updates</a></li>
 </ul>
-
 </main>
 
 </div>
