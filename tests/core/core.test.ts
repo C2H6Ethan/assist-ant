@@ -284,4 +284,48 @@ describe("core", () => {
     await core.handle(msg("four"));
     expect(runner.requests).toHaveLength(3);
   });
+
+  describe("web tasks", () => {
+    const withWeb = (web: (req: { prompt: string; sessionId?: string; signal: AbortSignal }) => Promise<{ text: string; sessionId: string; error?: string }>, extra: { webTimeoutMs?: number } = {}) => {
+      const sent: Outbound[] = [];
+      let queued: string | undefined = "find sushi near Kreis 4";
+      const runner = new ScriptedAgentRunner((req) => (req.profile === "web" ? web(req) : { text: "Looking it up.", sessionId: "home-1" }));
+      const confirmation = createConfirmation({ now: Date.now, newId: () => "a1", executor: { run: async () => ({ ok: true, message: "Done." }) } });
+      const core = createCore({ runner, send: async (m) => void sent.push(m), confirmation, takeWebTask: () => ((q) => ((queued = undefined), q))(queued), ...extra });
+      return { core, runner, sent };
+    };
+
+    it("runs the queued task after the home reply, with only the instruction and no earlier conversation", async () => {
+      const { core, runner, sent } = withWeb(async () => ({ text: "Sushi Zen, 4.8 stars.", sessionId: "w1" }));
+      await core.handle(msg("find me sushi"));
+      expect(runner.requests.map((r) => r.profile)).toEqual(["home", "web"]);
+      expect(runner.requests[1]).toMatchObject({ profile: "web", prompt: "find sushi near Kreis 4" });
+      expect(runner.requests[1]?.sessionId).toBeUndefined();
+      expect(sent.map((m) => m.text)).toEqual(["Looking it up.", "From the web:\nSushi Zen, 4.8 stars."]);
+    });
+
+    it("says so when the web task fails, and never shows the raw error", async () => {
+      const { core, sent } = withWeb(async () => ({ text: "", sessionId: "", error: "other" }));
+      await core.handle(msg("find me sushi"));
+      expect(sent.at(-1)?.text).toBe("The web task did not work. Please try again.");
+    });
+
+    it("stops a web task that takes too long", async () => {
+      const { core, sent } = withWeb((req) => new Promise((_, reject) => req.signal.addEventListener("abort", () => reject(new Error("aborted")))), { webTimeoutMs: 30 });
+      await core.handle(msg("find me sushi"));
+      expect(sent.at(-1)?.text).toBe("The web task took too long and was stopped.");
+    });
+
+    it("/stop ends a running web task", async () => {
+      const { core, sent } = withWeb((req) => new Promise((_, reject) => req.signal.addEventListener("abort", () => reject(new Error("aborted")))));
+      const first = core.handle(msg("find me sushi"));
+      await tick();
+      await tick();
+      await core.handle(msg("/stop"));
+      await first;
+      expect(sent.map((m) => m.text)).toContain("Stopped.");
+      expect(sent.map((m) => m.text)).not.toContain("The web task took too long and was stopped.");
+    });
+  });
 });
+

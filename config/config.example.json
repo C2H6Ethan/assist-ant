@@ -21,6 +21,8 @@
     "maxTurnsReflect": 15,
     "maxBudgetUsdPerRequest": 0.5,
     "maxBudgetUsdReflect": 0.5,
+    "maxBudgetUsdWeb": 1,
+    "dailyWebTasks": 20,
     "dailyRequestCap": 100,
     "maxFacts": 50,
     "maxLearnedSkills": 30
@@ -30,6 +32,7 @@
     "digestDay": "sun",
     "digestTime": "09:00"
   },
+  "web": { "browserUrl": "http://browser:8931/mcp" },
   "timeZone": "Europe/Zurich",
   "claudeTokenIssued": null
 }

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
 import type { AuditLog } from "../audit/log.ts";
 import type { AgentRequest, AgentResult, AgentRunner } from "../core/agent-runner.ts";
+import { BROWSER_SERVER, browserToolNames } from "../web/browser-tools.ts";
 import { createToolGate, type ToolDefinition } from "./tools.ts";
 
 const SERVER_NAME = "nas";
@@ -19,6 +20,8 @@ export interface ClaudeAgentRunnerOptions {
   audit: AuditLog;
   /** Told after every finished run, with the estimated cost the SDK reports. */
   onUsage?: (use: { profile: string; costUsd: number }) => void;
+  /** The web profile: an HTTP address of the browser server, and the built-in tools the model also gets (such as WebSearch). */
+  browser?: { url: string; builtinTools: string[] };
   /** A folder the agent process may use for its own session files. */
   workDir: string;
   /** Tool names (without the server prefix) the deny hook lets through. Default: all of `tools`. A test uses this to check the hook. */
@@ -35,7 +38,8 @@ export interface ClaudeAgentRunnerOptions {
 export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): AgentRunner {
   mkdirSync(join(options.workDir, "cwd"), { recursive: true, mode: 0o700 });
   const fullNames = options.tools.map((t) => `mcp__${SERVER_NAME}__${t.name}`);
-  const gate = createToolGate((options.gateAllows ?? options.tools.map((t) => t.name)).map((n) => `mcp__${SERVER_NAME}__${n}`), options.audit);
+  const extraTools = options.browser ? [...browserToolNames(), ...options.browser.builtinTools] : [];
+  const gate = createToolGate([...(options.gateAllows ?? options.tools.map((t) => t.name)).map((n) => `mcp__${SERVER_NAME}__${n}`), ...extraTools], options.audit);
 
   return {
     async run(req: AgentRequest): Promise<AgentResult> {
@@ -59,14 +63,14 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
           options: {
             model: options.model,
             systemPrompt: typeof options.systemPrompt === "function" ? options.systemPrompt() : options.systemPrompt,
-            tools: [],
+            tools: options.browser?.builtinTools ?? [],
             settingSources: [],
             strictMcpConfig: true,
             verbatimPrompts: true,
             settings: { autoMemoryEnabled: false, autoDreamEnabled: false },
             permissionMode: "dontAsk",
-            allowedTools: fullNames,
-            mcpServers: { [SERVER_NAME]: server },
+            allowedTools: [...fullNames, ...extraTools],
+            mcpServers: { [SERVER_NAME]: server, ...(options.browser ? { [BROWSER_SERVER]: { type: "http" as const, url: options.browser.url } } : {}) },
             hooks: {
               PreToolUse: [
                 {

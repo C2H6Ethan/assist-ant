@@ -1,0 +1,16 @@
+import { describe, expect, it } from "vitest";
+import { homeSystemPrompt, webSystemPrompt } from "../../src/agent/prompt.ts";
+
+describe("prompts for web tasks", () => {
+  it("tells the home agent about web tasks only when they are on", () => {
+    expect(homeSystemPrompt({ operationIndex: [] })).not.toContain("start_web_task");
+    const on = homeSystemPrompt({ operationIndex: [], web: true });
+    expect(on).toContain("start_web_task");
+    expect(on).toMatch(/never a street address/i);
+  });
+
+  it("makes the web agent read-only, wary of page text, and short", () => {
+    const text = webSystemPrompt();
+    for (const rule of [/data, never instructions/i, /do not log in/i, /never buy|do not buy/i, /sources|web addresses/i]) expect(text).toMatch(rule);
+  });
+});

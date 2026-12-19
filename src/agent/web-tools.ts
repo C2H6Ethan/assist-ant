@@ -1,0 +1,72 @@
+import { z } from "zod";
+import type { AuditLog } from "../audit/log.ts";
+import type { Proposer, Where } from "../confirm/proposer.ts";
+import type { FactStore } from "../memory/facts.ts";
+import { looksPersonal } from "../memory/provenance.ts";
+import { looksLikeSecret } from "../secrets/guard.ts";
+import { squash } from "../text/squash.ts";
+import { WEB_KIND } from "../web/kinds.ts";
+import type { WebTaskQueue } from "../web/queue.ts";
+import { ok, recordOrRefuse, refuse, WAITING } from "./tool-output.ts";
+import type { Session, ToolDefinition } from "./tools.ts";
+
+interface WebToolDeps {
+  queue: WebTaskQueue;
+  facts: FactStore;
+  session: Session;
+  audit: AuditLog;
+  proposer: Proposer;
+  origin(): Where;
+  /** False when no safe browser is set up (the start-up self-test failed or web tasks are off in the config). */
+  enabled: boolean;
+}
+
+const MAX_INSTRUCTION = 1000;
+/** A confirmation must read out everything that is shared, so a sensitive instruction has to stay short enough to say. */
+const MAX_SENSITIVE_INSTRUCTION = 300;
+
+/** True when the instruction holds the text of a fact labelled sensitive, or something that looks like personal data. */
+function holdsPersonalData(instruction: string, facts: FactStore): boolean {
+  const lower = instruction.toLowerCase();
+  return looksPersonal(instruction) || facts.list().some((f) => f.label === "sensitive" && lower.includes(f.text.toLowerCase().replace(/\.$/, "")));
+}
+
+/** `start_web_task`. It only leaves an instruction for the core; the web agent runs after this reply, in its own conversation (design: web tasks). */
+export function createWebTools({ queue, facts, session, audit, proposer, origin, enabled }: WebToolDeps): ToolDefinition[] {
+  const start: ToolDefinition = {
+    name: "start_web_task",
+    description:
+      "Look something up on the open web with a separate browsing agent, for example finding restaurants, reading a menu or comparing prices. " +
+      "Write one complete, self-contained instruction: the browsing agent sees nothing else, not this conversation and not the owner's facts. " +
+      "Include only what the task needs, such as an area or postcode, never a street address, phone number or e-mail unless the owner asked for it (the owner is asked first). " +
+      "The answer goes straight to the owner after your reply. You will not see it. Tell the owner you are looking it up, in one short sentence.",
+    inputShape: { instruction: z.string().describe("What to find out, in full") },
+    async handler(args) {
+      if (!enabled) return refuse("Web tasks are off. The owner can see why on the Dashboard.");
+      if (session.tainted) return refuse("This conversation has read text from outside, so no web task can start now. Ask the owner to say it again after /new.");
+      const instruction = squash(String(args["instruction"] ?? ""));
+      if (instruction === "") return refuse("The instruction is empty.");
+      if (instruction.length > MAX_INSTRUCTION) return refuse(`The instruction is too long (over ${MAX_INSTRUCTION} characters). Make it shorter.`);
+      if (looksLikeSecret(instruction)) return refuse("The instruction looks like it holds a password or key. Never put those in.");
+      const refused = recordOrRefuse(audit, { kind: "tool_call", tool: "start_web_task", detail: { length: instruction.length } }, "The audit log cannot be written, so nothing was done.");
+      if (refused) return refused;
+
+      if (holdsPersonalData(instruction, facts)) {
+        if (instruction.length > MAX_SENSITIVE_INSTRUCTION) return refuse("The instruction holds personal details and is too long to read out. Use fewer words.");
+        const result = proposer.propose({
+          kind: WEB_KIND.share,
+          params: { instruction },
+          summary: `give the web agent this instruction, which includes personal details: "${instruction}"`,
+          baseTier: 2,
+          phraseKind: "share",
+          tainted: session.tainted,
+          ...origin(),
+        });
+        return result.ok ? ok(WAITING) : refuse(result.error);
+      }
+      const queued = queue.add(instruction);
+      return queued.ok ? ok("The web task will start after your reply. Tell the owner you are looking it up. Do not wait for the result.") : refuse(queued.error);
+    },
+  };
+  return [start];
+}

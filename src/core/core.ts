@@ -17,6 +17,10 @@ export interface CoreDeps {
   takeNotices?: () => string[];
   /** Most requests that may start in one local day. A safety cap on cost; commands and confirmations do not count. */
   dailyRequestCap?: number;
+  /** The web task the home agent left for the core, if any. Taking it empties the queue. The core runs it after the reply. */
+  takeWebTask?: () => string | undefined;
+  /** How long a web task may run. Default 120 seconds (design: timeouts). */
+  webTimeoutMs?: number;
   /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
   onNewConversation?: () => void;
 }
@@ -67,6 +71,23 @@ export function createCore(deps: CoreDeps): Core {
     return notices.length ? `${text}\n\n${notices.join("\n")}` : text;
   };
 
+  /** Runs a web task in its own fresh conversation. Only the instruction goes in; the answer goes straight to the owner (design: web tasks). */
+  const runWebTask = async (instruction: string, controller: AbortController, queuedIn: number): Promise<void> => {
+    const timeout = AbortSignal.timeout(deps.webTimeoutMs ?? 120_000);
+    const stale = () => controller.signal.aborted || queuedIn !== generation;
+    try {
+      const result = await deps.runner.run({ profile: "web", prompt: instruction, signal: AbortSignal.any([controller.signal, timeout]) });
+      if (stale()) return;
+      if (timeout.aborted) await reply("The web task took too long and was stopped.");
+      else if (result.error === "usage_limit" || result.error === "not_connected") await reply(failureMessage(result.error));
+      else if (result.error || result.text.trim() === "") await reply("The web task did not work. Please try again.");
+      else await reply(`From the web:\n${result.text}`);
+    } catch {
+      if (stale()) return;
+      await reply(timeout.aborted ? "The web task took too long and was stopped." : "The web task did not work. Please try again.");
+    }
+  };
+
   const runOne = async (msg: Inbound, text: string, queuedIn: number): Promise<void> => {
     const channel = msg.channel;
     if (queuedIn !== generation) return; // /stop or /new was sent while this one waited
@@ -82,17 +103,22 @@ export function createCore(deps: CoreDeps): Core {
       });
       if (controller.signal.aborted || queuedIn !== generation) {
         deps.confirmation.cancel("stale request"); // a proposal from a request that was stopped or replaced
+        deps.takeWebTask?.();
         return;
       }
       if (result.error || result.text.trim() === "") {
         // A proposal made before the failure still gets its confirmationText, or it would wait unseen.
         if (!(await sendConfirmationTextIfNew(channel))) await reply(failureMessage(result.error ?? ""));
+        deps.takeWebTask?.(); // a task left by a failed turn is dropped
         return;
       }
       sessionId = result.sessionId;
       // When the agent proposed something, the confirmationText replaces its own closing text (design: one voice).
       if (!(await sendConfirmationTextIfNew(channel))) await reply(withNotices(result.text));
+      const instruction = deps.takeWebTask?.();
+      if (instruction) await runWebTask(instruction, controller, queuedIn);
     } catch {
+      deps.takeWebTask?.();
       if (!controller.signal.aborted && queuedIn === generation) await reply("Something went wrong while answering. Please try again.");
     } finally {
       running = undefined;
@@ -113,6 +139,21 @@ export function createCore(deps: CoreDeps): Core {
       });
       if (outcome.handled) {
         if (outcome.reply) await reply(outcome.reply);
+        // A confirmed action can leave a web task (sharing a sensitive fact with it); run it like any other.
+        const instruction = deps.takeWebTask?.();
+        if (instruction) {
+          const epoch = generation;
+          tail = tail.then(async () => {
+            if (epoch !== generation) return;
+            const controller = new AbortController();
+            running = controller;
+            try {
+              await runWebTask(instruction, controller, epoch);
+            } finally {
+              running = undefined;
+            }
+          });
+        }
         return;
       }
       if (text === "/stop") {

@@ -27,6 +27,8 @@ export const configSchema = z.strictObject({
     maxTurnsReflect: positiveInt,
     maxBudgetUsdPerRequest: z.number().positive(),
     maxBudgetUsdReflect: z.number().positive(),
+    maxBudgetUsdWeb: z.number().positive().default(1),
+    dailyWebTasks: positiveInt.default(20),
     dailyRequestCap: positiveInt,
     maxFacts: positiveInt,
     maxLearnedSkills: positiveInt,
@@ -50,6 +52,8 @@ export const configSchema = z.strictObject({
       }),
     )
     .default([]),
+  /** The browser server for web tasks. Leave it out and web tasks are off. */
+  web: z.strictObject({ browserUrl: url }).optional(),
   timeZone: z.string().min(1),
   claudeTokenIssued: z.iso.date().nullable(),
 });

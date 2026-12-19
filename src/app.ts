@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { originOf } from "./core/channel.ts";
-import { homeSystemPrompt, reflectSystemPrompt } from "./agent/prompt.ts";
+import { homeSystemPrompt, reflectSystemPrompt, webSystemPrompt } from "./agent/prompt.ts";
 import { createClaudeAgentRunner } from "./agent/runner.ts";
 import { createSession, connectorProposeTool, connectorReadTool } from "./agent/tools.ts";
 import { createAuditLog } from "./audit/log.ts";
@@ -15,6 +15,8 @@ import { createDayLog } from "./reflect/day-log.ts";
 import { createNightlyJob } from "./reflect/nightly.ts";
 import { createReflection } from "./reflect/reflection.ts";
 import { createWatchTools } from "./agent/watch-tools.ts";
+import { createWebTools } from "./agent/web-tools.ts";
+import { createWebTaskQueue } from "./web/queue.ts";
 import { createWatchRunner } from "./watch/runner.ts";
 import { createWatchStore } from "./watch/store.ts";
 import { createUsageLog, describeUsage } from "./usage/usage.ts";
@@ -79,6 +81,8 @@ export async function createApp(options: AppOptions): Promise<App> {
   const watches = createWatchStore(join(dataDir, "watches.json"));
   const usage = createUsageLog(join(dataDir, "usage.json"));
   const dayLog = createDayLog(join(dataDir, "daylog.jsonl"));
+  const webTasks = createWebTaskQueue({ dailyCap: config.limits.dailyWebTasks });
+  const webEnabled = config.web !== undefined;
   const undoLast = createUndoLast([facts, skills]);
   const connectorDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
   const engine = createConnectorEngine(connectorDeps);
@@ -86,16 +90,16 @@ export async function createApp(options: AppOptions): Promise<App> {
   const confirmation = createConfirmation({
     now: Date.now,
     newId: newActionId,
-    executor: createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches }),
+    executor: createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches, webTasks }),
   });
   let context: Where = { origin: "telegram" };
 
   const session = createSession();
   const proposer = { propose: (input: Parameters<typeof confirmation.propose>[0]) => confirmation.propose(input) };
   // The prompt, with the facts, is fixed for a whole conversation and rebuilt on /new, so the cached start of every request stays the same (ADR 0009).
-  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex() });
+  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webEnabled });
   let prompt = buildPrompt();
-  const runner = createClaudeAgentRunner({
+  const homeRunner = createClaudeAgentRunner({
     model: config.models.home,
     maxTurns: config.limits.maxTurnsHome,
     maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
@@ -106,12 +110,30 @@ export async function createApp(options: AppOptions): Promise<App> {
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
       ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
+      ...createWebTools({ queue: webTasks, facts, session, audit, proposer, origin: () => context, enabled: webEnabled }),
     ],
     audit,
     workDir: join(dataDir, "agent"),
     onUsage: usage.record,
     env: options.claudeEnv,
   });
+
+  // The web agent: fresh conversation each time, only the browser and web search, no tools of ours (design: agent profiles).
+  const webRunner = config.web
+    ? createClaudeAgentRunner({
+        model: config.models.web,
+        maxTurns: config.limits.maxTurnsWeb,
+        maxBudgetUsd: config.limits.maxBudgetUsdWeb,
+        systemPrompt: webSystemPrompt(),
+        tools: [],
+        browser: { url: config.web.browserUrl, builtinTools: ["WebSearch"] },
+        audit,
+        workDir: join(dataDir, "agent-web"),
+        onUsage: usage.record,
+        env: options.claudeEnv,
+      })
+    : undefined;
+  const runner = { run: (req: Parameters<typeof homeRunner.run>[0]) => (req.profile === "web" && webRunner ? webRunner : homeRunner).run(req) };
 
   const telegram = new TelegramChannel({
     token: options.telegramToken,
@@ -140,6 +162,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       prompt = buildPrompt();
     },
     takeNotices: () => session.notices.splice(0),
+    takeWebTask: () => webTasks.take(),
     dailyRequestCap: config.limits.dailyRequestCap,
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
