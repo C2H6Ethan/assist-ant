@@ -21,6 +21,8 @@ export interface CoreDeps {
 export interface Core {
   /** Handle one message from the owner. Resolves when it has been fully dealt with. */
   handle(msg: Inbound): Promise<void>;
+  /** True when no request is running or waiting. */
+  isIdle(): boolean;
 }
 
 const MAX_WAITING = 3;
@@ -84,6 +86,7 @@ export function createCore(deps: CoreDeps): Core {
   };
 
   return {
+    isIdle: () => pending === 0,
     async handle(msg) {
       const text = msg.text.trim();
       // A waiting action comes first: the owner's reply may be the confirmation (ADR 0003).

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { originOf } from "./core/channel.ts";
-import { homeSystemPrompt } from "./agent/prompt.ts";
+import { homeSystemPrompt, reflectSystemPrompt } from "./agent/prompt.ts";
 import { createClaudeAgentRunner } from "./agent/runner.ts";
 import { createSession, packProposeTool, packReadTool } from "./agent/tools.ts";
 import { createAuditLog } from "./audit/log.ts";
@@ -11,6 +11,9 @@ import type { Where } from "./confirm/proposer.ts";
 import { createCore } from "./core/core.ts";
 import { createExecutor } from "./executor/index.ts";
 import { loadInstalls } from "./packs/installs.ts";
+import { createDayLog } from "./reflect/day-log.ts";
+import { createNightlyJob } from "./reflect/nightly.ts";
+import { createReflection } from "./reflect/reflection.ts";
 import { createChangeLog } from "./digest/changes.ts";
 import { buildDigest } from "./digest/digest.ts";
 import { createDigestSender } from "./digest/sender.ts";
@@ -62,6 +65,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     reservedNames: () => installs.map((install) => install.manifest.id),
     onChange: changes.record,
   });
+  const dayLog = createDayLog(join(dataDir, "daylog.jsonl"));
   const undoLast = createUndoLast([facts, skills]);
   const packDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
   const engine = createPackEngine(packDeps);
@@ -84,7 +88,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
     systemPrompt: () => prompt,
     tools: [
-      packReadTool({ engine, session, audit }),
+      packReadTool({ engine, session, audit, dayLog }),
       packProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
@@ -106,6 +110,8 @@ export async function createApp(options: AppOptions): Promise<App> {
     confirmation,
     // The origin and the words belong to the request that is running, not to whatever message arrived last.
     onRequestStart: (msg) => {
+      nightly.abort(); // an owner request always wins over the night job
+      dayLog.record({ kind: "owner", text: msg.text });
       context = { origin: originOf(msg.channel), ...(msg.room ? { room: msg.room } : {}) };
       session.ownerMessage = msg.text;
     },
@@ -124,6 +130,25 @@ export async function createApp(options: AppOptions): Promise<App> {
       "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",
       "/undo": () => ((result) => (result.ok ? `Undone: ${result.summary}.` : "There is nothing to undo."))(undoLast.undo()),
     },
+  });
+
+  const reflection = createReflection({ skills, day: dayLog, audit, now: Date.now, maxChanges: 5 });
+  const reflectRunner = createClaudeAgentRunner({
+    model: config.models.reflect,
+    maxTurns: config.limits.maxTurnsReflect,
+    maxBudgetUsd: config.limits.maxBudgetUsdReflect,
+    systemPrompt: reflectSystemPrompt(),
+    tools: reflection.tools,
+    audit,
+    workDir: join(dataDir, "agent-reflect"),
+    env: options.claudeEnv,
+  });
+  const nightly = createNightlyJob({
+    statePath: join(dataDir, "nightly.json"),
+    now: Date.now,
+    hour: Number(config.schedule.reflectionTime.slice(0, 2)),
+    isIdle: () => core.isIdle(),
+    run: async (signal) => void (await reflection.run(reflectRunner, signal)),
   });
 
   const WEEK_MS = 7 * 86_400_000;
@@ -150,7 +175,10 @@ export async function createApp(options: AppOptions): Promise<App> {
       await telegram.start((msg) => {
         core.handle(msg).catch(() => log("core: could not handle a message"));
       });
-      const tick = () => digestSender.tick().catch(() => log("digest: could not send"));
+      const tick = () => {
+        digestSender.tick().catch(() => log("digest: could not send"));
+        nightly.tick().catch(() => log("reflection: could not run"));
+      };
       void tick();
       digestTimer = setInterval(tick, 3_600_000);
       digestTimer.unref();

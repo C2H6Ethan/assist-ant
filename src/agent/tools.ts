@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { AuditLog } from "../audit/log.ts";
 import type { Proposer, Where } from "../confirm/proposer.ts";
 import { ok, recordOrRefuse, refuse, WAITING } from "./tool-output.ts";
+import type { DayLog } from "../reflect/day-log.ts";
 import type { PackEngine } from "../packs/engine.ts";
 
 /** State shared by all tool calls in one conversation. */
@@ -37,6 +38,8 @@ interface PackReadDeps {
   engine: PackEngine;
   session: Session;
   audit: AuditLog;
+  /** Where structured read results are noted for the night reflection. */
+  dayLog?: DayLog;
 }
 
 const MAX_PARAMS_CHARS = 4096;
@@ -56,7 +59,7 @@ function parseCall(args: Record<string, unknown>): ParsedCall | { refusal: ToolO
   return { pack, op, params };
 }
 
-export function packReadTool({ engine, session, audit }: PackReadDeps): ToolDefinition {
+export function packReadTool({ engine, session, audit, dayLog }: PackReadDeps): ToolDefinition {
   return {
     name: "pack_read",
     description: "Run a read operation of an installed pack. Use the operation index in the system prompt.",
@@ -75,6 +78,11 @@ export function packReadTool({ engine, session, audit }: PackReadDeps): ToolDefi
       if (!result.ok) return { text: result.error, isError: true };
       if (result.tainted) session.tainted = true;
       else session.evidence.add(result.evidence);
+      dayLog?.record(
+        result.tainted
+          ? { kind: "read_untrusted", text: `${pack}.${op} (outside text left out)` }
+          : { kind: "read", text: `${pack}.${op} ${JSON.stringify(params)} -> ${JSON.stringify(result.data)}` },
+      );
       return { text: JSON.stringify({ evidence: result.evidence, data: result.data }), isError: false };
     },
   };
