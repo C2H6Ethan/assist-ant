@@ -83,6 +83,20 @@ describe("tips written during setup", () => {
   });
 });
 
+describe("a manifest the helper got wrong", () => {
+  it("goes back to the helper once, with what is wrong, instead of being rewritten by the chat model", async () => {
+    const asked: { problem?: string; current?: unknown }[] = [];
+    const session = createSession();
+    session.ownerMessage = MESSAGE;
+    const tool = createDraftTool({ drafts, session, audit: { record: () => true }, write: async (wanted) => (asked.push(wanted), asked.length === 1 ? { ...JSON.parse(manifest), extra: true } : JSON.parse(manifest)) });
+    const out = await tool.handler({ address: "https://api.example.com", service: "weather", need: "forecast", ownerQuote: MESSAGE });
+    expect(out.isError).toBe(false);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]!.problem).toContain("extra");
+    expect(asked[1]!.current).toMatchObject({ extra: true });
+  });
+});
+
 describe("trying a draft that needs no key", () => {
   const tried: string[] = [];
   const run = async (address: string) => {

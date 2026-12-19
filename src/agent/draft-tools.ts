@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AuditLog } from "../audit/log.ts";
-import type { Manifest } from "../connectors/manifest.ts";
+import { parseManifest, type Manifest } from "../connectors/manifest.ts";
 import { NEW_VERSION_KIND } from "../confirm/dashboard-changes.ts";
 import type { Proposer, Where } from "../confirm/proposer.ts";
 import type { Drafts } from "../connectors/drafts.ts";
@@ -85,7 +85,10 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
     if (!write || !service || !need) return { refusal: "Give a manifest, or the service and what is needed so it can be written from the documentation." };
     if (holdsPersonalData?.(`${service} ${need}`)) return { refusal: "service and need are searched on the web, so they may not hold anything personal. Say them without it." };
     const existing = id ? current(id) : undefined;
-    const manifest = await write({ service, need, ...(existing ? { current: withoutExamples(existing), problem: need } : {}) });
+    let manifest = await write({ service, need, ...(existing ? { current: withoutExamples(existing), problem: need } : {}) });
+    // The helper corrects its own mistakes: otherwise the chat model, a weaker one, writes the whole thing again.
+    const check = manifest === undefined ? undefined : parseManifest(apart(manifest).manifest);
+    if (check && !check.ok) manifest = (await write({ service, need, current: apart(manifest).manifest, problem: check.errors.slice(0, 8).join("; ") })) ?? manifest;
     if (manifest === undefined) return { refusal: "The documentation could not be turned into a connector. Say so." };
     return id && (manifest as { id?: unknown } | null)?.id !== id ? { refusal: "What came back is not a new version of that connector. Say so." } : { manifest };
   };

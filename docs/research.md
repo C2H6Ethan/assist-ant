@@ -494,3 +494,7 @@ Own comparison, 2026-12-19, two requests each (a currency service, Swiss trains)
 Own judgement, no external source (owner, 2026-12-19). A second model that never sees the outside text judges the wording; the fallback is the owner's sentence letter for letter under a name code picks. Never shareable. Rejected: refusing everything (the owner had to start over to say where they live), letter for letter only (reads badly and a correction could not replace the old fact), and trusting the chat model's wording (planted text could bend it). Cost: one small extra model call when it happens.
 
 The first tips for a connector come from the documentation helper, checked like nightly notes (owner, 2026-12-19). Rejected: waiting for the first night.
+
+## A connector the helper got wrong
+
+Own judgement, no external source. Format errors go back to the documentation helper once. Seen in a real test: without this the weaker chat model rewrote the whole connector and the first tips were lost.
