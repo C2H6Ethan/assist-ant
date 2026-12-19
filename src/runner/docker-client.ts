@@ -4,6 +4,8 @@ import { isSafeName } from "./names.ts";
 
 /** What the runner shows about a container. Environment, mounts and other labels are never copied. */
 export interface ContainerInfo {
+  /** The full container id. Commands use it, so a container named like another one's id cannot redirect them. */
+  id: string;
   name: string;
   image: string;
   state: string;
@@ -28,6 +30,7 @@ const SERVICE_LABEL = "com.docker.compose.service";
 
 const listSchema = z.array(
   z.object({
+    Id: z.string(),
     Names: z.array(z.string()).min(1),
     Image: z.string(),
     State: z.string(),
@@ -62,9 +65,12 @@ export function createDockerClient(socketPath: string): DockerSocketClient {
     async listContainers() {
       const parsed = listSchema.parse(await getJson("/containers/json?all=1"));
       return parsed.map((c) => {
-        const project = c.Labels?.[PROJECT_LABEL];
-        const service = c.Labels?.[SERVICE_LABEL];
+        // Labels can come from an image's author. Only plain names are kept, so no text can ride along.
+        const plain = (value: string | undefined, max: number) => (value !== undefined && isSafeName(value, max) ? value : undefined);
+        const project = plain(c.Labels?.[PROJECT_LABEL], 64);
+        const service = plain(c.Labels?.[SERVICE_LABEL], 128);
         return {
+          id: c.Id,
           name: (c.Names[0] ?? "").replace(/^\//, ""),
           image: c.Image,
           state: c.State,

@@ -71,6 +71,14 @@ describe("createHttpClient", () => {
     expect(response.body.length).toBeLessThanOrEqual(100_000);
   });
 
+  it("waits longer when the request asks for a longer time limit", async () => {
+    const port = await serve((_req, res) => setTimeout(() => res.end("{}"), 400));
+    const client = createHttpClient({ timeoutMs: 100 });
+    const url = new URL(`http://h.invalid:${port}/slow`);
+    await expect(client({ method: "GET", url, address: "127.0.0.1", headers: {} })).rejects.toThrow();
+    await expect(client({ method: "GET", url, address: "127.0.0.1", headers: {}, timeoutMs: 3000 })).resolves.toMatchObject({ status: 200 });
+  });
+
   it("gives up on a service that never answers", async () => {
     const port = await serve(() => {});
     const call = createHttpClient({ timeoutMs: 200 })({ method: "GET", url: new URL(`http://h.invalid:${port}/`), address: "127.0.0.1", headers: {} });

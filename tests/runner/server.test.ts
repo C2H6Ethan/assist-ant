@@ -8,10 +8,10 @@ import type { ContainerInfo, DockerClient } from "../../src/runner/docker-client
 
 const SECRET = "runner-secret-0123456789";
 const containers: ContainerInfo[] = [
-  { name: "sonarr", image: "lscr.io/linuxserver/sonarr:latest", state: "running", status: "Up 3 days", project: "media-center" },
-  { name: "radarr", image: "lscr.io/linuxserver/radarr:latest", state: "exited", status: "Exited (0) 2 hours ago", project: "media-center" },
-  { name: "nas-assistant", image: "nas-assistant:1", state: "running", status: "Up 1 hour", project: "assistant" },
-  { name: "loner", image: "alpine", state: "running", status: "Up 5 minutes" },
+  { id: "c1000000000", name: "sonarr", image: "lscr.io/linuxserver/sonarr:latest", state: "running", status: "Up 3 days", project: "media-center" },
+  { id: "c2000000000", name: "radarr", image: "lscr.io/linuxserver/radarr:latest", state: "exited", status: "Exited (0) 2 hours ago", project: "media-center" },
+  { id: "c3000000000", name: "nas-assistant", image: "nas-assistant:1", state: "running", status: "Up 1 hour", project: "assistant" },
+  { id: "c4000000000", name: "loner", image: "alpine", state: "running", status: "Up 5 minutes" },
 ];
 
 let stacksDir: string;

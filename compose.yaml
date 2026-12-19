@@ -47,7 +47,7 @@ services:
         max-file: "3"
 
   # The Docker host-control runner (ADR 0005, 0007, 0015). It alone holds the Docker socket.
-  # Reads only for now (S4). Remove this service and the pack disappears.
+  # Remove this service and the Docker pack disappears.
   runner:
     profiles: ["docker-host"] # start with: docker compose --profile docker-host up -d
     build:
@@ -61,15 +61,18 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    mem_limit: 128m
+    mem_limit: 256m # compose plus a big pull needs room; the Node part is small
+    tmpfs:
+      - /tmp # the docker CLI keeps its small state under HOME=/tmp
     environment:
       RUNNER_SECRET_FILE: /run/secrets/runner_secret
       # The stacks folder is mounted at the SAME path as on the host. Compose resolves relative paths
       # in a stack's files (./config and so on) inside this container and hands them to the host's Docker.
       STACKS_DIR: ${STACKS_DIR}
-      DOCKER_SOCKET: /var/run/docker.sock
+      DOCKER_HOST: unix:///var/run/docker.sock # also what the docker CLI uses
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      # Read-only is enough: compose reads the files here; relative paths in them are resolved by the host's Docker.
       - ${STACKS_DIR:?set STACKS_DIR to the folder that holds your compose stacks}:${STACKS_DIR}:ro
     secrets:
       - runner_secret

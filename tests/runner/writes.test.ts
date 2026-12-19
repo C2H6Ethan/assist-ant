@@ -9,16 +9,17 @@ import { createRunnerServer } from "../../src/runner/server.ts";
 
 const SECRET = "runner-secret-0123456789";
 const containers: ContainerInfo[] = [
-  { name: "sonarr", image: "sonarr", state: "running", status: "Up", project: "media-center", service: "sonarr" },
-  { name: "media-center-radarr-1", image: "radarr", state: "running", status: "Up", project: "media-center", service: "radarr" },
-  { name: "nas-assistant", image: "me", state: "running", status: "Up", project: "assistant", service: "core" },
-  { name: "loner", image: "alpine", state: "running", status: "Up" },
+  { id: "c1000000000", name: "sonarr", image: "sonarr", state: "running", status: "Up", project: "media-center", service: "sonarr" },
+  { id: "c2000000000", name: "media-center-radarr-1", image: "radarr", state: "running", status: "Up", project: "media-center", service: "radarr" },
+  { id: "c3000000000", name: "nas-assistant", image: "me", state: "running", status: "Up", project: "assistant", service: "core" },
+  { id: "c4000000000", name: "loner", image: "alpine", state: "running", status: "Up" },
 ];
 
 interface Call { args: string[]; cwd: string; timeoutMs: number }
 let calls: Call[];
 let result: CommandResult;
 let hold: Promise<void> | undefined;
+let projectNames: Record<string, string | undefined>;
 let stacksDir: string;
 let server: ReturnType<typeof createRunnerServer>;
 let base: string;
@@ -28,6 +29,11 @@ const executor: CommandExecutor = {
     calls.push({ args, cwd: opts.cwd, timeoutMs: opts.timeoutMs });
     if (hold) await hold;
     return result;
+  },
+  // The name Compose gives a folder: the folder's own name unless a test says otherwise.
+  async projectName(cwd) {
+    const folder = cwd.split("/").pop()!;
+    return folder in projectNames ? projectNames[folder] : folder;
   },
 };
 const post = async (path: string, auth = true) => {
@@ -39,6 +45,7 @@ beforeEach(async () => {
   calls = [];
   result = { ok: true };
   hold = undefined;
+  projectNames = {};
   stacksDir = mkdtempSync(join(tmpdir(), "stacks-"));
   for (const name of ["media-center", "assistant"]) {
     mkdirSync(join(stacksDir, name));
@@ -54,7 +61,7 @@ describe("restart a container", () => {
   it("runs one fixed command with the container's name and answers ok", async () => {
     expect(await post("/containers/sonarr/restart")).toEqual({ status: 200, body: { ok: true } });
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ args: ["restart", "sonarr"], timeoutMs: 60_000 });
+    expect(calls[0]).toMatchObject({ args: ["restart", containers.find((c) => c.name === "sonarr")!.id], timeoutMs: 60_000 });
   });
 
   it("refuses the assistant's own container and stack, without running anything", async () => {
@@ -117,6 +124,32 @@ describe("stacks", () => {
     expect((await post("/stacks/ghost/restart")).status).toBe(404);
     expect((await post("/stacks/..%2Fmedia-center/restart")).status).toBe(400);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("the folder is not always the project name (review of S6)", () => {
+  it("refuses a stack folder that Compose would name like the assistant's own project", async () => {
+    projectNames = { "media-center": "assistant" }; // a `name:` line or COMPOSE_PROJECT_NAME in .env
+    expect((await post("/stacks/media-center/update")).status).toBe(403);
+    expect((await post("/stacks/media-center/restart")).status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses a container update when its stack folder is really the assistant's", async () => {
+    projectNames = { "media-center": "assistant" };
+    expect((await post("/containers/sonarr/update")).status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses when Compose cannot say what the folder's project is", async () => {
+    projectNames = { "media-center": undefined };
+    expect((await post("/stacks/media-center/restart")).status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it("still allows a stack whose Compose name differs from its folder, when that name is not the assistant's", async () => {
+    projectNames = { "media-center": "media" };
+    expect((await post("/stacks/media-center/restart")).status).toBe(200);
   });
 });
 

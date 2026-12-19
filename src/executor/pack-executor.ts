@@ -11,7 +11,8 @@ export function createPackExecutor(writer: PackWriter): Executor {
       }
       const fills = typeof data["fills"] === "object" && data["fills"] !== null ? (data["fills"] as Record<string, string>) : {};
       const result = await writer.execute({ pack: data["pack"], op: data["op"], params: data["params"] as Record<string, unknown>, fills });
-      return result.ok ? { ok: true, message: `Done: ${action.summary}.` } : { ok: false, message: "That did not work. Nothing was changed." };
+      // A failed write may still have done part of its work (a timeout, a stack that was half updated).
+      return result.ok ? { ok: true, message: `Done: ${action.summary}.` } : { ok: false, message: "That did not work. It may be partly done; please check." };
     },
   };
 }

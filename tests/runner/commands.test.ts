@@ -46,4 +46,16 @@ describe("command executor", () => {
     expect(readFileSync(join(dir, "env.txt"), "utf8")).not.toContain("leak-me");
     delete process.env["RUNNER_TEST_SECRET"];
   });
+
+  describe("projectName", () => {
+    it("reads only the name from `docker compose config`", async () => {
+      const { bin, dir } = fakeDocker('echo \'{"name":"media","services":{"x":{"environment":{"KEY":"secret"}}}}\'');
+      expect(await createCommandExecutor({ dockerBin: bin }).projectName(dir)).toBe("media");
+    });
+    it("gives undefined when the command fails or answers with something else", async () => {
+      expect(await createCommandExecutor({ dockerBin: fakeDocker("exit 1").bin }).projectName(fakeDocker("").dir)).toBeUndefined();
+      expect(await createCommandExecutor({ dockerBin: fakeDocker("echo nonsense").bin }).projectName(fakeDocker("").dir)).toBeUndefined();
+      expect(await createCommandExecutor({ dockerBin: fakeDocker("echo '{}'").bin }).projectName(fakeDocker("").dir)).toBeUndefined();
+    });
+  });
 });

@@ -27,7 +27,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
         {
           method: req.method,
           headers: req.body === undefined ? req.headers : { ...req.headers, "content-length": String(Buffer.byteLength(req.body)) },
-          timeout: timeoutMs,
+          timeout: req.timeoutMs ?? timeoutMs,
           // Use the checked address; never ask DNS again.
           lookup: (_host, lookupOptions, callback) => {
             if (lookupOptions.all) callback(null, [{ address: req.address, family }]);

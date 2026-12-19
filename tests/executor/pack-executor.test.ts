@@ -24,11 +24,12 @@ describe("pack executor", () => {
     expect(result).toEqual({ ok: true, message: "Done: create the note 'Milk' in blue." });
   });
 
-  it("reports a failure without the service's text", async () => {
+  it("reports a failure without the service's text, and says it may be partly done", async () => {
     const executor = createPackExecutor({ execute: async () => ({ ok: false, error: "status 500 with secret sk-123" }) });
     const result = await executor.run(action());
     expect(result.ok).toBe(false);
     expect(result.message).not.toContain("sk-123");
+    expect(result.message).toContain("partly done");
   });
 
   it("refuses an action whose stored data is not a pack write", async () => {

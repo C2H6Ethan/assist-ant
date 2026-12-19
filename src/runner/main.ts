@@ -18,7 +18,8 @@ if (secret.length < 16) {
   console.error("the runner secret must be at least 16 characters");
   process.exit(1);
 }
-const docker = createDockerClient(env("DOCKER_SOCKET", "/var/run/docker.sock"));
+// One setting for both our client and the docker CLI: DOCKER_HOST=unix:///path/to/socket.
+const docker = createDockerClient(env("DOCKER_HOST", "unix:///var/run/docker.sock").replace(/^unix:\/\//, ""));
 
 // The stack this runner belongs to is found from its own container's Compose label, so no setting can go stale.
 // Without it the runner could not tell which stack is the assistant's, so it refuses to start.

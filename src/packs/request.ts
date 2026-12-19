@@ -13,6 +13,8 @@ export interface Install {
    * only these, so a changed DNS answer cannot send its secret to the router or another device.
    */
   allowedAddresses?: string[];
+  /** How long to wait for this pack's answers. Long operations (a stack update) need more than the default. */
+  timeoutMs?: number;
 }
 
 export interface SecretReader {
@@ -29,6 +31,8 @@ export interface HttpRequest {
   headers: Record<string, string>;
   /** JSON text, for POST and PUT. */
   body?: string;
+  /** Overrides the client's default wait. */
+  timeoutMs?: number;
 }
 export interface HttpResponse {
   status: number;
@@ -88,7 +92,7 @@ export async function sendRequest(deps: PackEngineDeps, install: Install, req: R
   }
   if (req.body) headers["content-type"] = "application/json";
 
-  const response = await deps.http({ method: req.method, url, address, headers, ...(req.body ? { body: JSON.stringify(req.body) } : {}) });
+  const response = await deps.http({ method: req.method, url, address, headers, ...(req.body ? { body: JSON.stringify(req.body) } : {}), ...(install.timeoutMs ? { timeoutMs: install.timeoutMs } : {}) });
   // A redirect could lead to another host, so none is followed.
   if (response.status >= 300 && response.status < 400) {
     return { ok: false, error: `the service answered with a redirect (${response.status}); not followed` };

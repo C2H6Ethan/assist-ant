@@ -45,6 +45,8 @@ export const configSchema = z.strictObject({
         network: z.enum(["lan", "internet"]),
         /** The addresses the owner confirmed for a "lan" pack. */
         allowedAddresses: z.array(z.string().min(1)).optional(),
+        /** Wait this long for answers (ms). The Docker pack needs about 330000 for a stack update. Default 15000. */
+        timeoutMs: z.number().int().min(1000).max(600_000).optional(),
       }),
     )
     .default([]),

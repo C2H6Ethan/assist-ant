@@ -53,6 +53,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       baseUrl: entry.baseUrl,
       network: entry.network,
       ...(entry.allowedAddresses ? { allowedAddresses: entry.allowedAddresses } : {}),
+      ...(entry.timeoutMs ? { timeoutMs: entry.timeoutMs } : {}),
     };
   });
   const ids = new Set<string>();
