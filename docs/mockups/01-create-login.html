@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create your login (mockup 1)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 1 of 15. First open only: create the login for these settings. No menu yet.</span><a href="index.html">All mockups</a></p>
+<main class="auth">
+
+<span class="brand">Assistant</span>
+<p class="kicker">Step 1 of 6</p>
+<h1>Create your login</h1>
+<p class="intro">You will use it to open these settings. Only you can change them.</p>
+<p class="state">State: empty</p>
+<form class="form" method="post" action="#">
+<div class="field"><label for="u1">Username</label><input id="u1" name="username" type="text" autocomplete="username"></div>
+<div class="field"><label for="p1">Password</label><p class="hint" id="p1h">At least 12 characters.</p><input id="p1" name="password" type="password" autocomplete="new-password" aria-describedby="p1h"></div>
+<div class="field"><label for="p2">Repeat password</label><input id="p2" name="password2" type="password" autocomplete="new-password"></div>
+<div class="actions"><button class="btn btn-primary" type="submit">Create login</button></div>
+</form>
+<p class="state">State: error: the passwords do not match (username kept)</p>
+<form class="form" method="post" action="#">
+<div class="field"><label for="u3">Username</label><input id="u3" name="username" type="text" autocomplete="username" value="ethan"></div>
+<div class="field"><label for="p5">Password</label><p class="hint">At least 12 characters.</p><input id="p5" name="password" type="password" autocomplete="new-password"></div>
+<div class="field has-error"><label for="p6">Repeat password</label><p class="error-msg" id="p6e">The passwords do not match. Type both again.</p><input id="p6" name="password2" type="password" autocomplete="new-password" aria-invalid="true" aria-describedby="p6e"></div>
+<div class="actions"><button class="btn btn-primary" type="submit">Create login</button></div>
+</form>
+<p class="footnote">Forgot it later? Run the reset command on the machine the assistant runs on. It is in the install guide.</p>
+
+</main>
+</body>
+</html>

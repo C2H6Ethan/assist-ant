@@ -3,41 +3,49 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Talk, readback (mockup 11)</title>
+<title>Talk, confirm (mockup 11)</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="note">Mockup 11 of 15. Talk: the readback and the answer, all in the conversation. <a href="index.html">All mockups</a></div>
-<div class="shell">
-<nav class="side" aria-label="Main">
-<input type="checkbox" id="menu" class="menu-toggle" aria-label="Show menu">
-<div class="bar"><a class="brand" href="04-home.html">Assistant</a><label for="menu" class="menu-btn">Menu</label></div>
-<ul>
-<li><a href="04-home.html">Home</a></li>
-<li><a href="02-connect-claude.html">Connect Claude</a></li>
-<li><a href="05-integrations.html">Integrations</a></li>
-<li><a href="09-devices.html">Rooms and audio</a></li>
-<li><a href="10-talk-states.html" aria-current="page">Talk</a></li>
-<li><a href="08-approvals.html">Needs your OK<span class="count" aria-label="1 waiting">1</span></a></li>
-<li><a href="13-backup.html">Backup &amp; Activity</a></li>
-<li><a href="14-updates.html">Updates</a></li>
-</ul></nav>
-<main id="main">
-<div class="talk"><header><h1>Talk</h1>
-<p class="lead">Speak to the assistant, or type. Anything risky is read back to you first.</p></header>
-<p class="state">State: readback, waiting for your answer</p>
-<div class="stateline" aria-live="polite"><span class="st st-neutral"><span class="shape" aria-hidden="true"></span>Speaking</span></div>
-<div class="readback" role="group" aria-label="Confirm this action">
-<p>I will delete Severance, Silo and Bad Monkey (61 GB in total). Say <strong>'delete them'</strong>.</p>
-<p class="count-line">Answer by voice or type yes. 28 seconds left.</p>
-<a class="btn" href="#">Cancel</a>
-</div>
-<button class="hold" type="button" disabled>Speaking</button>
-<ul class="transcript" aria-label="Conversation"><li><span class="who">You</span><span>What is on my watchlist?</span></li><li><span class="who">You</span><span>Delete Severance, Silo and Bad Monkey.</span></li><li><span class="who">Assistant</span><span>I will delete Severance, Silo and Bad Monkey (61 GB in total). Say 'delete them'.</span></li></ul>
-<form method="post" action="#" class="typed"><div class="field"><label for="t11">Or type yes</label><input id="t11" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Send</button></form>
-<p class="privacy">Your browser may send audio to its speech service. <a href="09-devices.html">Change the speech engine in Rooms and audio</a></p></div>
-</main>
+<p class="mocknote"><span>Mockup 11 of 15. Talk: the assistant reads a risky action back; answer by voice or type it.</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="04-home.html">Assistant</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Settings">
+<a class="brand" href="04-home.html">Assistant</a>
+<ul class="nav">
+<li><a href="04-home.html"><span>Home</span></a></li>
+<li><a href="10-talk-states.html" aria-current="page"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Connect Claude</span></a></li>
+<li><a href="05-connectors.html"><span>Connectors</span></a></li>
+<li><a href="09-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li><a href="08-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="13-backup.html"><span>Backup and activity</span></a></li>
+<li><a href="14-updates.html"><span>Updates</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
 
+<header class="page-head"><h1>Talk</h1><p class="intro">Hold the button and speak, or type.</p></header>
+<p class="state">State: waiting for your answer</p>
+<div class="talk">
+<div class="readback" role="group" aria-label="Confirm this action">
+<p class="sub">Waiting for your answer</p>
+<p class="say">I will delete Severance, Silo and Bad Monkey, 61 GB in total. Say <strong>delete them</strong> to go ahead.</p>
+<p class="sub">28 seconds left. Say or type the phrase, or cancel.</p>
+<div class="actions"><a class="btn" href="#">Cancel</a></div>
+</div>
+<div class="talk-state" aria-live="polite"><span class="word">Speaking</span><span class="sub">You can answer when it finishes.</span></div>
+<button class="hold" type="button" disabled>Speaking</button>
+<ul class="transcript" aria-label="Conversation">
+<li><span class="who">You</span><span>Delete Severance, Silo and Bad Monkey.</span></li>
+<li><span class="who">Assistant</span><span>I will delete Severance, Silo and Bad Monkey, 61 GB in total. Say delete them to go ahead.</span></li>
+</ul>
+<form method="post" action="#" class="typed"><div class="field"><label for="t11">Or type the phrase</label><input id="t11" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Send</button></form>
+</div>
+
+</div></main>
 </div>
 </body>
 </html>

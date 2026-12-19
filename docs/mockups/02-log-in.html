@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in (mockup 2)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 2 of 15. The normal login screen after the first open.</span><a href="index.html">All mockups</a></p>
+<main class="auth">
+
+<span class="brand">Assistant</span>
+<h1>Log in</h1>
+<p class="intro">Log in to change the assistant's settings.</p>
+<p class="state">State: empty</p>
+<form class="form" method="post" action="#">
+<div class="field"><label for="u1">Username</label><input id="u1" name="username" type="text" autocomplete="username"></div>
+<div class="field"><label for="p1">Password</label><input id="p1" name="password" type="password" autocomplete="current-password"></div>
+<label class="check"><input type="checkbox" name="remember" checked> Stay logged in on this device</label>
+<div class="actions"><button class="btn btn-primary" type="submit">Log in</button></div>
+</form>
+<p class="state">State: error: wrong username or password (username kept)</p>
+<div class="notice error" role="alert"><p class="t">Wrong username or password</p><p>Check both and try again.</p></div>
+<form class="form" method="post" action="#">
+<div class="field"><label for="u2">Username</label><input id="u2" name="username" type="text" autocomplete="username" value="ethan"></div>
+<div class="field"><label for="p2">Password</label><input id="p2" name="password" type="password" autocomplete="current-password"></div>
+<label class="check"><input type="checkbox" name="remember" checked> Stay logged in on this device</label>
+<div class="actions"><button class="btn btn-primary" type="submit">Log in</button></div>
+</form>
+<p class="footnote">Forgot your password? Run the reset command on the machine the assistant runs on. It is in the install guide.</p>
+
+</main>
+</body>
+</html>

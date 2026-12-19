@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect Claude (mockup 3)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 3 of 15. Connect Claude: not connected, checking, connected, key refused.</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="04-home.html">Assistant</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Settings">
+<a class="brand" href="04-home.html">Assistant</a>
+<ul class="nav">
+<li><a href="04-home.html"><span>Home</span></a></li>
+<li><a href="10-talk-states.html"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html" aria-current="page"><span>Connect Claude</span></a></li>
+<li><a href="05-connectors.html"><span>Connectors</span></a></li>
+<li><a href="09-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li><a href="08-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="13-backup.html"><span>Backup and activity</span></a></li>
+<li><a href="14-updates.html"><span>Updates</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
+
+<header class="page-head"><p class="kicker">Step 2 of 6</p><h1>Connect Claude</h1>
+<p class="intro">The assistant uses your Claude account to understand you and answer. Pick one way to connect.</p></header>
+<p class="state">State: not connected</p>
+<div class="rows"><div class="row"><div class="k">Claude</div><div class="v"><span><span class="s-off">Not connected</span></span></div></div></div>
+
+<section class="group">
+<h2>Use your Claude subscription</h2>
+<p class="group-intro">Recommended if you have Claude Pro or Max.</p>
+<ol class="steps">
+<li><span>On a computer with Claude Code, run <code>claude setup-token</code>.</span></li>
+<li><span>Copy the key it prints and paste it below.</span></li>
+</ol>
+<form class="form" method="post" action="#">
+<div class="field"><label for="k1">Key</label><p class="hint" id="k1h">Stored on this machine. The assistant never sees it.</p><input id="k1" name="key" type="password" autocomplete="off" aria-describedby="k1h"></div>
+<div class="actions tight"><button class="btn btn-primary" type="submit">Continue</button></div>
+</form>
+</section>
+<section class="group">
+<h2>Or use an API key</h2>
+<p class="group-intro">For pay-per-use accounts. Create a key in the Claude Console.</p>
+<form class="form" method="post" action="#">
+<div class="field"><label for="k2">API key</label><p class="hint" id="k2h">Stored on this machine. The assistant never sees it.</p><input id="k2" name="key" type="password" autocomplete="off" aria-describedby="k2h"></div>
+<div class="actions tight"><button class="btn" type="submit">Continue</button></div>
+</form>
+</section>
+<div class="actions"><a href="#">Skip for now</a></div>
+<p class="state">State: checking, after Continue (the page reloads when done)</p>
+<div class="rows"><div class="row"><div class="k">Claude</div><div class="v"><span>Checking</span><span class="sub">Making one test call to Claude. This takes a few seconds.</span></div></div></div>
+<p class="state">State: connected</p>
+<div class="rows">
+<div class="row"><div class="k">Claude</div><div class="v"><span>Connected</span><span class="sub">Last checked 2 min ago</span></div></div>
+<div class="row"><div class="k">Key</div><div class="v"><span>Saved</span><span class="sub">Claude subscription key</span></div><div class="a"><a href="#">Replace key</a></div></div>
+</div>
+<div class="actions"><a class="btn btn-primary" href="09-rooms-and-audio.html">Continue</a></div>
+<p class="state">State: key refused (the field is empty on purpose: keys are never shown again)</p>
+<form class="form" method="post" action="#">
+<div class="field has-error"><label for="k3">Key</label><p class="error-msg" id="k3e">Claude did not accept this key. Check that you copied all of it, then paste it again.</p><input id="k3" name="key" type="password" autocomplete="off" aria-invalid="true" aria-describedby="k3e"></div>
+<div class="actions tight"><button class="btn btn-primary" type="submit">Continue</button><a href="#">Use an API key instead</a></div>
+</form>
+
+</div></main>
+</div>
+</body>
+</html>

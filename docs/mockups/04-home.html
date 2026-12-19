@@ -7,35 +7,39 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="note">Mockup 4 of 15. Home status page with one warning (old backup). <a href="index.html">All mockups</a></div>
-<div class="shell">
-<nav class="side" aria-label="Main">
-<input type="checkbox" id="menu" class="menu-toggle" aria-label="Show menu">
-<div class="bar"><a class="brand" href="04-home.html">Assistant</a><label for="menu" class="menu-btn">Menu</label></div>
-<ul>
-<li><a href="04-home.html" aria-current="page">Home</a></li>
-<li><a href="02-connect-claude.html">Connect Claude</a></li>
-<li><a href="05-integrations.html">Integrations</a></li>
-<li><a href="09-devices.html">Rooms and audio</a></li>
-<li><a href="10-talk-states.html">Talk</a></li>
-<li><a href="08-approvals.html">Needs your OK<span class="count" aria-label="1 waiting">1</span></a></li>
-<li><a href="13-backup.html">Backup &amp; Activity</a></li>
-<li><a href="14-updates.html">Updates</a></li>
-</ul></nav>
-<main id="main">
-<header><h1>Home</h1>
-<p class="lead">What the assistant is doing, and what needs you.</p></header>
-<div class="banner b-warn" role="status"><span class="st st-warn"><span class="shape" aria-hidden="true"></span>Needs attention</span><p>Your last backup was 12 days ago. Back up before you change anything.</p><p><a class="btn" href="13-backup.html">Back up now</a></p></div>
-<ul class="grid">
-<li class="card"><p class="name">Claude</p><p><span class="st st-ok"><span class="shape" aria-hidden="true"></span>Connected</span></p><p class="muted">Usage: available. Last checked 2 min ago.</p><a href="02-connect-claude.html">Open Connect Claude</a></li>
-<li class="card"><p class="name">Integrations</p><p><span class="st st-ok"><span class="shape" aria-hidden="true"></span>2 working</span></p><p class="muted">Each one shows Working because the assistant ran one small test read just now (Last checked 2 min ago). It changes nothing. If a test fails, the row says what to fix.</p><a href="05-integrations.html">Open Integrations</a></li>
-<li class="card"><p class="name">Rooms and audio</p><p><span class="st st-ok"><span class="shape" aria-hidden="true"></span>1 speaker online</span></p><p class="muted">Lists only the speakers and microphones you connected yourself. The panel does not scan your network.</p><a href="09-devices.html">Open Rooms and audio</a></li>
-<li class="card"><p class="name">Needs your OK</p><p><span class="st st-warn"><span class="shape" aria-hidden="true"></span>1 waiting</span></p><p class="muted">Changes that can only be allowed on screen, such as turning on a connector. Things you approve by voice are not listed here.</p><a href="08-approvals.html">Open Needs your OK</a></li>
-<li class="card"><p class="name">Backup</p><p><span class="st st-warn"><span class="shape" aria-hidden="true"></span>Last backup 12 days ago</span></p><p class="muted">Copy of what I remember: your notes, how-to notes and watches. No passwords or keys. Saved to the backups folder on this machine; you can also download it.</p><a href="13-backup.html">Open Backup</a></li>
-<li class="card"><p class="name">Updates</p><p><span class="st st-neutral"><span class="shape" aria-hidden="true"></span>Version 1.4 is available</span></p><p class="muted">The assistant keeps working while you decide. Back up first, then update.</p><a href="14-updates.html">Open Updates</a></li>
+<p class="mocknote"><span>Mockup 4 of 15. Home: everything at a glance, one thing needs attention.</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="04-home.html">Assistant</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Settings">
+<a class="brand" href="04-home.html">Assistant</a>
+<ul class="nav">
+<li><a href="04-home.html" aria-current="page"><span>Home</span></a></li>
+<li><a href="10-talk-states.html"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Connect Claude</span></a></li>
+<li><a href="05-connectors.html"><span>Connectors</span></a></li>
+<li><a href="09-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li><a href="08-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="13-backup.html"><span>Backup and activity</span></a></li>
+<li><a href="14-updates.html"><span>Updates</span></a></li>
 </ul>
-</main>
+</nav>
+<main class="main" id="main"><div class="page">
 
+<header class="page-head"><h1>Home</h1><p class="intro">What is set up, and what needs you.</p></header>
+<section class="group">
+<div class="rows">
+<a class="row" href="03-connect-claude.html"><span class="k">Claude</span><span class="v"><span>Connected</span><span class="sub">Last checked 2 min ago</span></span></a>
+<a class="row" href="05-connectors.html"><span class="k">Connectors</span><span class="v"><span>2 working</span><span class="sub">Radarr needs its key</span></span></a>
+<a class="row" href="09-rooms-and-audio.html"><span class="k">Rooms and audio</span><span class="v"><span>Kitchen ready</span><span class="sub">Office is offline</span></span></a>
+<a class="row" href="08-needs-your-ok.html"><span class="k">Needs your OK</span><span class="v"><span><span class="s-warn">1 waiting</span></span><span class="sub">Turn on Sonarr</span></span></a>
+<a class="row" href="13-backup.html"><span class="k">Backup</span><span class="v"><span><span class="s-warn">12 days ago</span></span><span class="sub">Back up before you change anything</span></span></a>
+<a class="row" href="14-updates.html"><span class="k">Updates</span><span class="v"><span>Version 1.4 is available</span><span class="sub">You are on 1.3</span></span></a>
+</div>
+</section>
+
+</div></main>
 </div>
 </body>
 </html>

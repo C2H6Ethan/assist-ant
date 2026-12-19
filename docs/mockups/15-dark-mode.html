@@ -1,24 +1,71 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dark mode (mockup 15)</title>
+<title>Dark appearance (mockup 15)</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="note">Mockup 15 of 15, low fidelity. Dark mode of mockups 2, 8 and 10, stacked. <a href="index.html">All mockups</a></div>
-<div class="wizard" style="max-width:720px">
+<p class="mocknote"><span>Mockup 15 of 15. Dark appearance, forced on this page. The real panel follows the system setting.</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="04-home.html">Assistant</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Settings">
+<a class="brand" href="04-home.html">Assistant</a>
+<ul class="nav">
+<li><a href="04-home.html"><span>Home</span></a></li>
+<li><a href="10-talk-states.html"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Connect Claude</span></a></li>
+<li><a href="05-connectors.html" aria-current="page"><span>Connectors</span></a></li>
+<li><a href="09-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li><a href="08-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="13-backup.html"><span>Backup and activity</span></a></li>
+<li><a href="14-updates.html"><span>Updates</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
 
-<h1>Dark mode</h1>
-<p class="lead">The same pages with the dark palette. The real pages follow the system setting.</p>
-<p></p>
-<section class="force-dark dk" aria-label="Connect Claude (2)"><p class="step">Dark: Connect Claude (2)</p><h1>Connect Claude</h1><p><span class="st st-ok"><span class="shape sh-dot" aria-hidden="true"></span>Connected</span></p><p>Connected. Last checked 2 minutes ago.</p>
-<div class="field"><p class="label">Key</p><p><span class="st st-ok"><span class="shape" aria-hidden="true"></span>Saved</span></p></div>
-<div class="actions"><button class="btn primary" type="button">Continue</button><a class="btn" href="#">Replace key</a></div>
-<div class="banner b-err" role="alert"><span class="st st-err"><span class="shape sh-dia" aria-hidden="true"></span>Not connected</span><p>Claude did not accept this key. Check that you copied all of it, then try again.</p></div></section><section class="force-dark dk" aria-label="Needs your OK (8)"><p class="step">Dark: Needs your OK on screen (8)</p><h1>Needs your OK on screen</h1><p class="lead">Only things that must be allowed here, not by voice.</p><ul class="list">
-<li><p><strong>Turn on the Sonarr integration</strong></p><p class="muted">It will be able to read your library and add shows after you confirm.</p>
-<form method="post" action="#"><div class="actions pair"><button class="btn primary" type="submit">Turn on</button><button class="btn" type="submit">Do not turn on</button></div></form></li></ul></section><section class="force-dark dk" aria-label="Talk (10)"><p class="step">Dark: Talk (10)</p><h1>Talk</h1><div class="talk"><div class="stateline" aria-live="polite"><span class="st st-neutral"><span class="shape sh-dot" aria-hidden="true"></span>Listening...</span></div><button class="hold is-down" type="button">Release to send</button><label class="check"><input type="checkbox"> Tap to start, tap to stop</label><ul class="transcript" aria-label="Conversation"><li><span class="who">You</span><span>What is on my watchlist?</span></li><li><span class="who">Assistant</span><span>You have 3 shows: Severance, Slow Horses and Andor.</span></li></ul><form method="post" action="#" class="typed"><div class="field"><label for="t15">Or type it</label><input id="t15" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Continue</button></form><p class="privacy">Your browser may send audio to its speech service. <a href="#">Change the speech engine in Rooms and audio</a></p></div></section>
+<header class="page-head"><h1>Connectors</h1>
+<p class="intro">Connectors let the assistant use the apps you already run. You choose what each one may do.</p></header>
+<section class="group">
+<div class="table" role="list">
+<div class="thead" aria-hidden="true"><span>Connector</span><span>Source</span><span>Status</span></div>
+<div class="trow" role="listitem">
+<div class="cell c-name"><a class="name" href="#">Jellyfin</a><span class="sub">Look up your library and what you watched.</span></div>
+<div class="cell c-source"><span><span class="vh">Source: </span>Reviewed</span></div>
+<div class="cell c-status"><span>Working</span><span class="sub">Last checked 2 min ago</span></div>
+</div>
+<div class="trow" role="listitem">
+<div class="cell c-name"><a class="name" href="#">Radarr</a><span class="sub">Search for movies and add them to your library.</span></div>
+<div class="cell c-source"><span><span class="vh">Source: </span>Added by you</span></div>
+<div class="cell c-status"><span><span class="s-err">Key missing</span></span><span class="sub">Add the key to use it</span></div>
+</div>
+<div class="trow" role="listitem">
+<div class="cell c-name"><a class="name" href="#">Sonarr</a><span class="sub">Search for shows and add them to your library.</span></div>
+<div class="cell c-source"><span><span class="vh">Source: </span>Added by you</span></div>
+<div class="cell c-status"><span><span class="s-off">Off</span></span><span class="sub">Not turned on yet</span></div>
+</div>
+</div>
+</section>
+<section class="group">
+<h2>Radarr key</h2>
+<form class="form" method="post" action="#">
+<div class="field has-error"><label for="d1">Key</label><p class="error-msg" id="d1e">Radarr did not accept this key. Check that you copied all of it.</p><input id="d1" name="key" type="password" autocomplete="off" aria-invalid="true" aria-describedby="d1e"></div>
+<div class="field"><label for="d2">Address</label><p class="hint">Where Radarr runs on your network.</p><input id="d2" name="addr" type="text" value="http://192.168.1.20:7878"></div>
+<div class="actions"><button class="btn btn-primary" type="submit">Save</button><a href="#">Cancel</a></div>
+</form>
+</section>
+<section class="group">
+<h2>Talk</h2>
+<div class="talk">
+<div class="talk-state"><span class="word">Listening</span><span class="sub">Let go to send.</span></div>
+<button class="hold down" type="button">Release to send</button>
+</div>
+</section>
+
+</div></main>
 </div>
 </body>
 </html>
