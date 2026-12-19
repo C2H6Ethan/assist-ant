@@ -11,7 +11,7 @@ It runs on your own machine: a NAS, a Mac, a PC or a Raspberry Pi. You bring you
 - **Remembers you.** Say your delivery area once and it keeps it. It never saves anything you did not say, and "undo that" takes the last thing back.
 - **Learns skills.** Notes on how it did a task, so it does not work it out again.
 - **Watches.** "Tell me when the price drops below 50." It checks on a schedule and tells you.
-- **Connectors.** A connector is a small description of an app's web address, what can be read and what can be changed. Some come with AssistAnt, you can add your own, and each one is switched on in the Dashboard.
+- **Connectors.** A connector is a small description of an app's web address, what can be read and what can be changed. Some come with AssistAnt, and each one is switched on in the Dashboard. Adding your own is planned.
 
 ## How it stays safe
 
@@ -22,11 +22,11 @@ It runs on your own machine: a NAS, a Mac, a PC or a Raspberry Pi. You bring you
 
 ## Dashboard
 
-A web page for setup: log in, connect Claude, turn on connectors, choose rooms and audio, back up. Mockups are in `docs/mockups/index.html`; the design rules are in `docs/mockups/DESIGN-BRIEF.md`.
+A web page for setup: log in, connect Claude, turn on connectors, approve the bigger changes, see history, back up and restore. Rooms and audio come with voice. Mockups are in `docs/mockups/index.html`; the design rules are in `docs/mockups/DESIGN-BRIEF.md`.
 
 ## Status
 
-Built and tested: the Telegram channel used for development, connectors (including Sonarr, Radarr and Home Assistant examples), confirmations, memory, skills, nightly reflection and weekly digest, watches, backup and restore, usage. Not built yet: the Dashboard, voice, web browsing tasks, installers for Mac, Windows and Raspberry Pi. See `docs/status.md`.
+Built and tested: the Telegram channel used for development, the Dashboard, connectors (including Sonarr, Radarr and Home Assistant examples), confirmations, memory, skills, nightly reflection and weekly digest, watches, web tasks (Docker install), backup and restore, usage. Not built yet: voice, updates from the Dashboard, installers for Mac, Windows and Raspberry Pi. See `docs/status.md`.
 
 Start with `docs/design.md`, then `GLOSSARY.md`, `docs/adr/`, `docs/research.md`, `docs/ideas.md`. Decisions waiting for the owner are in `docs/open-decisions.md`; `docs/review/index.html` is a sheet to answer them in one place.
 
