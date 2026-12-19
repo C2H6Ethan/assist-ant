@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Updates (mockup 14)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="note">Mockup 14 of 15, low fidelity. Updates: notice, backup first, installing, failed and rolled back. <a href="index.html">All mockups</a></div>
+<div class="shell">
+<main id="main">
+
+<h1>Updates</h1>
+<p class="state">State: notice</p>
+<div class="banner b-notice" role="status"><span class="st st-neutral"><span class="shape sh-dot" aria-hidden="true"></span>Update available</span><p>Version 1.4 is available. Back up first, then install.</p></div>
+<div class="actions"><a class="btn" href="#">Back up now</a><button class="btn primary" type="button" disabled>Install version 1.4</button></div>
+<p class="state">State: backup first: backup done</p>
+<p><span class="st st-ok"><span class="shape sh-dot" aria-hidden="true"></span>Backup finished</span> Saved just now.</p>
+<div class="actions"><button class="btn primary" type="button">Install version 1.4</button></div>
+<p class="state">State: installing</p>
+<p><span class="st st-neutral"><span class="shape sh-dash" aria-hidden="true"></span>Installing</span> Installing version 1.4. This takes a few minutes. Reload this page to check.</p>
+<div class="actions"><a class="btn" href="#">Reload</a></div>
+<p class="state">State: failed and rolled back</p>
+<div class="banner b-err" role="alert"><span class="st st-err"><span class="shape sh-dia" aria-hidden="true"></span>Update failed</span><p>Version 1.4 did not install. The assistant went back to version 1.3 and works as before. Your settings and keys are unchanged.</p><p><a href="#">Show details</a></p></div>
+<div class="actions"><button class="btn primary" type="button">Install version 1.4</button></div>
+
+</main>
+<nav aria-label="Main"><h2>Menu</h2>
+<ul>
+<li><a href="#">Home</a></li>
+<li><a href="#">Connect Claude</a></li>
+<li><a href="#">Integrations</a></li>
+<li><a href="#">Devices</a></li>
+<li><a href="#">Talk</a></li>
+<li><a href="#">Approvals<span class="count" aria-label="1 waiting">1</span></a></li>
+<li><a href="#">Backup &amp; Activity</a></li>
+<li><a href="#" aria-current="page">Updates</a></li>
+</ul></nav>
+</div>
+</body>
+</html>

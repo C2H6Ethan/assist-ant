@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect Claude (mockup 2)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="note">Mockup 2 of 15, low fidelity. Connect Claude: two options, recommended one first. <a href="index.html">All mockups</a></div>
+<div class="shell">
+<main id="main">
+
+<p class="step">Step 2 of 6</p>
+<a class="back" href="#">Back</a>
+<h1>Connect Claude</h1>
+<p class="state">State: empty, not connected</p>
+<p><span class="st st-neutral"><span class="shape sh-sq" aria-hidden="true"></span>Not connected</span></p>
+<form method="post" action="#">
+
+<h2>Use your Claude subscription (recommended)</h2>
+<p>Run <code>claude setup-token</code> on a computer with Claude Code, then paste the result here.</p>
+<div class="field">
+<label for="k1">Key from setup-token</label>
+<p class="hint">Paste the key here. The assistant never sees it.</p>
+<input id="k1" name="key" type="password" autocomplete="off">
+</div>
+<div class="actions"><button class="btn primary" type="submit">Continue</button></div>
+
+</form>
+<form method="post" action="#">
+
+<h2>Use an API key</h2>
+<p>Use this if you pay per use. Create a key in your Claude Console account.</p>
+<div class="field">
+<label for="k2">API key</label>
+<p class="hint">Paste the key here. The assistant never sees it.</p>
+<input id="k2" name="key" type="password" autocomplete="off">
+</div>
+<div class="actions"><button class="btn" type="submit">Continue</button></div>
+
+</form>
+<p><a href="#">Skip for now</a> <span class="muted">(the assistant cannot answer until Claude is connected)</span></p>
+<p class="state">State: loading, after Continue (full page load)</p>
+<p><span class="st st-neutral"><span class="shape sh-dash" aria-hidden="true"></span>Checking</span> Making a test call to Claude.</p>
+<p class="state">State: connected</p>
+<p><span class="st st-ok"><span class="shape sh-dot" aria-hidden="true"></span>Connected</span></p>
+<p>Connected. Last checked 2 minutes ago.</p>
+<dl class="facts"><div><dt>Key</dt><dd>Saved. Ends in 4f2a.</dd></div></dl>
+<div class="actions"><button class="btn primary" type="submit">Continue</button><a class="btn" href="#">Replace key</a></div>
+
+</main>
+<nav aria-label="Main"><h2>Menu</h2>
+<ul>
+<li><a href="#">Home</a></li>
+<li><a href="#" aria-current="page">Connect Claude</a></li>
+<li><a href="#">Integrations</a></li>
+<li><a href="#">Devices</a></li>
+<li><a href="#">Talk</a></li>
+<li><a href="#">Approvals<span class="count" aria-label="1 waiting">1</span></a></li>
+<li><a href="#">Backup &amp; Activity</a></li>
+<li><a href="#">Updates</a></li>
+</ul></nav>
+</div>
+</body>
+</html>

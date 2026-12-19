@@ -14,6 +14,9 @@ import { loadInstalls } from "./packs/installs.ts";
 import { createDayLog } from "./reflect/day-log.ts";
 import { createNightlyJob } from "./reflect/nightly.ts";
 import { createReflection } from "./reflect/reflection.ts";
+import { createWatchTools } from "./agent/watch-tools.ts";
+import { createWatchRunner } from "./watch/runner.ts";
+import { createWatchStore } from "./watch/store.ts";
 import { createChangeLog } from "./digest/changes.ts";
 import { buildDigest } from "./digest/digest.ts";
 import { createDigestSender } from "./digest/sender.ts";
@@ -47,6 +50,8 @@ export interface App {
 /** Puts the parts together: Telegram, the core, the agent, the pack engine, secrets and the audit log. */
 /** The night job may change at most this many skills a night (a safety cap). */
 const MAX_NIGHT_CHANGES = 5;
+/** All watches together may read this often in a day (the daily budget; reads cost no model tokens). */
+const MAX_WATCH_READS_PER_DAY = 400;
 const JOB_TICK_MS = 15 * 60_000; // how often the digest and the night job check whether it is their time
 
 export async function createApp(options: AppOptions): Promise<App> {
@@ -70,6 +75,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     onChange: changes.record,
     maxLearned: config.limits.maxLearnedSkills,
   });
+  const watches = createWatchStore(join(dataDir, "watches.json"));
   const dayLog = createDayLog(join(dataDir, "daylog.jsonl"));
   const undoLast = createUndoLast([facts, skills]);
   const packDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
@@ -78,7 +84,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   const confirmation = createConfirmation({
     now: Date.now,
     newId: newActionId,
-    executor: createExecutor({ packs: createPackWriter(packDeps), facts, undoLast }),
+    executor: createExecutor({ packs: createPackWriter(packDeps), facts, undoLast, watches }),
   });
   let context: Where = { origin: "telegram" };
 
@@ -96,6 +102,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       packReadTool({ engine, session, audit, dayLog }),
       packProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
+      ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
     ],
     audit,
@@ -132,6 +139,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     takeNotices: () => session.notices.splice(0),
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
+      "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${w.state}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
       "/digest": () => digest() || "Nothing changed this week.",
       "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",
       "/undo": () => ((result) => (result.ok ? `Undone: ${result.summary}.` : "There is nothing to undo."))(undoLast.undo()),
@@ -166,6 +174,13 @@ export async function createApp(options: AppOptions): Promise<App> {
       skills: { used: skills.list().filter((s) => s.origin === "learned").length, limit: config.limits.maxLearnedSkills },
       notes: { used: facts.list().length, limit: config.limits.maxFacts },
     });
+  const watchRunner = createWatchRunner({
+    store: watches,
+    now: Date.now,
+    read: (call) => engine.read(call),
+    notify: (text) => telegram.send({ kind: "status", text }),
+    maxReadsPerDay: MAX_WATCH_READS_PER_DAY,
+  });
   const digestSender = createDigestSender({
     day: config.schedule.digestDay,
     time: config.schedule.digestTime,
@@ -185,6 +200,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       const tick = () => {
         digestSender.tick().catch(() => log("digest: could not send"));
         nightly.tick().catch(() => log("reflection: could not run"));
+        watchRunner.tick().catch(() => log("watches: could not run"));
       };
       void tick();
       digestTimer = setInterval(tick, JOB_TICK_MS);

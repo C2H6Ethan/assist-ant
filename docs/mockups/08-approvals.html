@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approvals (mockup 8)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="note">Mockup 8 of 15, low fidelity. Approvals: one waiting item and empty. Deny is as large as Approve. <a href="index.html">All mockups</a></div>
+<div class="shell">
+<main id="main">
+
+<h1>Approvals</h1>
+<p class="state">State: one item waiting</p>
+<ul class="list">
+<li>
+<p><strong>I will delete Severance and its 61 GB of files. Say 'delete it' to confirm.</strong></p>
+<dl class="facts">
+<div><dt>Kind</dt><dd>Delete</dd></div>
+<div><dt>Asked</dt><dd>2 minutes ago, from Kitchen speaker</dd></div>
+<div><dt>Expires</dt><dd>in 9 minutes</dd></div>
+<div><dt>Action ID</dt><dd><span class="mono">a41c-7d20</span></dd></div>
+</dl>
+<form method="post" action="#"><input type="hidden" name="action_id" value="a41c-7d20">
+<div class="actions pair"><button class="btn primary" type="submit" name="decision" value="approve">Approve</button>
+<button class="btn" type="submit" name="decision" value="deny">Deny</button></div></form>
+</li></ul>
+<p class="state">State: empty</p>
+<div class="empty"><p>Nothing is waiting for you.</p></div>
+
+</main>
+<nav aria-label="Main"><h2>Menu</h2>
+<ul>
+<li><a href="#">Home</a></li>
+<li><a href="#">Connect Claude</a></li>
+<li><a href="#">Integrations</a></li>
+<li><a href="#">Devices</a></li>
+<li><a href="#">Talk</a></li>
+<li><a href="#" aria-current="page">Approvals<span class="count" aria-label="1 waiting">1</span></a></li>
+<li><a href="#">Backup &amp; Activity</a></li>
+<li><a href="#">Updates</a></li>
+</ul></nav>
+</div>
+</body>
+</html>

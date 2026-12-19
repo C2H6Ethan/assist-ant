@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devices (mockup 9)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="note">Mockup 9 of 15, low fidelity. Devices: test sound, mic level with number, room picker, calibration result. <a href="index.html">All mockups</a></div>
+<div class="shell">
+<main id="main">
+
+<h1>Devices</h1>
+<p class="state">State: empty</p>
+<div class="empty"><p>No microphone found. Plug one in or use your phone.</p><p><a href="#">Open Talk on this phone</a></p></div>
+<p class="state">State: list</p>
+<ul class="list">
+<li><div class="head"><span class="name">Kitchen speaker</span><span class="st st-ok"><span class="shape sh-dot" aria-hidden="true"></span>Online</span></div>
+<dl class="facts">
+<div><dt>Machine</dt><dd>kitchen-pi</dd></div>
+<div><dt>Microphone level</dt><dd><div class="meter"><div class="bar"><span style="width:62%"></span></div><span>62 of 100</span></div></dd></div>
+</dl>
+<form method="post" action="#">
+<div class="field"><label for="room1">Room</label>
+<select id="room1" name="room"><option>Kitchen</option><option>Living room</option><option>Bedroom</option></select></div>
+<div class="actions"><button class="btn" type="submit" name="act" value="test">Play test sound</button><button class="btn primary" type="submit">Continue</button></div>
+</form>
+<h3>Calibration result</h3>
+<p><span class="st st-ok"><span class="shape sh-dot" aria-hidden="true"></span>Done</span> Room noise is low. Speaker volume set to 60 of 100.</p>
+</li>
+<li><div class="head"><span class="name">Office laptop</span><span class="st st-err"><span class="shape sh-dia" aria-hidden="true"></span>Offline</span></div>
+<dl class="facts"><div><dt>Machine</dt><dd>office-laptop</dd></div><div><dt>Room</dt><dd>Office</dd></div></dl>
+<p>The assistant cannot reach this device. Check that it is on and on the same network.</p></li>
+</ul>
+
+</main>
+<nav aria-label="Main"><h2>Menu</h2>
+<ul>
+<li><a href="#">Home</a></li>
+<li><a href="#">Connect Claude</a></li>
+<li><a href="#">Integrations</a></li>
+<li><a href="#" aria-current="page">Devices</a></li>
+<li><a href="#">Talk</a></li>
+<li><a href="#">Approvals<span class="count" aria-label="1 waiting">1</span></a></li>
+<li><a href="#">Backup &amp; Activity</a></li>
+<li><a href="#">Updates</a></li>
+</ul></nav>
+</div>
+</body>
+</html>

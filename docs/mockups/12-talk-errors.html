@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk, errors (mockup 12)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="note">Mockup 12 of 15, low fidelity. Talk errors: microphone blocked, not secure, nothing heard. <a href="index.html">All mockups</a></div>
+<div class="shell">
+<main id="main">
+
+<h1>Talk</h1>
+<p class="state">State: microphone blocked</p>
+<div class="banner b-err" role="alert"><span class="st st-err"><span class="shape sh-dia" aria-hidden="true"></span>Microphone blocked</span><p>Allow the microphone in your browser, then reload.</p><p><a class="btn" href="#">Reload</a></p></div>
+<button class="hold" type="button" disabled>Hold to talk</button>
+<p class="state">State: page not secure</p>
+<div class="banner b-err" role="alert"><span class="st st-err"><span class="shape sh-dia" aria-hidden="true"></span>Not a secure page</span><p>Open this page through the HTTPS address.</p><p class="small muted">Address: <span class="mono">https://assistant.home.example</span></p></div>
+<button class="hold" type="button" disabled>Hold to talk</button>
+<p class="state">State: nothing heard</p>
+<div class="banner b-warn" role="status"><span class="st st-warn"><span class="shape sh-tri" aria-hidden="true"></span>Nothing heard</span><p>I did not hear anything. Hold the button and speak.</p></div>
+<button class="hold" type="button">Hold to talk</button>
+<form method="post" action="#" class="typed"><div class="field"><label for="t9">Or type it</label><input id="t9" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Continue</button></form>
+
+</main>
+<nav aria-label="Main"><h2>Menu</h2>
+<ul>
+<li><a href="#">Home</a></li>
+<li><a href="#">Connect Claude</a></li>
+<li><a href="#">Integrations</a></li>
+<li><a href="#">Devices</a></li>
+<li><a href="#" aria-current="page">Talk</a></li>
+<li><a href="#">Approvals<span class="count" aria-label="1 waiting">1</span></a></li>
+<li><a href="#">Backup &amp; Activity</a></li>
+<li><a href="#">Updates</a></li>
+</ul></nav>
+</div>
+</body>
+</html>
