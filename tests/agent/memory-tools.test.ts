@@ -95,7 +95,7 @@ describe("save_fact", () => {
     expect(store.list()).toEqual([]);
     expect(proposals).toHaveLength(1);
     expect(proposals[0]).toMatchObject({
-      kind: "memory.save_fact",
+      kind: "memory:save_fact",
       baseTier: 1,
       origin: "voice",
       room: "kitchen",
@@ -137,7 +137,7 @@ describe("forget_fact", () => {
     store.save({ key: "delivery_area", text: "Kreis 4", label: "sensitive" });
     await forget.handler({ key: "delivery_area", ownerQuote: "forget my delivery area" });
     expect(store.list()).toHaveLength(1);
-    expect(proposals[0]).toMatchObject({ kind: "memory.forget_fact", baseTier: 1, summary: "forget that Kreis 4", params: { key: "delivery_area" } });
+    expect(proposals[0]).toMatchObject({ kind: "memory:forget_fact", baseTier: 1, summary: "forget that Kreis 4", params: { key: "delivery_area" } });
   });
 
   it("says when there is no such fact", async () => {

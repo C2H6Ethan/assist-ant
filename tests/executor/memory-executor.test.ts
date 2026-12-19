@@ -20,7 +20,7 @@ describe("executor routing", () => {
 
   it("saves a confirmed fact", async () => {
     const { store, executor } = rig();
-    const result = await executor.run(action("memory.save_fact", { key: "delivery_area", text: "Kreis 4", label: "sensitive" }));
+    const result = await executor.run(action("memory:save_fact", { key: "delivery_area", text: "Kreis 4", label: "sensitive" }));
     expect(result).toEqual({ ok: true, message: "Done: remember that x." });
     expect(store.list()).toMatchObject([{ key: "delivery_area" }]);
   });
@@ -28,15 +28,15 @@ describe("executor routing", () => {
   it("forgets a confirmed fact", async () => {
     const { store, executor } = rig();
     store.save({ key: "delivery_area", text: "Kreis 4", label: "sensitive" });
-    expect((await executor.run(action("memory.forget_fact", { key: "delivery_area" }, "forget that Kreis 4"))).ok).toBe(true);
+    expect((await executor.run(action("memory:forget_fact", { key: "delivery_area" }, "forget that Kreis 4"))).ok).toBe(true);
     expect(store.list()).toEqual([]);
   });
 
   it("checks the data again: a bad key or a secret-looking text is not saved", async () => {
     const { store, executor } = rig();
-    expect((await executor.run(action("memory.save_fact", { key: "Bad Key", text: "x", label: "sensitive" }))).ok).toBe(false);
-    expect((await executor.run(action("memory.save_fact", { key: "pw", text: "password is hunter2222", label: "sensitive" }))).ok).toBe(false);
-    expect((await executor.run(action("memory.nonsense", {}))).ok).toBe(false);
+    expect((await executor.run(action("memory:save_fact", { key: "Bad Key", text: "x", label: "sensitive" }))).ok).toBe(false);
+    expect((await executor.run(action("memory:save_fact", { key: "pw", text: "password is hunter2222", label: "sensitive" }))).ok).toBe(false);
+    expect((await executor.run(action("memory:nonsense", {}))).ok).toBe(false);
     expect(store.list()).toEqual([]);
   });
 

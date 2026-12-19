@@ -1,0 +1,12 @@
+import type { Executor } from "../confirm/confirmation.ts";
+import type { PackWriter } from "../packs/engine.ts";
+import type { FactStore } from "../memory/facts.ts";
+import { createMemoryExecutor } from "./memory-executor.ts";
+import { createPackExecutor } from "./pack-executor.ts";
+
+/** The one executor the confirmation machinery holds. It sends each kind of action to the module that owns it. */
+export function createExecutor(parts: { packs: PackWriter; facts: FactStore }): Executor {
+  const packs = createPackExecutor(parts.packs);
+  const memory = createMemoryExecutor(parts.facts);
+  return { run: (action) => (action.kind.startsWith("memory:") ? memory.run(action) : packs.run(action)) };
+}

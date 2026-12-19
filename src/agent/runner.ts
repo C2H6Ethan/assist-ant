@@ -11,7 +11,8 @@ export interface ClaudeAgentRunnerOptions {
   model: string;
   maxTurns: number;
   maxBudgetUsd: number;
-  systemPrompt: string;
+  /** The prompt, or a function that gives it. A function is asked for it on every request. */
+  systemPrompt: string | (() => string);
   /** The only tools the model gets, offered as one in-process tool server. */
   tools: ToolDefinition[];
   audit: AuditLog;
@@ -54,7 +55,7 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
           prompt: req.prompt,
           options: {
             model: options.model,
-            systemPrompt: options.systemPrompt,
+            systemPrompt: typeof options.systemPrompt === "function" ? options.systemPrompt() : options.systemPrompt,
             tools: [],
             settingSources: [],
             strictMcpConfig: true,

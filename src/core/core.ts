@@ -10,6 +10,10 @@ export interface CoreDeps {
   /** Called with every message before it is handled, so tools know the channel and room. */
   now?: () => number;
   onMessage?: (msg: Inbound) => void;
+  /** Called when a request starts running, with the owner's message it answers. */
+  onRequestStart?: (text: string) => void;
+  /** Extra slash commands answered by code (such as /memory). The reply is sent as is; the agent never sees them. */
+  commands?: Record<string, () => string>;
   /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
   onNewConversation?: () => void;
 }
@@ -46,6 +50,7 @@ export function createCore(deps: CoreDeps): Core {
     if (queuedIn !== generation) return; // /stop or /new was sent while this one waited
     const controller = new AbortController();
     running = controller;
+    deps.onRequestStart?.(text);
     try {
       const result = await deps.runner.run({
         profile: "home",
@@ -96,6 +101,11 @@ export function createCore(deps: CoreDeps): Core {
         } else {
           await reply("Nothing is running.");
         }
+        return;
+      }
+      const command = deps.commands?.[text];
+      if (command) {
+        await reply(command());
         return;
       }
       if (text === "/new") {

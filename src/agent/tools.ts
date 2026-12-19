@@ -7,6 +7,8 @@ import type { PackEngine } from "../packs/engine.ts";
 export interface Session {
   /** True once a field that holds outside text was returned (ADR 0011). */
   tainted: boolean;
+  /** The owner's message the running request answers. Quotes for memory are checked against it. */
+  ownerMessage?: string;
 }
 export const createSession = (): Session => ({ tainted: false });
 
