@@ -15,6 +15,8 @@ export interface InstallRecord {
   /** For a "lan" app: the addresses the owner confirmed. The app may reach only these. */
   allowedAddresses?: string[] | undefined;
   timeoutMs?: number | undefined;
+  /** What the owner typed for the manifest's `asked` values, such as where messages go. */
+  values?: Record<string, string> | undefined;
   enabled: boolean;
   /** The record belongs to a drafted connector, so it never applies to a shipped one of the same name. */
   drafted?: boolean | undefined;
@@ -136,6 +138,7 @@ export function createInstallStore(deps: InstallStoreDeps): InstallStore {
     network: r.network,
     ...(r.allowedAddresses ? { allowedAddresses: r.allowedAddresses } : {}),
     ...(r.timeoutMs ? { timeoutMs: r.timeoutMs } : {}),
+    ...(r.values ? { values: r.values } : {}),
   });
 
   return {
@@ -153,7 +156,7 @@ export function createInstallStore(deps: InstallStoreDeps): InstallStore {
       if (pinnedIds.has(record.id) || (existing && existing.enabled)) return { ok: false, error: "That app is already added." };
       const problem = problemWith(record);
       if (problem) return { ok: false, error: problem };
-      save([...all.filter((r) => r.id !== record.id), { id: record.id, baseUrl: record.baseUrl, network: record.network, ...(record.allowedAddresses ? { allowedAddresses: record.allowedAddresses } : {}), ...(record.timeoutMs ? { timeoutMs: record.timeoutMs } : {}), enabled: record.enabled, ...(known(record.id)!.draft ? { drafted: true } : {}) }]);
+      save([...all.filter((r) => r.id !== record.id), { id: record.id, baseUrl: record.baseUrl, network: record.network, ...(record.allowedAddresses ? { allowedAddresses: record.allowedAddresses } : {}), ...(record.timeoutMs ? { timeoutMs: record.timeoutMs } : {}), ...(record.values ? { values: record.values } : {}), enabled: record.enabled, ...(known(record.id)!.draft ? { drafted: true } : {}) }]);
       return { ok: true };
     },
 

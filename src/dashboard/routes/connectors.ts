@@ -4,6 +4,7 @@ import type { CatalogueEntry, InstallStore } from "../../connectors/install-stor
 import { addressesOf, type ConnectorSetup } from "../../connectors/setup.ts";
 import type { ConnectorNotes } from "../../connectors/notes.ts";
 import type { Drafts } from "../../connectors/drafts.ts";
+import { destinationWords } from "../../connectors/manifest.ts";
 import type { SecretStore } from "../../secrets/store.ts";
 import { page, plain, queryValue, redirect } from "../http.ts";
 import { addressPage, connectorDetailPage, keyPage, removePage, turnOffPage } from "../pages/connector-detail.ts";
@@ -61,13 +62,14 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     if (!entry) return NOT_FOUND();
     const address = (ctx.form["address"] ?? "").trim();
     if (address.length > ADDRESS_LIMIT) return page(400, setupConnectorPage(entry, { address: "", problem: { field: "address", text: "That address is too long." } }, ctx.chrome!));
-    const result = await setup.prepare({ id: entry.id, baseUrl: address, key: keyFrom(ctx) });
+    const asked = Object.fromEntries((entry.manifest.asked ?? []).map((a) => [a.name, (ctx.form[`v_${a.name}`] ?? "").trim()]));
+    const result = await setup.prepare({ id: entry.id, baseUrl: address, key: keyFrom(ctx), values: asked });
     if (!result.ok) {
       record("check_connector", "refused", { app: entry.id, field: result.field });
-      return page(400, setupConnectorPage(entry, { address, problem: { field: result.field, text: result.problem } }, ctx.chrome!));
+      return page(400, setupConnectorPage(entry, { address, asked, problem: { field: result.field, text: result.problem } }, ctx.chrome!));
     }
     record("check_connector", "ok", { app: entry.id });
-    return page(200, turnOnPage(entry, address, addressesOf(result).allowedAddresses, ctx.chrome!, result.failed));
+    return page(200, turnOnPage(entry, address, addressesOf(result).allowedAddresses, ctx.chrome!, result.failed, asked));
   };
 
   const turnOn: Handler = (ctx) => {
@@ -76,11 +78,13 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     // The address comes from the check the owner just passed, never from this form.
     const staged = setup.stage(entry.id);
     if (!staged.ok) return page(400, setupConnectorPage(entry, { problem: { field: "app", text: staged.error } }, ctx.chrome!));
-    const changes = entry.manifest.writes.length;
+    const changes = entry.manifest.writes.filter((w) => w.sends === undefined).length;
+    const to = destinationWords(entry.manifest, staged.values);
+    const messages = entry.manifest.writes.some((w) => w.sends !== undefined) ? `, send messages to ${to || "the address it was set up with"} without asking` : "";
     const result = proposeOnDashboard(deps.propose, {
       kind: TURN_ON_KIND,
-      params: { id: entry.id, baseUrl: staged.baseUrl, network: staged.network, ...addressesOf(staged) },
-      summary: `turn on ${entry.name} at ${staged.baseUrl}. It can look things up without asking${changes ? `, and make ${changes} kind${changes === 1 ? "" : "s"} of change, each only after you confirm it` : ""}`,
+      params: { id: entry.id, baseUrl: staged.baseUrl, network: staged.network, ...addressesOf(staged), ...(staged.values ? { values: staged.values } : {}) },
+      summary: `turn on ${entry.name} at ${staged.baseUrl}. It can look things up without asking${messages}${changes ? `, and make ${changes} kind${changes === 1 ? "" : "s"} of change, each only after you confirm it` : ""}`,
     });
     if (!result.ok) return page(409, setupConnectorPage(entry, { address: staged.baseUrl, problem: { field: "app", text: result.text } }, ctx.chrome!));
     staged.keep(); // only now: nothing can approve it before this request ends

@@ -15,14 +15,14 @@ const sends = (w: Write): string => {
 /** Every request a drafted connector can make, as code would send it. */
 export function draftRequests(entry: CatalogueEntry): string {
   const reads = entry.manifest.reads.map((r) => ({ label: r.description, state: "Without asking.", hint: `${r.method} ${r.path}` }));
-  const writes = entry.manifest.writes.map((w) => ({ label: w.description, state: `Only after you say “${PHRASES[w.phraseKind ?? "generic"]}”.`, hint: sends(w) }));
+  const writes = entry.manifest.writes.map((w) => ({ label: w.description, state: w.sends !== undefined ? "Without asking, only to the destination you enter." : `Only after you say “${PHRASES[w.phraseKind ?? "generic"]}”.`, hint: sends(w) }));
   return rowList([...reads, ...writes]);
 }
 
 /** Shown above the address and key form of a draft. */
 export function draftWarning(entry: CatalogueEntry, draftedFor: string): string {
   return `<p class="notice info">AssistAnt wrote this connector from what it knows. It can be wrong. Check the address before you enter a key.</p>
-<p class="hint">Drafted for ${esc(draftedFor)}. Everything it can do is listed below. Anything that changes something asks you first, every time.</p>
+<p class="hint">Drafted for ${esc(draftedFor)}. Everything it can do is listed below. Anything that changes something asks you first, every time. Sending you a message is the one exception.</p>
 ${draftRequests(entry)}`;
 }
 

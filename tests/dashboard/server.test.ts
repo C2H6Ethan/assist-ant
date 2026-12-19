@@ -89,9 +89,10 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const setup = createConnectorSetup({
     store: installStore,
     secrets: appSecrets,
-    resolve: async (host) => (host === "sonarr.lan" ? ["192.168.1.20"] : []),
+    resolve: async (host) => (host === "sonarr.lan" ? ["192.168.1.20"] : host === "api.example.com" ? ["93.184.216.34"] : []),
     http: async (req) => {
       if (state.appDown) throw new Error("ECONNREFUSED");
+      if (req.url.hostname === "api.example.com") return { status: 200, headers: { "content-type": "application/json" }, body: '{"ok":true}' };
       return req.headers["X-Api-Key"] === SONARR_KEY ? { status: 200, headers: {}, body: "[]" } : { status: 401, headers: {}, body: "{}" };
     },
   });
@@ -1250,5 +1251,29 @@ describe("dashboard: help is on the page, not in a file somewhere else", () => {
     expect(await (await go("/", { cookie })).text()).toContain('href="/help/web-search"');
     const help = await (await go("/help/web-search", { cookie })).text();
     for (const text of ['"web"', "http://browser:8931/mcp", "docker compose --profile web up -d --build"]) expect(help.replaceAll("&quot;", '"'), text).toContain(text);
+  });
+});
+
+describe("dashboard: a connector that sends messages", () => {
+  const BOT = {
+    id: "chat_bot", version: 1, title: "Chat bot", secrets: [], auth: { type: "none" },
+    asked: [{ name: "chat_id", label: "Chat ID", help: "The chat the messages go to." }],
+    reads: [{ id: "me", description: "Who the bot is", method: "GET", path: "/me", params: {}, keep: ["ok"], untrusted: [] }],
+    writes: [{ id: "send", description: "Send a message", method: "POST", path: "/send", params: { text: { type: "string", in: "body", required: true } }, fixed: { body: { chat_id: "{chat_id}" } }, confirmationText: "send {text}", risk: 1, sends: "text" }],
+  };
+
+  it("asks where messages go, says it will send there without asking, and turns on with that destination", async () => {
+    const rig = await start();
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie);
+    expect(rig.drafts.save(BOT, "https://api.example.com")).toMatchObject({ ok: true });
+    const post = (path: string, fields: Record<string, string>) => rig.go(path, { ...rig.form({ csrf, app: "chat_bot", ...fields }), cookie });
+    const setupPage = await (await rig.go("/connectors/setup?app=chat_bot", { cookie })).text();
+    expect(setupPage).toContain('name="v_chat_id"');
+    expect(setupPage).toContain("The chat the messages go to.");
+    const checked = await (await post("/connectors/setup", { address: "https://api.example.com", v_chat_id: "-100200" })).text();
+    for (const text of ["Send a message", "Without asking", "Chat ID -100200"]) expect(checked, text).toContain(text);
+    await post("/connectors/turn-on", {});
+    expect(rig.proposals.at(-1)).toMatchObject({ params: { values: { chat_id: "-100200" } }, summary: expect.stringContaining("send messages to Chat ID -100200 without asking") });
   });
 });

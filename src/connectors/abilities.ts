@@ -15,6 +15,7 @@ export interface Ability {
 export function abilitiesOf(manifest: Manifest): Ability[] {
   const reads: Ability = { text: "Look things up", how: "Without asking.", detail: `${manifest.reads.map((r) => r.description.replace(/\.$/, "")).join("; ")}.` };
   const writes = manifest.writes.map((w): Ability => {
+    if (w.sends !== undefined) return { text: w.description, how: "Without asking. It can only reach the destination you enter." };
     const strict = w.risk === 2 || w.destructive === true;
     const phrase = PHRASES[w.phraseKind ?? "generic"];
     return { text: w.description, how: strict ? `Only after you say a set phrase, such as “${phrase}”.` : "Only after you say yes." };

@@ -3,8 +3,9 @@ import { checkConnection, locate, tryReads, type CheckResult, type FailedRead } 
 import type { Done, InstallStore } from "./install-store.ts";
 import type { HttpClient, Install, Resolver, SecretReader } from "./request.ts";
 
-export type PrepareResult = ({ ok: true; failed?: FailedRead[] } & Placement) | { ok: false; field: "address" | "key" | "app"; problem: string };
-export type StageResult = ({ ok: true; baseUrl: string; keep(): void } & Placement) | { ok: false; error: string };
+export type SetupField = "address" | "key" | "app" | `v_${string}`;
+export type PrepareResult = ({ ok: true; failed?: FailedRead[] } & Placement) | { ok: false; field: SetupField; problem: string };
+export type StageResult = ({ ok: true; baseUrl: string; values?: Record<string, string>; keep(): void } & Placement) | { ok: false; error: string };
 
 /** Where an app lives. Only an app on the home network carries the addresses it may use. */
 export interface Placement {
@@ -17,7 +18,7 @@ export const addressesOf = (place: Placement): { allowedAddresses?: string[] } =
 
 export interface ConnectorSetup {
   /** Checks the address and the key of an app that is not on yet. Nothing is saved and nothing is turned on: the checked address and key wait in memory for `stage`. */
-  prepare(input: { id: string; baseUrl: string; key: string }): Promise<PrepareResult>;
+  prepare(input: { id: string; baseUrl: string; key: string; values?: Record<string, string> }): Promise<PrepareResult>;
   /** The turn-on step: returns the address that was checked, and `keep`, which saves the checked key. Call `keep` only once the turn-on is really waiting for approval, so a refused attempt cannot replace the key of one that is. Only works for ten minutes after a successful `prepare`. */
   stage(id: string): StageResult;
   /** Works out where a new address of an app that is on leads. Sends nothing to it, so the saved key stays put until the change is approved. */
@@ -50,6 +51,7 @@ interface Pending {
   manifest: string;
   baseUrl: string;
   key: string | undefined;
+  values: Record<string, string> | undefined;
   network: "lan" | "internet";
   allowedAddresses: string[] | undefined;
   at: number;
@@ -57,6 +59,11 @@ interface Pending {
 
 /** A key goes into a request header, so it must be plain visible characters: no space, no line break. */
 const KEY_SHAPE = /^[\x21-\x7E]{8,512}$/;
+
+/** A key that goes into the address may not change it: no slash, question mark or hash. */
+const PATH_KEY_SHAPE = /^(?!.*\.\.)[A-Za-z0-9_:.~-]{8,512}$/;
+/** What the owner types for an asked value goes into an address or a message body as it is. */
+const VALUE_SHAPE = /^(?!\.{1,2}$)[A-Za-z0-9_@:.-]{1,100}$/;
 
 const KEY_TEXT = "That does not look like a key. Copy it again, with nothing before or after it.";
 
@@ -93,7 +100,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
   };
 
   return {
-    async prepare({ id, baseUrl, key }) {
+    async prepare({ id, baseUrl, key, values = {} }) {
       pending.delete(id);
       const entry = store.catalogue().find((c) => c.id === id);
       if (!entry) return { ok: false, field: "app", problem: "That app is not in the catalogue." };
@@ -101,16 +108,23 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const manifest = entry.manifest;
       if (manifest.secrets.length > 1) return { ok: false, field: "app", problem: `${entry.name} needs more than one key, which is not supported yet.` };
       const needsKey = manifest.auth.type !== "none";
-      if (needsKey && !KEY_SHAPE.test(key)) return { ok: false, field: "key", problem: KEY_TEXT };
+      if (needsKey && !(manifest.auth.type === "path" ? PATH_KEY_SHAPE : KEY_SHAPE).test(key)) return { ok: false, field: "key", problem: KEY_TEXT };
+      const asked: Record<string, string> = {};
+      for (const { name, label } of manifest.asked ?? []) {
+        const value = (values[name] ?? "").trim();
+        if (!VALUE_SHAPE.test(value)) return { ok: false, field: `v_${name}`, problem: `Fill in ${label}: letters, digits and - _ . : @ only.` };
+        asked[name] = value;
+      }
+      const owned = manifest.asked?.length ? { values: asked } : {};
 
       const where = await locate(baseUrl.trim(), deps.resolve);
       if (!where.ok) return { ok: false, field: "address", problem: where.error };
-      const install: Install = { manifest, baseUrl: baseUrl.trim(), network: where.network, ...addressesOf(where) };
+      const install: Install = { manifest, baseUrl: baseUrl.trim(), network: where.network, ...addressesOf(where), ...owned };
       const secretName = manifest.auth.type === "none" ? undefined : manifest.auth.secret;
       const reader = secretName ? candidate(id, secretName, key) : secrets;
       const checked = await check(reader, install);
       if (!checked.ok) return { ok: false, ...refusal(checked.reason, entry.name) };
-      pending.set(id, { manifest: JSON.stringify(manifest), baseUrl: baseUrl.trim(), key: secretName ? key : undefined, network: where.network, allowedAddresses: addressesOf(where).allowedAddresses, at: now() });
+      pending.set(id, { manifest: JSON.stringify(manifest), baseUrl: baseUrl.trim(), key: secretName ? key : undefined, values: owned.values, network: where.network, allowedAddresses: addressesOf(where).allowedAddresses, at: now() });
       // A connector nobody reviewed has every look-up tried, so a broken one shows before it is turned on.
       const failed = entry.draft ? await tryReads({ secrets: reader, http: deps.http, resolve: deps.resolve }, install) : [];
       return { ok: true, network: where.network, ...addressesOf(where), ...(failed.length ? { failed } : {}) };
@@ -127,7 +141,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const keep = (): void => {
         if (auth.type !== "none" && wait.key !== undefined) secrets.set(id, auth.secret, wait.key);
       };
-      return { ok: true, baseUrl: wait.baseUrl, network: wait.network, ...addressesOf(wait), keep };
+      return { ok: true, baseUrl: wait.baseUrl, network: wait.network, ...addressesOf(wait), ...(wait.values ? { values: wait.values } : {}), keep };
     },
 
     async checkAddress(id, baseUrl) {
@@ -154,7 +168,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const install = store.installs().find((i) => i.manifest.id === id);
       const auth = install?.manifest.auth;
       if (!install || !auth || auth.type === "none" || store.records().find((r) => r.id === id)?.fixed) return { ok: false, error: "That app’s key can’t be changed here." };
-      if (!KEY_SHAPE.test(key)) return { ok: false, error: KEY_TEXT };
+      if (!(auth.type === "path" ? PATH_KEY_SHAPE : KEY_SHAPE).test(key)) return { ok: false, error: KEY_TEXT };
       const checked = await check(candidate(id, auth.secret, key), install);
       if (!checked.ok) {
         const refused = refusal(checked.reason, nameOf(id));

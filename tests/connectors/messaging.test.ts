@@ -1,4 +1,12 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- each case breaks the manifest on purpose */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { createDrafts } from "../../src/connectors/drafts.ts";
+import { createInstallStore } from "../../src/connectors/install-store.ts";
+import { createConnectorSetup } from "../../src/connectors/setup.ts";
+import { createFileSecretStore } from "../../src/secrets/store.ts";
 import { createConnectorEngine, createConnectorWriter, type ConnectorEngineDeps, type HttpRequest } from "../../src/connectors/engine.ts";
 import { parseManifest, type Manifest } from "../../src/connectors/manifest.ts";
 
@@ -73,5 +81,44 @@ describe("a connector that sends messages", () => {
 
   it("is not offered to the model as a change to propose, since it has its own tool", () => {
     expect(kit().engine.writeIndex()).toEqual([]);
+  });
+});
+
+describe("turning a messaging connector on", () => {
+  const rigSetup = () => {
+    const dir = mkdtempSync(join(tmpdir(), "msg-"));
+    const drafts = createDrafts({ dir: join(dir, "drafts"), taken: [] });
+    expect(drafts.save(raw, "https://api.chat.example")).toMatchObject({ ok: true });
+    const store = createInstallStore({ file: join(dir, "connectors.json"), catalogueDir: join(import.meta.dirname, "..", "..", "catalogue"), configured: [], drafts });
+    const sent: string[] = [];
+    const setup = createConnectorSetup({ store, secrets: createFileSecretStore(join(dir, "secrets")), resolve: async () => ["93.184.216.34"], http: async (r) => (sent.push(r.url.pathname), { status: 200, headers: { "content-type": "application/json" }, body: '{"ok":true}' }) });
+    return { drafts, store, setup, sent };
+  };
+  const input = { id: "chat_bot", baseUrl: "https://api.chat.example", key: TOKEN };
+
+  it("asks for the destination, uses it in the check, and keeps it with the connector", async () => {
+    const { setup, store, sent } = rigSetup();
+    expect(await setup.prepare(input)).toMatchObject({ ok: false, field: "v_chat_id" });
+    expect(await setup.prepare({ ...input, values: { chat_id: "-100200" } })).toMatchObject({ ok: true });
+    expect(sent[0]).toBe(`/bot${TOKEN}/getMe`);
+    const staged = setup.stage("chat_bot");
+    expect(staged).toMatchObject({ ok: true, values: { chat_id: "-100200" } });
+    store.add({ id: "chat_bot", baseUrl: input.baseUrl, network: "internet", enabled: true, values: { chat_id: "-100200" } });
+    expect(store.installs()[0]!.values).toEqual({ chat_id: "-100200" });
+  });
+
+  it.each(["a/b", "..", "has space", "x?y=1", ""])("refuses the destination %j", async (chat_id) => {
+    expect(await rigSetup().setup.prepare({ ...input, values: { chat_id } })).toMatchObject({ ok: false, field: "v_chat_id" });
+  });
+
+  it("refuses a key that would change the address when it goes into it", async () => {
+    expect(await rigSetup().setup.prepare({ ...input, key: "12345678/../x", values: { chat_id: "1" } })).toMatchObject({ ok: false, field: "key" });
+  });
+
+  it("waits for the owner when a repair would ask for something else", () => {
+    const { drafts } = rigSetup();
+    const next = structuredClone(raw);
+    next.asked[0]!.help = "Somewhere else";
+    expect(drafts.repair(next)).toMatchObject({ ok: true, applied: false });
   });
 });

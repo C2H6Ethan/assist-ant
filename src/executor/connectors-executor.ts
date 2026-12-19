@@ -7,11 +7,12 @@ import type { SecretStore } from "../secrets/store.ts";
 const FAILED = { ok: false as const, message: "That did not work. Nothing was changed." };
 
 /** Reads the app, address and network of a Dashboard change, or undefined when any part is not what it should be. */
-function readParams(action: PendingAction): { id: string; baseUrl: string; network: "lan" | "internet"; allowedAddresses?: string[] } | undefined {
-  const { id, baseUrl, network, allowedAddresses } = action.params;
+function readParams(action: PendingAction): { id: string; baseUrl: string; network: "lan" | "internet"; allowedAddresses?: string[]; values?: Record<string, string> } | undefined {
+  const { id, baseUrl, network, allowedAddresses, values } = action.params;
   if (typeof id !== "string" || typeof baseUrl !== "string" || (network !== "lan" && network !== "internet")) return undefined;
   if (allowedAddresses !== undefined && (!Array.isArray(allowedAddresses) || !allowedAddresses.every((a) => typeof a === "string"))) return undefined;
-  return { id, baseUrl, network, ...(allowedAddresses ? { allowedAddresses: allowedAddresses as string[] } : {}) };
+  if (values !== undefined && (typeof values !== "object" || values === null || !Object.values(values).every((v) => typeof v === "string"))) return undefined;
+  return { id, baseUrl, network, ...(allowedAddresses ? { allowedAddresses: allowedAddresses as string[] } : {}), ...(values ? { values: values as Record<string, string> } : {}) };
 }
 
 /** Runs a confirmed turn-on, address change or new version of a connector. Only the confirmation machinery calls this. */

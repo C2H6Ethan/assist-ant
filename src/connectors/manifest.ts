@@ -278,3 +278,6 @@ function writeRules(m: Manifest): string[] {
   }
   return errors;
 }
+
+/** "Chat ID -100200": what was typed at set-up, for the owner to check. Empty when nothing was asked. */
+export const destinationWords = (manifest: Manifest, values: Record<string, string> = {}): string => (manifest.asked ?? []).map((a) => `${a.label} ${values[a.name] ?? ""}`).join(", ");

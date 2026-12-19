@@ -48,7 +48,7 @@ const tighten = (manifest: Manifest): Manifest => ({
 /** A look-up that a change takes its words or choices from counts too: it decides what the owner is asked to confirm. */
 const sensitive = (m: Manifest): string => {
   const used = new Set(m.writes.flatMap((w) => w.checks.map((c) => c.read)));
-  return JSON.stringify([m.auth, m.writes, m.reads.filter((r) => used.has(r.id))]);
+  return JSON.stringify([m.auth, m.asked ?? [], m.writes, m.reads.filter((r) => used.has(r.id))]);
 };
 
 /** A fix changes look-ups that are there. A new one is a new power, so it waits for the owner. */
@@ -75,7 +75,7 @@ const keepWords = (next: Manifest, current: Manifest): Manifest => {
 
 /** What the owner is asked to approve, written by code from the new version. */
 const describeChanges = (next: Manifest): string => {
-  const sign = next.auth.type === "header" ? `the key in the ${next.auth.name} header` : next.auth.type === "bearer" ? "the key as a bearer token" : "no key";
+  const sign = next.auth.type === "header" ? `the key in the ${next.auth.name} header` : next.auth.type === "bearer" ? "the key as a bearer token" : next.auth.type === "path" ? "the key in the address" : "no key";
   const writes = next.writes.map((w) => `${w.method} ${w.path}${Object.keys(w.fixed.query ?? {}).length + Object.keys(w.fixed.body ?? {}).length ? ` with ${JSON.stringify(w.fixed)}` : ""}`);
   return `it sends ${sign}; it looks up: ${next.reads.map((r) => `${r.method} ${r.path}`).join(", ")}; changes it can make: ${writes.length ? writes.join(", ") : "none"}`;
 };
