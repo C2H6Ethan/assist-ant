@@ -1,6 +1,11 @@
 import { authPage, field, postForm } from "../html.ts";
 import { notice } from "./layout.ts";
 
+/** On the page itself: nobody goes looking for a guide when they are locked out. */
+const resetHelp = `<details class="footnote"><summary>Forgot your password?</summary>
+<p>On the computer AssistAnt runs on, in its folder, run this. Then open this page again and create a new login.</p>
+<p><code>docker compose exec core node src/cli/reset-login.ts</code></p></details>`;
+
 export interface SetupValues {
   username?: string;
   usernameError?: string;
@@ -24,7 +29,8 @@ ${postForm(
   ].join("\n"),
   { label: "Create login" },
 )}
-<p class="footnote">Keep the password somewhere safe. If you forget it, the person who installed AssistAnt can reset it (install guide, “Reset the password”).</p>`,
+<p class="footnote">Keep the password somewhere safe.</p>
+${resetHelp}`,
   );
 
 export const loginPage = ({ username = "", error, stay = true, loggedOut = false }: { username?: string; error?: string; stay?: boolean; loggedOut?: boolean } = {}): string =>
@@ -43,5 +49,5 @@ ${postForm(
   ].join("\n"),
   { label: "Log in" },
 )}
-<p class="footnote">Forgot your password? The person who installed AssistAnt can reset it (install guide, “Reset the password”).</p>`,
+${resetHelp}`,
   );

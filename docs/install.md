@@ -53,7 +53,7 @@ Put the bot token in `local/secrets/telegram_token`, add `"ownerTelegramId"` (yo
 Add `"web": { "browserUrl": "http://browser:8931/mcp" }` to the config, then:
 
 ```sh
-docker compose --profile web up -d --build
+docker compose --profile web up -d --build --force-recreate   # recreates core so it reads the new setting
 docker compose --profile selftest run --rm selftest     # must end with ALL PASS
 ```
 

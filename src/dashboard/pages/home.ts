@@ -17,7 +17,7 @@ export function homePage(claude: ClaudeStatus, overview: Overview, clock: { now:
       ? { label: "Claude", state: "Key saved", hint: `Used ${STATE[claude.kind]}.`, href: "/claude" }
       : { label: "Claude", state: "Not connected", hint: "AssistAnt can't answer until Claude is connected. Add your key.", href: "/claude", problem: true },
     !web.configured
-      ? { label: "Web search", state: "Not set up", hint: "Looking things up online needs the browser that comes with the install guide's web option." }
+      ? { label: "Web search", state: "Not set up", hint: "Show how to turn it on.", href: "/help/web-search" }
       : web.enabled
         ? { label: "Web search", state: "On", hint: "It can look things up online, such as a menu." }
         : { label: "Web search", state: "Off", hint: `The safety check failed: ${web.problems.join(" ") || "the browser did not answer."}`, problem: true },

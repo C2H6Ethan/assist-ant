@@ -1,3 +1,4 @@
+import { webSearchHelpPage } from "./pages/help.ts";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { CredentialVerdict } from "../agent/check-credential.ts";
@@ -140,6 +141,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
 
   const owner: Record<string, Handler> = {
     "POST /logout": logOut,
+    "GET /help/web-search": (ctx) => page(200, webSearchHelpPage(ctx.chrome!)),
     "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), { now: deps.now(), timeZone: deps.timeZone }, ctx.chrome!)),
     "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
     ...talkRoutes(deps.talk),

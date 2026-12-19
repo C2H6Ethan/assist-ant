@@ -1225,3 +1225,23 @@ describe("dashboard: the daily limit on Home", () => {
     expect(close).toContain("AssistAnt’s own");
   });
 });
+
+describe("dashboard: help is on the page, not in a file somewhere else", () => {
+  it("shows how to reset a forgotten password where it is asked", async () => {
+    const rig = await start();
+    for (const path of ["/setup", "/login"]) {
+      if (path === "/login") await rig.signUp();
+      const html = await (await rig.go(path)).text();
+      expect(html, path).toContain("docker compose exec core node src/cli/reset-login.ts");
+      expect(html, path).not.toContain("install guide");
+    }
+  });
+
+  it("shows how to turn web search on", async () => {
+    const { go, signUp } = await start({ overview: { ...OVERVIEW, web: { configured: false, enabled: false, problems: [] } } });
+    const cookie = await signUp();
+    expect(await (await go("/", { cookie })).text()).toContain('href="/help/web-search"');
+    const help = await (await go("/help/web-search", { cookie })).text();
+    for (const text of ['"web"', "http://browser:8931/mcp", "docker compose --profile web up -d --build"]) expect(help.replaceAll("&quot;", '"'), text).toContain(text);
+  });
+});
