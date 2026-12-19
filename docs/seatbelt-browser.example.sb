@@ -1,0 +1,22 @@
+;; EXAMPLE ONLY. Seatbelt profile for headless Chromium on macOS (tested on macOS 26.6.2, arm64,
+;; Playwright chromium-headless-shell 1260). See docs/research.md, M5.
+;; Run: sandbox-exec -f this.sb <chrome-headless-shell> --no-sandbox --proxy-server=http://127.0.0.1:3128 ...
+;; Replace PROFILE_DIR (scratch profile + downloads), BROWSER_DIR (browser install) and PROXY_PORT.
+;; The proxy must be a filtering proxy outside the sandbox (allowlist, refuses private ranges).
+(version 1)
+(allow default)
+;; files: deny everything, then allow system read-only, the browser install and the profile folder
+(deny file-read* file-write*)
+(allow file-read-metadata)
+(allow file-read-data (literal "/"))
+(allow file-read* (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin")
+  (subpath "/Library") (subpath "/private/etc") (subpath "/etc") (subpath "/private/var/db")
+  (subpath "/var/db") (subpath "/dev"))
+(allow file-read* (subpath "BROWSER_DIR"))
+(allow file-read* file-write* (subpath "PROFILE_DIR"))
+(allow file-read* file-write* (literal "/dev/null") (literal "/dev/tty") (literal "/dev/urandom") (regex #"^/dev/fd/"))
+(allow file-read* file-write* (regex #"^/private/var/folders/[^/]+/[^/]+/T/(playwright-artifacts-|\.org\.chromium\.)"))
+;; network: the only way out is the local filtering proxy
+(deny network*)
+(allow network-outbound (remote ip "localhost:PROXY_PORT"))
+(allow network-outbound (remote unix-socket))
