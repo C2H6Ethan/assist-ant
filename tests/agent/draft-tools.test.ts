@@ -78,6 +78,15 @@ describe("tips written during setup", () => {
     expect(JSON.stringify(drafts.list()[0]!.manifest)).not.toContain("tips");
   });
 
+  it("keeps the tips of a saved draft even when a try-out fails", async () => {
+    const learned: string[] = [];
+    const session = createSession();
+    session.ownerMessage = MESSAGE;
+    const tool = createDraftTool({ drafts, session, audit: { record: () => true }, write: async () => ({ ...JSON.parse(manifest), tips: ["a tip"] }), tryOut: async () => ["Today's weather: status 400"], learned: async (_id, text) => void learned.push(text) });
+    await tool.handler({ address: "https://api.example.com", service: "weather", need: "forecast", ownerQuote: MESSAGE });
+    expect(learned).toEqual(["a tip"]);
+  });
+
   it("keeps nothing for a draft that was refused", async () => {
     expect((await run(JSON.stringify({ id: "x" }))).learned).toEqual([]);
   });
