@@ -2,6 +2,7 @@ import { abilitiesOf } from "../../connectors/abilities.ts";
 import type { CheckResult } from "../../connectors/check.ts";
 import type { CatalogueEntry, InstallRow } from "../../connectors/install-store.ts";
 import { appPage, esc, field, postForm, type Chrome } from "../html.ts";
+import { allowLinks, draftRequests } from "./connector-draft.ts";
 import { notice, pageHead, rowList, section, type Row } from "./layout.ts";
 
 const RESULT_TEXT: Record<string, string> = { key_saved: "Key saved. The app is working again." };
@@ -29,7 +30,7 @@ export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, stat
   const done = result && Object.hasOwn(RESULT_TEXT, result) ? notice("info", RESULT_TEXT[result]!) : "";
   const rows: Row[] = [
     statusRow(row, status, entry.name),
-    { label: "Source", state: "From the project" },
+    { label: "Source", state: entry.draft ? "Written by AssistAnt" : "From the project" },
     { label: "Address", state: row.baseUrl, ...(row.fixed ? { hint: "Set in the config file." } : {}) },
     ...(entry.manifest.auth.type === "none" ? [] : [{ label: "Key", state: keySaved ? "Saved" : "Not saved", ...(keySaved ? {} : { problem: true }) } as Row]),
   ];
@@ -50,7 +51,7 @@ ${pageHead(entry.name, entry.summary)}
 ${done}
 ${rowList(rows)}
 ${actions}
-${section("What it can do", "", rowList(abilitiesOf(entry.manifest).map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) }))))}`,
+${entry.draft ? section("What it can do", "", `${draftRequests(entry, entry.draft)}${row.enabled ? allowLinks(entry, entry.draft) : ""}`) : section("What it can do", "", rowList(abilitiesOf(entry.manifest).map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) }))))}`,
   );
 }
 

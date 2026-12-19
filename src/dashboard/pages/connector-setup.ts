@@ -1,6 +1,7 @@
 import { abilitiesOf } from "../../connectors/abilities.ts";
 import type { CatalogueEntry } from "../../connectors/install-store.ts";
 import { appPage, esc, field, postForm, type Chrome } from "../html.ts";
+import { deleteDraftForm, draftWarning } from "./connector-draft.ts";
 import { pageHead, rowList } from "./layout.ts";
 
 export interface SetupValues {
@@ -27,8 +28,10 @@ export function setupConnectorPage(entry: CatalogueEntry, values: SetupValues, c
     `${back}
 ${pageHead(`Set up ${entry.name}`, "AssistAnt checks both before anything is turned on.")}
 ${other}
+${entry.draft ? draftWarning(entry, entry.draft) : ""}
 ${postForm("/connectors/setup", chrome.csrf, fields, { label: "Check and continue" })}
-<p class="after"><a href="/connectors/add">Cancel</a></p>`,
+<p class="after"><a href="/connectors/add">Cancel</a></p>
+${entry.draft ? deleteDraftForm(entry, chrome) : ""}`,
   );
 }
 

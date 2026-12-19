@@ -38,7 +38,7 @@ export interface DashboardDeps {
   backups: BackupStore;
   autoBackup: AutoBackupSwitch;
   /** The apps AssistAnt can use: what is added, how to check and change them, and whether a key is saved. */
-  connectors: Pick<ConnectorsDeps, "store" | "setup" | "secrets">;
+  connectors: Pick<ConnectorsDeps, "store" | "setup" | "secrets" | "drafts">;
   strict: StrictMode;
   /** Answers to the one waiting change (approve or refuse it by id), and the start of a change the owner asks for on a page. */
   actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard" | "propose">;

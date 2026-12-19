@@ -44,7 +44,15 @@ function problems(input: unknown, baseUrl: string, taken: ReadonlySet<string>): 
   return { manifest: tighten(parsed.manifest) };
 }
 
-export function createDrafts(deps: { dir: string; taken: readonly string[] }): Drafts {
+export interface DraftsDeps {
+  dir: string;
+  /** Ids of the connectors that come with the project. */
+  taken: readonly string[];
+  /** True while a connector is on, off but added, or waiting to be turned on: its draft must not change under the owner. */
+  inUse?: (id: string) => boolean;
+}
+
+export function createDrafts(deps: DraftsDeps): Drafts {
   const taken = new Set(deps.taken);
   const file = (id: string): string => join(deps.dir, `${id}.json`);
 
@@ -76,6 +84,7 @@ export function createDrafts(deps: { dir: string; taken: readonly string[] }): D
     save(input, baseUrl) {
       const checked = problems(input, baseUrl, taken);
       if ("errors" in checked) return { ok: false, errors: checked.errors };
+      if (deps.inUse?.(checked.manifest.id)) return { ok: false, errors: [`"${checked.manifest.id}" is already added or waiting for approval. The owner removes it first, on the Dashboard`] };
       keep({ manifest: checked.manifest, baseUrl, allowedWrites: [] });
       return { ok: true, id: checked.manifest.id };
     },

@@ -21,6 +21,9 @@ import { createTalk, type Talk } from "./dashboard/talk.ts";
 import { createExecutor } from "./executor/index.ts";
 import { forgetUnusedKey } from "./executor/connectors-executor.ts";
 import { createInstallStore, type InstallStore } from "./connectors/install-store.ts";
+import { createDrafts, type Drafts } from "./connectors/drafts.ts";
+import { createDraftTool } from "./agent/draft-tools.ts";
+import { TURN_ON_KIND } from "./confirm/dashboard-changes.ts";
 import { createConnectorSetup, type ConnectorSetup } from "./connectors/setup.ts";
 import { loadInstalls } from "./connectors/installs.ts";
 import { createDayLog } from "./reflect/day-log.ts";
@@ -74,7 +77,7 @@ export interface App {
   backups: BackupStore;
   strict: StrictMode;
   /** What the Dashboard needs to add, check, change and remove apps. */
-  connectors: { store: InstallStore; setup: ConnectorSetup; secrets: Pick<SecretStore, "hint"> };
+  connectors: { store: InstallStore; drafts: Pick<Drafts, "allowWrite" | "remove">; setup: ConnectorSetup; secrets: Pick<SecretStore, "hint"> };
   autoBackup: AutoBackupSwitch;
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -103,7 +106,14 @@ export async function createApp(options: AppOptions): Promise<App> {
   }
   const audit = createAuditLog(join(dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() });
 
-  const installStore = createInstallStore({ file: join(dataDir, "connectors.json"), catalogueDir: CATALOGUE_DIR, configured: loadInstalls(config.connectors) });
+  const shipped = createInstallStore({ file: join(dataDir, "connectors.json"), catalogueDir: CATALOGUE_DIR, configured: loadInstalls(config.connectors) });
+  const drafts = createDrafts({
+    dir: join(dataDir, "drafts"),
+    taken: shipped.catalogue().map((c) => c.id),
+    // Asked only when a draft is written, long after both of these exist.
+    inUse: (id) => installStore.records().some((r) => r.id === id) || (confirmation.current()?.kind === TURN_ON_KIND && confirmation.current()?.params["id"] === id),
+  });
+  const installStore = createInstallStore({ file: join(dataDir, "connectors.json"), catalogueDir: CATALOGUE_DIR, configured: loadInstalls(config.connectors), drafts });
   const installs = installStore.installs;
   const changes = createChangeLog(join(dataDir, "changes.jsonl"));
   const facts = createFactStore(join(dataDir, "facts.md"), { onChange: changes.record, maxFacts: config.limits.maxFacts });
@@ -169,6 +179,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     systemPrompt: () => prompt,
     tools: [
       connectorReadTool({ engine, session, audit, dayLog }),
+      createDraftTool({ drafts, session, audit }),
       connectorProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
       ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context, ...(config.web ? { web: { enabled: () => webHealth.status().enabled, holdsPersonalData: (text: string) => holdsPersonalData(text, facts) } } : {}) }),
@@ -338,7 +349,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     backups,
     strict,
     autoBackup: autoBackupSwitch,
-    connectors: { store: installStore, setup: createConnectorSetup({ store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
+    connectors: { store: installStore, drafts: { remove: drafts.remove, allowWrite: (id, write) => { const done = drafts.allowWrite(id, write); prompt = buildPrompt(); return done; } }, setup: createConnectorSetup({ store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
     views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, backups, confirmation, dataDir, now: Date.now }),
   };
 }

@@ -1,3 +1,4 @@
+import { createDrafts } from "../../src/connectors/drafts.ts";
 import { createTalk } from "../../src/dashboard/talk.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -80,7 +81,8 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const strict = createStrictMode(join(mkdtempSync(join(tmpdir(), "dash-set-")), "settings.json"));
   const autoBackup = createAutoBackupSwitch(join(mkdtempSync(join(tmpdir(), "dash-auto-")), "auto.json"));
   const appDir = mkdtempSync(join(tmpdir(), "dash-apps-"));
-  const installStore = createInstallStore({ file: join(appDir, "connectors.json"), catalogueDir: join(import.meta.dirname, "..", "..", "catalogue"), configured: [] });
+  const drafts = createDrafts({ dir: join(appDir, "drafts"), taken: [] });
+  const installStore = createInstallStore({ file: join(appDir, "connectors.json"), catalogueDir: join(import.meta.dirname, "..", "..", "catalogue"), configured: [], drafts });
   const appSecrets = createFileSecretStore(join(appDir, "secrets"));
   const setup = createConnectorSetup({
     store: installStore,
@@ -112,7 +114,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const talked: string[] = [];
   const talkState = { busy: false };
   const talk = createTalk({ handle: async (msg) => void talked.push(msg.text), isIdle: () => !talkState.busy, now: () => NOW });
-  const handler = createDashboard({ talk, auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ talk, auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -127,7 +129,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
+  return { drafts, talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -1137,5 +1139,62 @@ describe("dashboard: talk", () => {
     const r = await send("x".repeat(3000));
     expect(r.status).toBe(400);
     expect(await r.text()).toContain("too long");
+  });
+});
+
+describe("dashboard: connectors the assistant drafted", () => {
+  const WEATHER = {
+    id: "weather", version: 1, title: "Weather", secrets: [], auth: { type: "none" },
+    reads: [{ id: "today", description: "Today's <b>weather</b>", method: "GET", path: "/v1/forecast", params: {}, keep: ["daily"], untrusted: [] }],
+    writes: [{ id: "report", description: "Report the weather", method: "POST", path: "/v1/reports", params: {}, confirmationText: "report the weather", risk: 1 }],
+  };
+  const open = async () => {
+    const rig = await start();
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie);
+    expect(rig.drafts.save(WEATHER, "https://api.example.com")).toMatchObject({ ok: true });
+    const get = async (path: string) => (await rig.go(path, { cookie })).text();
+    const post = (path: string, fields: Record<string, string>) => rig.go(path, { ...rig.form({ csrf, ...fields }), cookie });
+    const turnOnDirectly = () => rig.installStore.add({ id: "weather", baseUrl: "https://api.example.com", network: "internet", enabled: true });
+    return { ...rig, get, post, turnOnDirectly };
+  };
+
+  it("marks a draft and shows every request it could make before anything is entered", async () => {
+    const { get } = await open();
+    expect(await get("/connectors/add")).toContain("Written by AssistAnt");
+    const page = await get("/connectors/setup?app=weather");
+    for (const text of ["It can be wrong", "GET /v1/forecast", "POST /v1/reports", "Off", "https://api.example.com", "Delete draft"]) expect(page, text).toContain(text);
+    expect(page).not.toContain("<b>weather</b>");
+  });
+
+  it("deletes a draft that is not in use", async () => {
+    const { post, drafts } = await open();
+    expect((await post("/connectors/delete-draft", { app: "weather" })).headers.get("location")).toBe("/connectors");
+    expect(drafts.list()).toEqual([]);
+  });
+
+  it("does not delete the draft of a connector that was added", async () => {
+    const { post, drafts, turnOnDirectly } = await open();
+    turnOnDirectly();
+    expect((await post("/connectors/delete-draft", { app: "weather" })).status).toBe(404);
+    expect(drafts.list()).toHaveLength(1);
+  });
+
+  it("allows one change at a time, after asking", async () => {
+    const { get, post, drafts, turnOnDirectly } = await open();
+    turnOnDirectly();
+    expect(await get("/connectors/detail?app=weather")).toContain("/connectors/allow?app=weather&amp;write=report");
+    expect(await get("/connectors/allow?app=weather&write=report")).toContain("POST https://api.example.com/v1/reports");
+    expect(drafts.usable("weather")!.writes).toEqual([]);
+    await post("/connectors/allow", { app: "weather", write: "report" });
+    expect(drafts.usable("weather")!.writes.map((w) => w.id)).toEqual(["report"]);
+  });
+
+  it("has nothing to allow on a connector that comes with the project, or one that is not added", async () => {
+    const { go, post, drafts } = await open();
+    expect((await post("/connectors/allow", { app: "weather", write: "report" })).status).toBe(404);
+    expect((await post("/connectors/allow", { app: "sonarr", write: "x" })).status).toBe(404);
+    expect((await go("/connectors/allow?app=weather&write=report")).status).toBe(303);
+    expect(drafts.usable("weather")!.writes).toEqual([]);
   });
 });

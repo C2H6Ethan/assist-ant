@@ -46,6 +46,8 @@ const PENDING_MS = 10 * 60_000;
 const STATUS_MS = 60_000;
 const DEADLINE_MS = 8_000;
 interface Pending {
+  /** What was checked. A draft written again in between must be checked again. */
+  manifest: string;
   baseUrl: string;
   key: string | undefined;
   network: "lan" | "internet";
@@ -108,7 +110,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const reader = secretName ? candidate(id, secretName, key) : secrets;
       const checked = await check(reader, install);
       if (!checked.ok) return { ok: false, ...refusal(checked.reason, entry.name) };
-      pending.set(id, { baseUrl: baseUrl.trim(), key: secretName ? key : undefined, network: where.network, allowedAddresses: addressesOf(where).allowedAddresses, at: now() });
+      pending.set(id, { manifest: JSON.stringify(manifest), baseUrl: baseUrl.trim(), key: secretName ? key : undefined, network: where.network, allowedAddresses: addressesOf(where).allowedAddresses, at: now() });
       return { ok: true, network: where.network, ...addressesOf(where) };
     },
 
@@ -118,6 +120,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       if (!wait || now() - wait.at > PENDING_MS) return { ok: false, error: "That check has run out. Enter the address and key again." };
       const entry = store.catalogue().find((c) => c.id === id);
       if (!entry || isProtected(id)) return { ok: false, error: "That app is already on." };
+      if (JSON.stringify(entry.manifest) !== wait.manifest) return { ok: false, error: "That connector changed since it was checked. Check it again." };
       const auth = entry.manifest.auth;
       const keep = (): void => {
         if (auth.type !== "none" && wait.key !== undefined) secrets.set(id, auth.secret, wait.key);

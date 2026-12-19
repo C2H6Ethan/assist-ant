@@ -32,7 +32,7 @@ export function addConnectorPage(catalogue: CatalogueEntry[], added: Set<string>
     .map((c) =>
       added.has(c.id)
         ? rowHtml({ label: c.name, state: "Already added", hint: c.summary })
-        : `<a class="row" href="/connectors/setup?app=${encodeURIComponent(c.id)}"><span class="k">${esc(c.name)}</span><span class="v"><span class="hint">${esc(c.summary)}</span></span></a>`,
+        : `<a class="row" href="/connectors/setup?app=${encodeURIComponent(c.id)}"><span class="k">${esc(c.name)}</span><span class="v"><span class="hint">${c.draft ? "Written by AssistAnt, not yet checked. " : ""}${esc(c.summary)}</span></span></a>`,
     )
     .join("\n");
   return appPage(
