@@ -89,7 +89,10 @@ describe("TelegramChannel", () => {
   });
 
   it("fails to start without putting the token in the error", async () => {
-    const dead = new TelegramChannel({ token: "123:secret-token", ownerId: OWNER, apiRoot: "http://127.0.0.1:1" });
+    const gone = new FakeTelegram();
+    await gone.listen();
+    await gone.close(); // its port now refuses connections
+    const dead = new TelegramChannel({ token: "123:secret-token", ownerId: OWNER, apiRoot: gone.apiRoot });
     const error = await dead.start(() => {}).catch((e: Error) => e);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).not.toContain("secret-token");

@@ -40,10 +40,15 @@ export class TelegramChannel implements Channel {
       }
     });
     this.bot.catch((error) => log(`telegram: update failed (${errorKind(error.error)})`));
+    // grammY's init() and start() retry network errors forever, so a bad token or address would hang.
+    // One plain getMe call fails fast. The raw error can contain the API address and so the token,
+    // so only its kind is kept.
+    await this.bot.api.getMe().catch((error: unknown) => {
+      throw new Error(`telegram: could not start (${errorKind(error)})`);
+    });
     await new Promise<void>((resolve, reject) => {
       this.bot
         .start({ allowed_updates: ["message"], onStart: () => resolve() })
-        // The raw error can contain the API address and so the token.
         .catch((error: unknown) => reject(new Error(`telegram: could not start (${errorKind(error)})`)));
     });
     this.running = true;
