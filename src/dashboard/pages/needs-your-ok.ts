@@ -13,8 +13,10 @@ export const RESULT_TEXT: Record<string, string> = {
 const minutes = (ms: number): number => Math.max(0, Math.round(ms / 60_000));
 const where = (w: Waiting): string => (w.where === "voice" ? (w.room ? `You asked in the ${w.room}` : "You asked by voice") : w.where === "dashboard" ? "You asked on this page" : "You asked on Telegram");
 
-export function needsYourOkPage(waiting: Waiting | undefined, result: string | undefined, now: number, chrome: Chrome): string {
-  const done = result && Object.hasOwn(RESULT_TEXT, result) ? notice("info", RESULT_TEXT[result]!) : "";
+export function needsYourOkPage(waiting: Waiting | undefined, result: string | undefined, now: number, chrome: Chrome, turnedOn?: string): string {
+  const word = result && Object.hasOwn(RESULT_TEXT, result) ? RESULT_TEXT[result]! : undefined;
+  const text = result === "approved" && turnedOn ? `${turnedOn} is on. Try it: ask AssistAnt what it can do with ${turnedOn}.` : word;
+  const done = text ? notice("info", text) : "";
   const body = waiting
     ? `<div class="group"><div class="row"><span class="k">${esc(waiting.summary)}</span><span class="v"><span class="hint">${esc(where(waiting))} ${minutes(now - waiting.askedAt)} min ago. If you do nothing, it is cancelled in ${minutes(waiting.expiresAt - now)} min.</span>${
         waiting.note ? `<span class="hint">The assistant says, and it may be wrong: ${esc(waiting.note)}</span>` : ""

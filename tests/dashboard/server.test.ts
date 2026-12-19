@@ -369,6 +369,22 @@ describe("dashboard: needs your OK", () => {
     expect(await (await go("/needs-your-ok?result=approved", { cookie })).text()).toContain("Done.");
   });
 
+  it("says which app is on after approving its turn-on", async () => {
+    const { go, form, signUp, csrfOf } = await start({ waiting: { ...WAITING, turnsOn: "sonarr" }, sonarrOn: true });
+    const cookie = await signUp();
+    const r = await go("/needs-your-ok/approve", { ...form({ csrf: await csrfOf(cookie, "/needs-your-ok"), id: "a1b2" }), cookie });
+    expect(r.headers.get("location")).toBe("/needs-your-ok?result=approved&on=sonarr");
+    const html = await (await go("/needs-your-ok?result=approved&on=sonarr", { cookie })).text();
+    expect(html).toContain("Sonarr is on");
+    expect(html).toContain("Try it");
+  });
+
+  it("does not claim an app is on when it is not, whatever the address says", async () => {
+    const { go, signUp } = await start();
+    const cookie = await signUp();
+    for (const on of ["sonarr", "<b>x</b>"]) expect(await (await go(`/needs-your-ok?result=approved&on=${encodeURIComponent(on)}`, { cookie })).text(), on).not.toContain("is on");
+  });
+
   it("does not say Done when the approved action failed", async () => {
     const { go, form, signUp, csrfOf } = await start({ waiting: WAITING, failing: true });
     const cookie = await signUp();

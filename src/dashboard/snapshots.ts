@@ -1,3 +1,4 @@
+import { TURN_ON_KIND } from "../confirm/dashboard-changes.ts";
 import { join } from "node:path";
 import { buildChanges, lastAuditLines } from "../audit/history.ts";
 import type { ChangeLog } from "../digest/changes.ts";
@@ -55,7 +56,8 @@ export function createViews(sources: ViewSources): Views {
     },
     waiting() {
       const action = sources.confirmation.awaitingDashboard();
-      return action ? { id: action.id, summary: action.summary, ...(action.note ? { note: action.note } : {}), where: action.origin, ...(action.room ? { room: action.room } : {}), askedAt: action.createdAt, expiresAt: action.expiresAt } : undefined;
+      const app = action?.kind === TURN_ON_KIND ? action.params["id"] : undefined;
+      return action ? { id: action.id, summary: action.summary, ...(typeof app === "string" ? { turnsOn: app } : {}), ...(action.note ? { note: action.note } : {}), where: action.origin, ...(action.room ? { room: action.room } : {}), askedAt: action.createdAt, expiresAt: action.expiresAt } : undefined;
     },
     knowledge: () => ({
       facts: [...facts.list()].sort((a, b) => b.savedOn.localeCompare(a.savedOn)).map((f) => ({ key: f.key, text: f.text, savedOn: f.savedOn })),

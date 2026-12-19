@@ -29,6 +29,8 @@ export interface Waiting {
   id: string;
   /** Completes "I will ...", written by code from checked data. */
   summary: string;
+  /** The app this change turns on, when it is that kind of change. */
+  turnsOn?: string;
   /** The assistant's own words about the impact. Shown as the assistant's words, not as a fact. */
   note?: string;
   where: ActionOrigin;

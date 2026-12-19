@@ -112,11 +112,16 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
   };
 
   const open: Record<string, Handler> = { "GET /setup": showSetup, "POST /setup": createLogin, "GET /login": showLogin, "POST /login": logIn };
+  const nameIfOn = (id: string): string | undefined => {
+    const { store } = deps.connectors;
+    return store.records().some((r) => r.id === id && r.enabled) ? store.catalogue().find((c) => c.id === id)?.name : undefined;
+  };
+
   const owner: Record<string, Handler> = {
     "POST /logout": logOut,
     "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), { now: deps.now(), timeZone: deps.timeZone }, ctx.chrome!)),
     "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
-    ...approvalRoutes({ actions: deps.actions, views: deps.views, now: deps.now, record }),
+    ...approvalRoutes({ actions: deps.actions, views: deps.views, now: deps.now, record, nameIfOn }),
     ...connectorRoutes({ ...deps.connectors, propose: deps.actions.propose, record }),
     ...accountRoutes({ auth, strict: deps.strict, propose: deps.actions.propose, record }),
     ...backupRoutes({ backups: deps.backups, autoBackup: deps.autoBackup, propose: deps.actions.propose, now: deps.now, timeZone: deps.timeZone, record }),
