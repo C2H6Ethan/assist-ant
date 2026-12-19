@@ -4,7 +4,9 @@
   "private": true,
   "description": "Personal assistant for one person's NAS (S0 skeleton)",
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "start": "node src/main.ts",
     "test": "vitest run",
@@ -14,6 +16,7 @@
     "check": "npm run test && npm run lint && npm run typecheck && npm run check:paths"
   },
   "dependencies": {
+    "grammy": "1.48.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
