@@ -1,7 +1,7 @@
 import type { Confirmation } from "../confirm/confirmation.ts";
 import type { AgentRunner } from "./agent-runner.ts";
 import { originOf, type Inbound, type Outbound } from "./channel.ts";
-import { looksLikeSecret } from "./secret-guard.ts";
+import { looksLikeSecret } from "../secrets/guard.ts";
 
 export interface CoreDeps {
   runner: AgentRunner;
