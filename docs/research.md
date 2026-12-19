@@ -427,3 +427,9 @@ Setup: MacBook M3, Playwright 1.66.1 with Chromium 161 (headless shell and the n
 - Phone use: **needs HTTPS**; LAN HTTP is no-go.
 
 **Limits.** Fake microphone fed from a file, synthetic `say` voices, quiet room: no real microphone, no real room echo, no speaker playing during recording, no phone, no Safari or Firefox. Time on the NAS CPU is not measured (M4 gave 4 s for small.en CPU-only per clip with model load). The 2 s outliers are unexplained. Only 30 clips, one run each per setting.
+
+## D30. Custom wake word and room hardware (2026-12-19, Sonnet agent; prices from search snippets, not opened pages)
+- **Custom word:** openWakeWord, a Colab notebook with synthetic speech, about 30 to 60 minutes, English only, quality uncertain, pick a rare word of 3 to 4 syllables. Sources: https://github.com/dscripka/openWakeWord and https://www.home-assistant.io/voice_control/create_wake_word/. microWakeWord is not realistic for a custom word (its README says the result "will most likely not be usable"). Built-in words need no training: alexa, hey mycroft, hey jarvis.
+- **Speakerphones:** Jabra Speak 510 (about CHF 90), Anker PowerConf S3 (about CHF 166), EMEET OfficeCore M0 Plus (USD 70). Hardware echo cancellation is claimed by none of the opened pages, so test that the device does not hear itself. Linux support is unconfirmed for all three.
+- **JBL Flip 6:** fine as a speaker output only (SBC audio, noticeable delay, so the quiet gap after speaking must be longer); it has no usable microphone and no echo cancellation.
+- Still open: current digitec.ch and amazon.de prices (those sites timed out) and a Linux test.
