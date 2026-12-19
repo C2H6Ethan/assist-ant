@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your own app (mockup 20)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 20. Connecting an app that does not come with AssistAnt: you ask by voice or chat, check what it drafted, then turn it on. “Mealie”, a recipe app, is only an example.</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="05-home.html">AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Dashboard">
+<a class="brand" href="05-home.html">AssistAnt</a>
+<ul class="nav">
+<li><a href="05-home.html"><span>Home</span></a></li>
+<li><a href="12-talk.html"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Claude</span></a></li>
+<li><a href="06-connectors.html" aria-current="page"><span>Connectors</span></a></li>
+<li><a href="11-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="10-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="16-what-it-knows.html"><span>What it knows</span></a></li>
+<li><a href="17-history.html"><span>History</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="15-backup.html"><span>Backup</span></a></li>
+<li><a href="18-updates.html"><span>Updates</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="02-log-in.html"><span>Log out</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
+
+<p class="state">State: 1. you ask (by voice or chat)</p>
+<section class="group">
+<div class="rows">
+<div class="row"><div class="k">You</div><div class="v"><span>“Connect my recipe app, it’s Mealie at 192.168.1.20 port 9000.”</span></div></div>
+<div class="row"><div class="k">AssistAnt</div><div class="v"><span>“I’ll read how Mealie works and draft it. You check it on the Dashboard before anything happens.”</span></div></div>
+<div class="row"><div class="k">AssistAnt, a minute later</div><div class="v"><span>“The draft for Mealie is ready on the Dashboard, under Connectors.”</span></div></div>
+</div>
+</section>
+
+<p class="state">State: 2. check the draft</p>
+<a class="back" href="06-connectors.html">Connectors</a>
+<header class="page-head"><h1>Check Mealie</h1>
+<p class="intro">AssistAnt wrote this from pages it found on the web. It can be wrong. Check the address before you enter a key.</p></header>
+<section class="group">
+<div class="rows">
+<div class="row"><div class="k">Address</div><div class="v"><span><span class="mono">http://192.168.1.20:9000</span></span></div></div>
+<div class="row"><div class="k">Written from</div><div class="v"><span><span class="mono">docs.mealie.io</span></span></div></div>
+</div>
+</section>
+<section class="group">
+<h2>What it could do</h2>
+<p class="group-intro">At first it only looks things up. You can allow changes later, one at a time.</p>
+<div class="rows">
+<div class="row"><div class="k">List recipes</div><div class="v"><span><span class="mono">GET /api/recipes</span><br><span class="sub">Without asking.</span></span></div></div>
+<div class="row"><div class="k">Show the meal plan</div><div class="v"><span><span class="mono">GET /api/households/mealplans</span><br><span class="sub">Without asking.</span></span></div></div>
+<div class="row"><div class="k">Add to the shopping list</div><div class="v"><span><span class="mono">POST /api/households/shopping/items</span><br><span class="sub">Off.</span></span></div></div>
+</div>
+</section>
+<form class="form" method="post" action="#" style="margin-top:2rem">
+<div class="field"><label for="k">Mealie key</label><p class="hint">In Mealie: your profile, then API Tokens. The key is sent only to the address above.</p><input id="k" type="password"></div>
+<div class="actions"><button class="btn btn-primary" type="submit">Check the key</button><a href="#">Delete draft</a></div>
+</form>
+<p class="sub prose privacy">Then “Turn on Mealie” waits on Needs your OK, as for any connector.</p>
+
+<p class="state">State: 3. later, allow one change</p>
+<header class="page-head"><h1>Allow “Add to the shopping list”?</h1>
+<p class="intro">Every time, AssistAnt tells you exactly what it will send and waits for your set phrase.</p></header>
+<section class="group">
+<div class="rows">
+<div class="row"><div class="k">Sends</div><div class="v"><span><span class="mono">POST http://192.168.1.20:9000/api/households/shopping/items</span></span></div></div>
+<div class="row"><div class="k">With</div><div class="v"><span>the item’s name</span></div></div>
+</div>
+<form method="post" action="#"><div class="actions"><button class="btn btn-primary" type="submit">Allow it</button><a href="#">Cancel</a></div></form>
+</section>
+</div></main>
+</div>
+</body>
+</html>
