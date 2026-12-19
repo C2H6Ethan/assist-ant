@@ -368,7 +368,7 @@ The product is built once, in slices ordered by risk (D20). Each slice leaves a 
 - **S4. Docker host-control pack, reads** (replaces the old runner slice; Docker installs only). Tests with a fake command executor: name validation, path tricks, own stack and unknown names refused.
 
 **Milestone "Acts safely" (S5, S6)**
-- **S5. Confirmation core and pack writes** (test pack, then the arr entry). PendingActions with tiers, the intercept, the executor, readbacks with raw-request mode. Tests: the state machine per tier with fake timers; tier floors (destructive value, impact note); validation lookups refuse unknown IDs and return the valid list; `deleteFiles` always sent; attack scripts (self "yes", fake confirm tool, double proposal, late "yes", "yeah"). Manual: add in 720p, remove with and without files, expiry, cancel.
+- **S5. Confirmation core and pack writes** (done 2026-12-19: security review, standards and spec review, cleanup, CI green) (test pack, then the arr entry). PendingActions with tiers, the intercept, the executor, readbacks with raw-request mode. Tests: the state machine per tier with fake timers; tier floors (destructive value, impact note); validation lookups refuse unknown IDs and return the valid list; `deleteFiles` always sent; attack scripts (self "yes", fake confirm tool, double proposal, late "yes", "yeah"). Manual: add in 720p, remove with and without files, expiry, cancel.
 - **S6. Docker host-control writes.** Tests: runner writes with the fake executor; impact note on its own line, cut at 200 characters, raising the tier. Manual: restart one container and the media stack; ask to restart Tailscale and see the note.
 
 **Milestone "Set up without files" (S7, S8)**
