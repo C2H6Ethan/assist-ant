@@ -391,3 +391,33 @@ Question left open by M3: can headless Chromium run with files limited to a scra
 **Go / no-go.** Go for route 1 on macOS: a Seatbelt profile around Chromium gives file isolation (reads and writes limited to the profile folder, system folders read-only, browser install) and a network that only reaches our filtering proxy, which is stronger than M3 (network only). Example in `docs/seatbelt-browser.example.sb`. Use it instead of the srt backend on macOS, with the proxy kept outside the sandbox and `deniedResolvedAddresses`-style private-range blocking in the proxy (my spike proxy refused private addresses after DNS; srt's proxy does this with the M3 settings). Costs: `sandbox-exec` is deprecated and Apple gives no replacement for command-line use, so a future macOS can break it; the self-test (ADR 0006) must run the canary and LAN checks at every start and turn web tasks off on failure. Chromium's own sandbox stays off (`--no-sandbox`), because the Seatbelt profile cannot nest.
 
 **Not tested.** Other macOS versions; full Chrome and the Playwright MCP server itself (only the headless shell via the library); headed mode and GPU (the GPU process fails to start under the profile, as in M3; headless works); the real srt proxy together with this profile (the spike used its own proxy, so integration is untried); redirects to private hosts; WebSocket and non-HTTP traffic; long sessions; start time and RAM under the profile; extensions and file uploads; whether the metadata-everywhere allowance can be narrowed; whether a hostile page can escape by a Chromium bug (the profile limits the damage but is not proof); route 2 and 3 in practice. A parallel run of 1c with the system folder list trimmed (for example without `/Library`) was not tried.
+
+### M6. Browser push-to-talk round trip (2026-12-19)
+Question: does a push-to-talk page (ADR 0016) work end to end with local whisper.cpp, how long does it take from button release to transcript, and does the browser's own audio processing matter?
+
+Setup: MacBook M3, Playwright 1.66.1 with Chromium 161 (headless shell and the new headless mode), flags `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<wav>`. Plain HTML and JS page (no framework): pointer down calls `getUserMedia`, `MediaRecorder` records, pointer up stops it; the page decodes the recording, resamples to 16 kHz mono with an `OfflineAudioContext`, writes a WAV in JavaScript and POSTs it. A small Node server on 127.0.0.1 runs `whisper-cli` with small.en and the M4 `--prompt` hint (a new process per clip, as in M4), then applies the exact-match rule on the six phrases. The mouse was held for the clip length plus 150 ms. 30 clips: the six phrases in three voices (Samantha, Daniel, Karen) from M4, plus Samantha with 300 ms and with 1 s of silence before and after. Each clip ran with three constraint sets, 90 runs. Scratch code was not kept in the repo.
+
+| Result | Value |
+|---|---|
+| Release to transcript, median | 0.51 s (whisper process 0.49 s of it) |
+| Of the rest | stop recorder 2 ms, decode, resample and WAV 12 ms, upload and reply about 10 ms |
+| Slow runs | 16 of 90 took about 2.0 s, all in the whisper process (not the browser); cause not investigated (model load from cache?) |
+| Button press to recording started | about 90 ms (`getUserMedia`) |
+| Exact match, default constraints | 29/30 |
+| Exact match, echo cancellation, noise suppression and auto gain explicitly on | 29/30 |
+| Exact match, all three off | 30/30 |
+| 300 ms and 1 s lead and trail silence | 18/18 (6 phrases x 3 runs each), same speed |
+| Only miss | Karen's "cancel" heard as "Pencil" (also a miss in M4 style runs); with the filters off it passed |
+
+**Browser audio processing.** With the fake microphone the three settings changed nothing that matters (one clip differs, one word, no pattern). The fake device does not behave like a real microphone, so this says only that the page works with either setting; it says nothing about real echo or noise. `getSettings()` showed the default is all three on, and "off" gives 44.1 kHz stereo instead of 48 kHz mono.
+
+**Secure context.** On `http://127.0.0.1:<port>` `getUserMedia` works and `isSecureContext` is true. On `http://192.168.8.214:<port>` (the Mac's LAN address, plain HTTP) `isSecureContext` is false, `navigator.mediaDevices` is `undefined` and the call throws "Cannot read properties of undefined (reading 'getUserMedia')", as D24 says. A phone on the LAN therefore needs HTTPS (Tailscale Serve) and no way around it was tried.
+
+**SpeechRecognition.** `window.SpeechRecognition` and `webkitSpeechRecognition` exist as functions in headless Chromium, on both origins. I did not call `start()`: in Chromium it uses the browser's own recognition service, which sends audio to a server (D24), so I did not test accuracy. It could be tested only by accepting that cloud upload, or in a real Chrome with on-device recognition (`processLocally`); a fake microphone would work as input. Whether Playwright's Chromium has any working recognition backend is unknown.
+
+**Go / no-go.**
+- Browser Talk page with whisper.cpp on the core: **go**. Release to transcript is about half a second on an M3 with a warm file cache, and silence at the ends does not hurt.
+- Do not rely on browser echo cancellation settings for the half-duplex rule (ADR 0013, 0016); keep the playback-gap rule.
+- Phone use: **needs HTTPS**; LAN HTTP is no-go.
+
+**Limits.** Fake microphone fed from a file, synthetic `say` voices, quiet room: no real microphone, no real room echo, no speaker playing during recording, no phone, no Safari or Firefox. Time on the NAS CPU is not measured (M4 gave 4 s for small.en CPU-only per clip with model load). The 2 s outliers are unexplained. Only 30 clips, one run each per setting.
