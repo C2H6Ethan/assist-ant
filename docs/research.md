@@ -321,3 +321,50 @@ Findings: sign-in with a `setup-token` value works inside a container with no br
 **Go / no-go.** Conditional go for the srt backend on macOS as a network fence only: allowlist, loopback and own-address blocking and the private-range denylist all worked. No-go for claiming file isolation or Chromium's own sandbox there. The panel must say "network only" on a Mac. The self-test (ADR 0006) must test a LAN host, not just loopback, because the private ranges are open without the extra list. Settings needed: `default: allow`, `network.default: deny`, `allowMachLookup: ["org.chromium.*"]`, `deniedResolvedAddresses` as above, Chromium `--no-sandbox`.
 
 **Not tested.** Linux (bubblewrap, `allowNestedUserNamespaces`, the weaker-sandbox trade in ADR 0006); Windows; full Chrome or the Playwright MCP server itself (only the headless shell via the Playwright library); HTTP redirects to private hosts; WebSocket and non-HTTP traffic; long sessions; macOS versions other than 25.6; a second LAN host other than the router; whether the `allowMachLookup` name was needed in addition to or instead of a narrower name (only `org.chromium.*` tried).
+
+### M4. Speech-to-text on action phrases (2026-12-19)
+Question: can local whisper.cpp tell the action phrases of ADR 0013 ("delete it", "update it", "restart all", "share it", "cancel", "yes") apart, and understand typical commands, well enough for voice confirmation (ADR 0016)?
+
+Setup: MacBook with Apple M3, 16 GB, whisper.cpp 1.9.6 from Homebrew (`whisper-cli -m <model> -f <wav> -nt -np -l en`, Metal GPU on by default). Models `ggml-base.en.bin` (148 MB) and `ggml-small.en.bin` (488 MB) from the official Hugging Face repo `ggerganov/whisper.cpp`; the SHA-1 of both matches the table in the whisper.cpp `models/README.md` (base.en `137c4040...`, small.en `db8a495a...`). Test audio made with macOS `say`, voices Samantha (US), Daniel (UK), Karen (AU), plus Samantha slow (120 words/min) and fast (250), converted to 16 kHz mono wav with `afconvert`. 6 action phrases and 10 commands (for example "search for the new season of Severance on my NAS", "update all containers except Jellyfin"). Noise: white and pink noise added to Samantha and Daniel at 10 dB and 0 dB signal-to-noise (measured against the speech's average level). 208 clips per model. Time and peak RAM per clip come from `/usr/bin/time -l`, one process per clip, so time includes loading the model. Action phrases count as correct only on an exact match after lowercasing and removing punctuation. Word error rate (WER) is computed on commands.
+
+**Result 1: plain run, no hint.**
+
+| Condition | base.en action exact | base.en command WER | small.en action exact | small.en command WER |
+|---|---|---|---|---|
+| Clean, 5 voice/speed variants | 26/30 | 10.4% | 25/30 | 10.1% |
+| Noise 10 dB (white + pink) | 14/24 | 20.3% | 17/24 | 20.3% |
+| Noise 0 dB (white + pink) | 1/24 | 40.2% | 3/24 | 34.1% |
+
+The clean misses are mostly not noise: Karen's "delete it" came back as "deleted", "update it" often as "updated" or "Update". An exact-phrase rule would reject these, which is safe but annoying. At 0 dB almost nothing works. Errors turned "delete it" into "Believe it", "cancel" into "pencil" or "handful", "yes" into "Yeah".
+
+**Result 2: same run with whisper's initial prompt** `--prompt "Voice commands: delete it, update it, restart all, share it, cancel, yes."` (a hint of the expected words, free, no retraining).
+
+| Condition | base.en action exact | base.en command WER | small.en action exact | small.en command WER |
+|---|---|---|---|---|
+| Clean | 28/30 | 10.1% | 30/30 | 9.0% |
+| Noise 10 dB | 23/24 | 19.2% | 22/24 | 15.2% |
+| Noise 0 dB | 14/24 | 34.8% | 21/24 | 28.6% |
+
+The hint lifts action phrases a lot and does not hurt command WER (it fell slightly). The two small.en misses at 10 dB are "update it" heard as "updated".
+
+**False accepts.** Across all 832 transcripts (both models, with and without the hint) no clip of one phrase was transcribed as exactly another action phrase. Wrong results were nonsense or near-words, which the exact-match rule cancels. This is the direction that matters for safety.
+
+**Cost per clip (clips of 1 to 4 seconds, process per clip).**
+
+| | base.en | small.en |
+|---|---|---|
+| Median time, Metal GPU (M3) | 0.31 s | 0.76 s (1.2 s p95) |
+| Median time, CPU only (`-ng`), 16 clean clips | 1.6 s | 4.0 s |
+| Peak RAM | 430 MB | 930 MB |
+
+RAM matches the ADR 0016 figures (about 388 MB and 852 MB; ours include the process). The first run after install took about 10 s once (model load from cold disk). The NAS has no Apple GPU, so the CPU-only line is the nearer guide, but an Intel NAS CPU was not measured; a long-running server process would also avoid reloading the model per clip.
+
+**Cloud cost.** `gpt-4o-mini-transcribe` at about 0.003 dollars per minute is taken from ADR 0016; the pricing page was not re-opened or re-checked in this spike. No cloud API was called (no key was used). Cloud accuracy is therefore not measured here.
+
+**Go / no-go.**
+- Local whisper.cpp for the Talk page fallback and the satellite: **go**, with two conditions: always pass the action phrases as the initial prompt during a confirmation, and accept only an exact phrase match (as ADR 0013 says). On clean synthetic speech small.en with the hint got 30/30; base.en got 28/30 and is a fallback for a small device.
+- Confirmation in loud rooms: **no-go** to rely on it. At 0 dB even small.en missed 3 of 24; the user must repeat or use the panel. Strict mode (ADR 0013) stays the answer for noisy places.
+- Open-ended commands: about 9 to 10% WER on clean synthetic speech, 15 to 20% at 10 dB. Fine to feed an LLM that can ask back, not fine for exact names without a confirmation readback (already the design).
+- Prefer small.en when RAM allows (about 930 MB); base.en when it does not.
+
+**Limits.** Synthetic voices from `say` are clean, evenly paced and the same each time; real people mumble, have accents, speak further from the microphone and in rooms with echo, so real accuracy will be lower. Noise was synthetic (white and pink), not a TV, a kitchen or the speaker's own echo. No second language. Only 16 phrases, one 10-dB and one 0-dB level. Phrases with "updated" for "update it" suggest a tolerant list (accept "updated"?) was not tried and is a decision for the owner. Speed on the NAS, a Pi and with real streaming (partial results, silence detection) is not measured. Browser `SpeechRecognition` and cloud engines were not tested (no browser automation, no keys). Raw per-clip results were kept only in the scratch folder, not in the repo.
