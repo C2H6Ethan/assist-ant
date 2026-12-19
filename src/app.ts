@@ -194,8 +194,9 @@ export async function createApp(options: AppOptions): Promise<App> {
     },
   };
 
+  if (options.telegramToken && config.ownerTelegramId === undefined) throw new Error("A Telegram token is set, so the config needs ownerTelegramId (your numeric Telegram ID).");
   const channel = options.telegramToken
-    ? new TelegramChannel({ token: options.telegramToken, ownerId: config.ownerTelegramId, ...(options.telegramApiRoot ? { apiRoot: options.telegramApiRoot } : {}), log })
+    ? new TelegramChannel({ token: options.telegramToken, ownerId: config.ownerTelegramId!, ...(options.telegramApiRoot ? { apiRoot: options.telegramApiRoot } : {}), log })
     : undefined;
   // With no chat channel, replies have nowhere to go: they are dropped.
   const telegram = { send: (msg: Parameters<TelegramChannel["send"]>[0]) => channel?.send(msg) ?? Promise.resolve() };

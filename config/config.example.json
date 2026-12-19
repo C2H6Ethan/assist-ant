@@ -1,38 +1,5 @@
 {
   "ownerTelegramId": 123456789,
-  "services": {
-    "sonarrUrl": "http://sonarr:8989",
-    "radarrUrl": "http://radarr:7878",
-    "runnerUrl": "http://runner:8080"
-  },
-  "models": {
-    "home": "claude-haiku-5-5",
-    "web": "claude-sonnet-5-5",
-    "reflect": "claude-haiku-5-5"
-  },
-  "paths": {
-    "dataDir": "/data",
-    "stacksDir": "/stacks",
-    "authoredSkillsDir": "/config/skills"
-  },
-  "limits": {
-    "maxTurnsHome": 10,
-    "maxTurnsWeb": 25,
-    "maxTurnsReflect": 15,
-    "maxBudgetUsdPerRequest": 0.5,
-    "maxBudgetUsdReflect": 0.5,
-    "maxBudgetUsdWeb": 1,
-    "dailyWebTasks": 20,
-    "dailyRequestCap": 100,
-    "maxFacts": 50,
-    "maxLearnedSkills": 30
-  },
-  "schedule": {
-    "reflectionTime": "03:00",
-    "digestDay": "sun",
-    "digestTime": "09:00"
-  },
   "web": { "browserUrl": "http://browser:8931/mcp" },
-  "timeZone": "Europe/Zurich",
-  "claudeTokenIssued": null
+  "timeZone": "Europe/Zurich"
 }

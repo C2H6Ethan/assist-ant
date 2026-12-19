@@ -18,6 +18,26 @@ describe("config loader", () => {
     expect(parseConfig(JSON.stringify(withOwner), "x").dashboard).toEqual({ port: 8787, allowedHosts: [], ownerTailscaleLogin: "me@example.com" });
   });
 
+  it("needs nothing: an empty file gets working defaults", () => {
+    const config = parseConfig("{}", "x");
+    expect(config.paths.dataDir).toBe("/data");
+    expect(config.ownerTelegramId).toBeUndefined();
+    expect(config.connectors).toEqual([]);
+    expect(config.models.home).toMatch(/^claude-/);
+    expect(config.limits.dailyRequestCap).toBeGreaterThan(0);
+    expect(config.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  it("lets one value be changed without repeating the rest", () => {
+    const config = parseConfig(JSON.stringify({ limits: { dailyRequestCap: 7 }, timeZone: "Europe/Zurich" }), "x");
+    expect(config.limits.dailyRequestCap).toBe(7);
+    expect(config.limits.maxFacts).toBe(50);
+  });
+
+  it("refuses a time zone that does not exist", () => {
+    expect(() => parseConfig(JSON.stringify({ timeZone: "Mars/Olympus" }), "x")).toThrow(/timeZone/);
+  });
+
   it("loads the file named by CONFIG_PATH", () => {
     const dir = mkdtempSync(join(tmpdir(), "cfg-"));
     const file = join(dir, "config.json");

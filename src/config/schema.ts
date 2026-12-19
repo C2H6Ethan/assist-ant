@@ -4,40 +4,48 @@ const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "expected HH:MM");
 const url = z.url();
 const positiveInt = z.number().int().positive();
 
+const isTimeZone = (value: string): boolean => {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Every setting has a default, so an empty file is a working setup. */
 export const configSchema = z.strictObject({
-  ownerTelegramId: positiveInt,
-  services: z.strictObject({
-    sonarrUrl: url,
-    radarrUrl: url,
-    runnerUrl: url,
-  }),
-  models: z.strictObject({
-    home: z.string().min(1),
-    web: z.string().min(1),
-    reflect: z.string().min(1),
-  }),
-  paths: z.strictObject({
-    dataDir: z.string().min(1),
-    stacksDir: z.string().min(1),
-    authoredSkillsDir: z.string().min(1),
-  }),
-  limits: z.strictObject({
-    maxTurnsHome: positiveInt,
-    maxTurnsWeb: positiveInt,
-    maxTurnsReflect: positiveInt,
-    maxBudgetUsdPerRequest: z.number().positive(),
-    maxBudgetUsdReflect: z.number().positive(),
-    maxBudgetUsdWeb: z.number().positive().default(1),
-    dailyWebTasks: positiveInt.default(20),
-    dailyRequestCap: positiveInt,
-    maxFacts: positiveInt,
-    maxLearnedSkills: positiveInt,
-  }),
-  schedule: z.strictObject({
-    reflectionTime: hhmm,
-    digestDay: z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]),
-    digestTime: hhmm,
-  }),
+  /** Only needed for the Telegram channel. */
+  ownerTelegramId: positiveInt.optional(),
+  models: z
+    .strictObject({
+      home: z.string().min(1).default("claude-haiku-5-5"),
+      web: z.string().min(1).default("claude-sonnet-5-5"),
+      reflect: z.string().min(1).default("claude-haiku-5-5"),
+    })
+    .prefault({}),
+  paths: z.strictObject({ dataDir: z.string().min(1).default("/data") }).prefault({}),
+  limits: z
+    .strictObject({
+      maxTurnsHome: positiveInt.default(10),
+      maxTurnsWeb: positiveInt.default(25),
+      maxTurnsReflect: positiveInt.default(15),
+      maxBudgetUsdPerRequest: z.number().positive().default(0.5),
+      maxBudgetUsdReflect: z.number().positive().default(0.5),
+      maxBudgetUsdWeb: z.number().positive().default(1),
+      dailyWebTasks: positiveInt.default(20),
+      dailyRequestCap: positiveInt.default(100),
+      maxFacts: positiveInt.default(50),
+      maxLearnedSkills: positiveInt.default(30),
+    })
+    .prefault({}),
+  schedule: z
+    .strictObject({
+      reflectionTime: hhmm.default("03:00"),
+      digestDay: z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]).default("sun"),
+      digestTime: hhmm.default("09:00"),
+    })
+    .prefault({}),
   /** Installed connectors: the manifest file, the one host it may call, and where that host is. */
   connectors: z
     .array(
@@ -58,8 +66,8 @@ export const configSchema = z.strictObject({
   dashboard: z
     .strictObject({ port: z.number().int().min(1024).max(65535).default(8787), allowedHosts: z.array(z.string().min(1)).max(10).default([]), ownerTailscaleLogin: z.string().min(1).optional() })
     .prefault({}),
-  timeZone: z.string().min(1),
-  claudeTokenIssued: z.iso.date().nullable(),
+  /** Default: the time zone of the computer (a container usually says UTC, so set it there). */
+  timeZone: z.string().refine(isTimeZone, "not a known time zone, for example Europe/Zurich").default(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
 });
 
 export type Config = z.infer<typeof configSchema>;
