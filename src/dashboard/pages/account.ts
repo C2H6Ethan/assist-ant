@@ -3,18 +3,13 @@ import { notice, pageHead, rowList, section } from "./layout.ts";
 
 export interface AccountView {
   strictMode: boolean;
-  /** A word from RESULT_TEXT, set after pressing a button. */
-  result?: string | undefined;
   /** Set when a form was refused: the text, and which form it belongs to. */
   problem?: { form: "password" | "strict"; text: string } | undefined;
 }
 
-const RESULT_TEXT: Record<string, string> = {};
-
 export function accountPage(view: AccountView, chrome: Chrome): string {
   const passwordProblem = view.problem?.form === "password" ? view.problem.text : undefined;
   const strictProblem = view.problem?.form === "strict" ? notice("error", view.problem.text) : "";
-  const done = view.result && Object.hasOwn(RESULT_TEXT, view.result) ? notice("info", RESULT_TEXT[view.result]!) : "";
   const password = postForm(
     "/account/password",
     chrome.csrf,
@@ -33,9 +28,8 @@ export function accountPage(view: AccountView, chrome: Chrome): string {
     "/account",
     chrome,
     `${pageHead("Login", "Your Dashboard password, and how careful AssistAnt is with changes.")}
-${done}
 ${section("Change password", "You will be logged out everywhere and log in again with the new password.", password)}
-${section("Strict mode", "Normally you confirm changes by voice or in chat. With strict mode on, every change that asks for a phrase also needs a click on the Needs your OK page, so a guest or the TV cannot confirm it.", `${strictProblem}${rowList([
+${section("Strict mode", "Normally you confirm changes by voice or in chat. With strict mode on, a change that asks for a phrase is confirmed with a click on the Needs your OK page instead, so a guest or the TV cannot confirm it.", `${strictProblem}${rowList([
   { label: "Strict mode", state: view.strictMode ? "On" : "Off", hint: view.strictMode ? "Turning it off needs your approval on the Needs your OK page." : "Turning it on takes effect at once." },
 ])}
 ${strict}`)}`,
