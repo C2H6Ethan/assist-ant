@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
 import { writeAtomic } from "../storage/atomic-file.ts";
+import { isNumber, readField } from "../storage/json-file.ts";
 
 export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 const WEEKDAYS: Weekday[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -22,15 +22,7 @@ export interface DigestSender {
 
 /** Sends on the configured weekday and time. The first call only starts the clock; the time of the last digest survives a restart. An empty digest sends nothing but the week is still used up. */
 export function createDigestSender(deps: { day: Weekday; time: string; statePath: string; now: () => number; build: () => string; send: (text: string) => Promise<void> }): DigestSender {
-  const lastSent = (): number | undefined => {
-    if (!existsSync(deps.statePath)) return undefined;
-    try {
-      const value = (JSON.parse(readFileSync(deps.statePath, "utf8")) as { lastSentAt?: unknown }).lastSentAt;
-      return typeof value === "number" ? value : undefined;
-    } catch {
-      return undefined;
-    }
-  };
+  const lastSent = (): number | undefined => readField(deps.statePath, "lastSentAt", isNumber);
   const mark = (): void => writeAtomic(deps.statePath, JSON.stringify({ lastSentAt: deps.now() }));
 
   return {

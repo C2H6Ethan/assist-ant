@@ -7,6 +7,7 @@ import type { SkillStore } from "../skills/store.ts";
 import type { UsageLog } from "../usage/usage.ts";
 import type { WatchStore } from "../watch/store.ts";
 import type { WebHealth } from "../web/health.ts";
+import type { BackupStore } from "../backup/store.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
 import type { History, Knowledge, Overview, Waiting } from "./overview.ts";
 
@@ -28,6 +29,7 @@ export interface ViewSources {
   skills: SkillStore;
   watches: WatchStore;
   changes: ChangeLog;
+  backups: Pick<BackupStore, "list">;
   confirmation: Pick<Confirmation, "awaitingDashboard">;
   dataDir: string;
   now: () => number;
@@ -44,6 +46,10 @@ export function createViews(sources: ViewSources): Views {
         connectors: installs.map((i) => ({ id: i.manifest.id, title: i.manifest.title, reads: i.manifest.reads.length, changes: i.manifest.writes.length })),
         web: { configured: sources.webConfigured, enabled: web.enabled, problems: web.problems },
         requestsToday: { used: usage.today()?.requests ?? 0, limit: sources.dailyRequestCap },
+        backup: (() => {
+          const newest = sources.backups.list()[0];
+          return newest ? { lastAt: newest.at } : {};
+        })(),
         knows: { facts: facts.list().length, skills: skills.list().length, watches: watches.list().length },
       };
     },

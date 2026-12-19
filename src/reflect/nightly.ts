@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
 import { writeAtomic } from "../storage/atomic-file.ts";
+import { isString, readField } from "../storage/json-file.ts";
 
 export interface NightlyJob {
   /** Runs the job when it is the hour, it has not run today, and nothing else is going on. Safe to call often. */
@@ -21,15 +21,7 @@ const dayOf = (ms: number): string => {
 
 export function createNightlyJob(deps: { statePath: string; now: () => number; time: string; isIdle: () => boolean; run: (signal: AbortSignal) => Promise<void> }): NightlyJob {
   let controller: AbortController | undefined;
-  const lastDay = (): string | undefined => {
-    if (!existsSync(deps.statePath)) return undefined;
-    try {
-      const v = (JSON.parse(readFileSync(deps.statePath, "utf8")) as { lastRunDay?: unknown }).lastRunDay;
-      return typeof v === "string" ? v : undefined;
-    } catch {
-      return undefined;
-    }
-  };
+  const lastDay = (): string | undefined => readField(deps.statePath, "lastRunDay", isString);
 
   return {
     async tick() {

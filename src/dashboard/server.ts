@@ -112,7 +112,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
   const open: Record<string, Handler> = { "GET /setup": showSetup, "POST /setup": createLogin, "GET /login": showLogin, "POST /login": logIn };
   const owner: Record<string, Handler> = {
     "POST /logout": logOut,
-    "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), ctx.chrome!)),
+    "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), { now: deps.now(), timeZone: deps.timeZone }, ctx.chrome!)),
     "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
     ...approvalRoutes({ actions: deps.actions, views: deps.views, now: deps.now, record }),
     ...accountRoutes({ auth, strict: deps.strict, propose: deps.actions.propose, record }),

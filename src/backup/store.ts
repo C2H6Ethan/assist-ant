@@ -65,6 +65,8 @@ export function createBackupStore({ dataDir, now, timeZone }: BackupStoreDeps): 
     folder,
     list,
     create(kind = "manual") {
+      // An automatic backup first makes room by removing the automatic ones beyond the newest 7, so it ends with 8 and the cap cannot block it.
+      if (kind === "auto") for (const old of list().filter((b) => b.auto).slice(KEEP_AUTO - 1)) rmSync(join(folder, old.name), { force: true });
       if (list().length >= MAX_BACKUPS) throw new Error(`There are already ${MAX_BACKUPS} backups. Delete old ones in the backup folder first.`);
       mkdirSync(folder, { recursive: true, mode: 0o700 });
       const day = dayIn(now(), timeZone);
@@ -73,7 +75,6 @@ export function createBackupStore({ dataDir, now, timeZone }: BackupStoreDeps): 
       for (let n = 2; existsSync(join(folder, name)); n++) name = `${stem}-${n}.backup`;
       createBackup(dataDir, join(folder, name), { now });
       utimesSync(join(folder, name), now() / 1000, now() / 1000); // the list shows when it was made, by the same clock as everything else
-      if (kind === "auto") for (const old of list().filter((b) => b.auto).slice(KEEP_AUTO)) rmSync(join(folder, old.name), { force: true });
       return { name, bytes: regularFile(join(folder, name))?.size ?? 0 };
     },
     restore(name) {

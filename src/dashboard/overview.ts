@@ -6,6 +6,8 @@ export interface Overview {
   web: { configured: boolean; enabled: boolean; problems: string[] };
   requestsToday: { used: number; limit: number };
   knows: { facts: number; skills: number; watches: number };
+  /** When the newest backup was made, if there is one (ms since the epoch). */
+  backup: { lastAt?: number };
 }
 
 /** What the assistant knows and does on its own, for the read-only "What it knows" page. Newest first. */

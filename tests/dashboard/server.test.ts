@@ -46,6 +46,7 @@ const OVERVIEW: Overview = {
   web: { configured: true, enabled: true, problems: [] },
   requestsToday: { used: 12, limit: 100 },
   knows: { facts: 34, skills: 6, watches: 2 },
+  backup: { lastAt: NOW - 2 * 86_400_000 },
 };
 
 const PASSWORD = "a long enough password";
@@ -220,6 +221,25 @@ describe("dashboard: connecting Claude", () => {
   });
 });
 
+describe("dashboard: home backup row", () => {
+  const home = async (backup: Overview["backup"]) => {
+    const { go, signUp } = await start({ overview: { ...OVERVIEW, backup } });
+    return (await go("/", { cookie: await signUp() })).text();
+  };
+
+  it("says when the last backup was, without alarm while it is recent", async () => {
+    const html = await home({ lastAt: NOW - 2 * 86_400_000 });
+    expect(html).toContain("2 days ago");
+    expect(html).not.toContain("Back up now");
+  });
+
+  it("raises a problem when the last backup is old or there is none", async () => {
+    expect(await home({ lastAt: NOW - 12 * 86_400_000 })).toContain("12 days ago");
+    expect(await home({ lastAt: NOW - 12 * 86_400_000 })).toContain("Back up now");
+    expect(await home({})).toContain("No backup yet");
+  });
+});
+
 describe("dashboard: home and connectors", () => {
   it("opens on Home after logging in, and Home says where Claude, connectors, web search, requests and memory stand", async () => {
     const { go, signUp } = await start({ connected: true });
@@ -235,7 +255,7 @@ describe("dashboard: home and connectors", () => {
     expect(html).toContain("Daily limit reached");
     const rows = [...html.matchAll(/<span class="k">([^<]+)<\/span>/g)].map((m) => m[1]);
     expect(rows.slice(0, 3)).toEqual(["Claude", "Web search", "Requests today"]); // problems first, in their usual order
-    expect(rows.slice(3)).toEqual(["Connectors", "What it knows"]);
+    expect(rows.slice(3)).toEqual(["Connectors", "Backup", "What it knows"]);
   });
 
   it("says when web search is not set up, without calling it a failure", async () => {

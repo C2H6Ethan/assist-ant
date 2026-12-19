@@ -272,6 +272,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     isOn: autoBackupSwitch.isOn,
     statePath: join(dataDir, "auto-backup-state.json"),
     now: Date.now,
+    onSuccess: (name) => audit.record({ kind: "backup", op: "auto_backup", outcome: "ok", detail: { name } }),
     onFailure: (message) => audit.record({ kind: "backup", op: "auto_backup", outcome: "failed", detail: { reason: message } }),
   });
   let digestTimer: NodeJS.Timeout | undefined;
@@ -301,6 +302,6 @@ export async function createApp(options: AppOptions): Promise<App> {
     backups,
     strict,
     autoBackup: autoBackupSwitch,
-    views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, confirmation, dataDir, now: Date.now }),
+    views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, backups, confirmation, dataDir, now: Date.now }),
   };
 }

@@ -17,3 +17,21 @@ export function readJson<T>(path: string, fallback: T): T {
     return fallback;
   }
 }
+
+/**
+ * One field of a small JSON state file, or undefined when the file is missing, damaged, or the field is not of the expected kind.
+ * Unlike readJson it never moves a damaged file aside: for time stamps and switches a bad file just means "no value yet".
+ */
+export function readField<T>(path: string, key: string, isValid: (value: unknown) => value is T): T | undefined {
+  if (!existsSync(path)) return undefined;
+  try {
+    const value = (JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown> | null)?.[key];
+    return isValid(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const isNumber = (value: unknown): value is number => typeof value === "number";
+export const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+export const isString = (value: unknown): value is string => typeof value === "string";

@@ -1,8 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
 import { writeAtomic } from "../storage/atomic-file.ts";
+import { isBoolean, isNumber, readField } from "../storage/json-file.ts";
 import type { BackupStore } from "./store.ts";
 
-const WEEK_MS = 7 * 86_400_000;
+const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
 
 export interface AutoBackupSwitch {
   isOn(): boolean;
@@ -11,16 +12,7 @@ export interface AutoBackupSwitch {
 
 /** Whether the weekly backup runs. On until the owner turns it off; a file that cannot be read means on. */
 export function createAutoBackupSwitch(path: string): AutoBackupSwitch {
-  const read = (): boolean => {
-    if (!existsSync(path)) return true;
-    try {
-      const value = (JSON.parse(readFileSync(path, "utf8")) as { autoBackup?: unknown } | null)?.autoBackup;
-      return typeof value === "boolean" ? value : true;
-    } catch {
-      return true;
-    }
-  };
-  let on = read();
+  let on = readField(path, "autoBackup", isBoolean) ?? true;
   return {
     isOn: () => on,
     set(next) {
@@ -42,26 +34,22 @@ export interface AutoBackupDeps {
   now: () => number;
   /** A plain sentence about why a backup could not be made. */
   onFailure: (message: string) => void;
+  onSuccess?: (name: string) => void;
 }
 
 /** The weekly backup. The time of the try is written down before it starts, so a failure is retried next week, not every minute. */
 export function createAutoBackup(deps: AutoBackupDeps): AutoBackup {
-  const lastTry = (): number => {
-    if (!existsSync(deps.statePath)) return 0;
-    try {
-      const value = (JSON.parse(readFileSync(deps.statePath, "utf8")) as { lastTry?: unknown } | null)?.lastTry;
-      return typeof value === "number" ? value : 0;
-    } catch {
-      return 0;
-    }
-  };
+  const lastTry = (): number => readField(deps.statePath, "lastTry", isNumber) ?? 0;
   return {
     async tick() {
       if (!deps.isOn() || deps.now() - lastTry() < WEEK_MS) return;
       writeAtomic(deps.statePath, JSON.stringify({ lastTry: deps.now() }));
       try {
-        deps.store.create("auto");
+        const made = deps.store.create("auto");
+        deps.onSuccess?.(made.name);
       } catch (error) {
+        // A failed try is repeated the next day, not after a whole week without a backup.
+        writeAtomic(deps.statePath, JSON.stringify({ lastTry: deps.now() - WEEK_MS + DAY_MS }));
         deps.onFailure(error instanceof Error ? error.message : "The weekly backup could not be made.");
       }
     },

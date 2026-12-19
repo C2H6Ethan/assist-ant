@@ -63,17 +63,37 @@ describe("weekly automatic backup", () => {
     expect(names).not.toContain("assistant-2026-12-01-auto.backup"); // the oldest automatic one went
   });
 
-  it("a failed backup is reported, not thrown, and tried again next week not every minute", async () => {
+  it("a failed backup is reported, not thrown, and tried again the next day, not every minute", async () => {
     const { job, store, failures, advance, dir } = rig();
     for (let i = 0; i < 60; i++) store.create(); // the folder is full
     await job.tick();
     expect(failures).toHaveLength(1);
     await job.tick();
     expect(failures).toHaveLength(1);
-    advance(8 * DAY);
+    advance(DAY);
     await job.tick();
-    expect(failures).toHaveLength(2);
+    expect(failures).toHaveLength(2); // retried the next day
     expect(dir).toBeTruthy();
+  });
+
+  it("an automatic backup still works when the owner's own backups fill the folder up to the last places", async () => {
+    const { job, store, advance } = rig();
+    for (let week = 0; week < 8; week++) {
+      await job.tick();
+      advance(7 * DAY);
+    }
+    for (let i = 0; i < 52; i++) store.create();
+    await job.tick(); // 8 automatic + 52 own = 60: the oldest automatic one makes room
+    expect(store.list().filter((b) => b.auto)).toHaveLength(8);
+    expect(store.list()).toHaveLength(60);
+  });
+
+  it("tells when a backup was made", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "auto-ok-"));
+    const made: string[] = [];
+    const job = createAutoBackup({ store: { create: () => ({ name: "assistant-x-auto.backup", bytes: 1 }) }, isOn: () => true, statePath: join(dir, "s.json"), now: () => 1_000_000_000, onFailure: () => {}, onSuccess: (n) => made.push(n) });
+    await job.tick();
+    expect(made).toEqual(["assistant-x-auto.backup"]);
   });
 
   it("the switch is on until the owner turns it off, and stays as set", () => {
