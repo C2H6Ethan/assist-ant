@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { AuditLog } from "../audit/log.ts";
 import type { PackEngine } from "../packs/engine.ts";
 
@@ -17,6 +18,8 @@ export interface ToolOutput {
 export interface ToolDefinition {
   name: string;
   description: string;
+  /** The arguments the model may pass, as a zod shape. */
+  inputShape: z.ZodRawShape;
   handler(args: Record<string, unknown>): Promise<ToolOutput>;
 }
 
@@ -30,6 +33,11 @@ export function packReadTool({ engine, session, audit }: PackReadDeps): ToolDefi
   return {
     name: "pack_read",
     description: "Run a read operation of an installed pack. Use the operation index in the system prompt.",
+    inputShape: {
+      pack: z.string().describe("Pack id, the part of the index line before the dot"),
+      op: z.string().describe("Operation id, the part after the dot"),
+      params: z.record(z.string(), z.unknown()).optional().describe("Parameters of the operation"),
+    },
     async handler(args) {
       const pack = String(args["pack"] ?? "");
       const op = String(args["op"] ?? "");

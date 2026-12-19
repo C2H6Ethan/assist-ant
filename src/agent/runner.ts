@@ -1,0 +1,113 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
+import type { AuditLog } from "../audit/log.ts";
+import type { AgentRequest, AgentResult, AgentRunner } from "../core/agent-runner.ts";
+import { createToolGate, type ToolDefinition } from "./tools.ts";
+
+const SERVER_NAME = "nas";
+
+export interface ClaudeAgentRunnerOptions {
+  model: string;
+  maxTurns: number;
+  maxBudgetUsd: number;
+  systemPrompt: string;
+  /** The only tools the model gets, offered as one in-process tool server. */
+  tools: ToolDefinition[];
+  audit: AuditLog;
+  /** A folder the agent process may use for its own session files. */
+  workDir: string;
+  /** Extra environment for the agent process: the Claude credential or a test API address. */
+  env: Record<string, string>;
+}
+
+/**
+ * Runs the home agent through the Claude Agent SDK. The model gets no built-in tools
+ * (`tools: []`), reads no settings files, and a deny hook that blocks on failure lets
+ * through only the tools given here (design.md, Agent runner and profiles).
+ */
+export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): AgentRunner {
+  mkdirSync(join(options.workDir, "cwd"), { recursive: true, mode: 0o700 });
+  const fullNames = options.tools.map((t) => `mcp__${SERVER_NAME}__${t.name}`);
+  const gate = createToolGate(fullNames, options.audit);
+
+  return {
+    async run(req: AgentRequest): Promise<AgentResult> {
+      const abort = new AbortController();
+      req.signal.addEventListener("abort", () => abort.abort(), { once: true });
+      const server = createSdkMcpServer({
+        name: SERVER_NAME,
+        tools: options.tools.map((t) =>
+          tool(t.name, t.description, t.inputShape, async (args) => {
+            const out = await t.handler(args as Record<string, unknown>);
+            return { content: [{ type: "text" as const, text: out.text }], isError: out.isError };
+          }),
+        ),
+      });
+      let text = "";
+      let sessionId = req.sessionId ?? "";
+      let error: string | undefined;
+      try {
+        for await (const msg of query({
+          prompt: req.prompt,
+          options: {
+            model: options.model,
+            systemPrompt: options.systemPrompt,
+            tools: [],
+            settingSources: [],
+            permissionMode: "dontAsk",
+            allowedTools: fullNames,
+            mcpServers: { [SERVER_NAME]: server },
+            hooks: {
+              PreToolUse: [
+                {
+                  onFailure: "block",
+                  hooks: [
+                    async (input) => {
+                      const decision = await gate({
+                        hook_event_name: "PreToolUse",
+                        tool_name: "tool_name" in input ? String(input.tool_name) : "",
+                        tool_input: "tool_input" in input ? input.tool_input : undefined,
+                        tool_use_id: "tool_use_id" in input ? String(input.tool_use_id) : "",
+                      });
+                      return {
+                        hookSpecificOutput: {
+                          hookEventName: "PreToolUse" as const,
+                          permissionDecision: decision.decision,
+                          ...(decision.reason ? { permissionDecisionReason: decision.reason } : {}),
+                        },
+                      };
+                    },
+                  ],
+                },
+              ],
+            },
+            maxTurns: options.maxTurns,
+            maxBudgetUsd: options.maxBudgetUsd,
+            persistSession: true,
+            ...(req.sessionId ? { resume: req.sessionId } : {}),
+            abortController: abort,
+            cwd: join(options.workDir, "cwd"),
+            // An explicit environment: the agent process does not inherit ours.
+            env: {
+              PATH: process.env["PATH"] ?? "",
+              HOME: options.workDir,
+              CLAUDE_CONFIG_DIR: join(options.workDir, "config"),
+              ...options.env,
+            },
+          },
+        })) {
+          if (msg.type === "result") {
+            sessionId = msg.session_id;
+            if (msg.subtype === "success") text = msg.result;
+            else error = msg.subtype;
+          }
+        }
+      } catch (e) {
+        // Only the kind of failure is kept: the message could carry a credential.
+        error = e instanceof Error ? e.name : "error";
+      }
+      return { text, sessionId, ...(error ? { error } : {}) };
+    },
+  };
+}

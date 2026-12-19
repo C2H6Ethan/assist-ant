@@ -1,0 +1,108 @@
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createAuditLog } from "../../src/audit/log.ts";
+import { createClaudeAgentRunner } from "../../src/agent/runner.ts";
+import { createSession, packReadTool } from "../../src/agent/tools.ts";
+import { homeSystemPrompt } from "../../src/agent/prompt.ts";
+import { json, setup } from "../packs/engine-kit.ts";
+import { startFakeMessagesApi } from "./fake-messages-api.ts";
+import type { FakeMessagesApi, Turn } from "./fake-messages-api.ts";
+
+let dir: string;
+let api: FakeMessagesApi | undefined;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "runner-"));
+});
+afterEach(async () => {
+  await api?.close();
+  api = undefined;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function build(script: Turn[], respond = () => json({ id: 7, title: "Groceries" })) {
+  api = await startFakeMessagesApi(script);
+  const kit = setup({ respond });
+  const session = createSession();
+  const auditPath = join(dir, "audit.jsonl");
+  const audit = createAuditLog(auditPath);
+  const runner = createClaudeAgentRunner({
+    model: "claude-haiku-5-5",
+    maxTurns: 4,
+    maxBudgetUsd: 1,
+    systemPrompt: homeSystemPrompt({ operationIndex: kit.engine.index() }),
+    tools: [packReadTool({ engine: kit.engine, session, audit })],
+    audit,
+    workDir: join(dir, "work"),
+    env: { ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "test-key", DISABLE_TELEMETRY: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1" },
+  });
+  const run = (prompt: string, sessionId?: string) =>
+    runner.run({ profile: "home", prompt, ...(sessionId ? { sessionId } : {}), signal: new AbortController().signal });
+  return { run, kit, session, auditPath, api };
+}
+const toolNames = (body: Record<string, unknown> | undefined) => ((body?.["tools"] ?? []) as { name: string }[]).map((t) => t.name).filter((n) => n !== "DeferredToolPlaceholder");
+
+describe("ClaudeAgentRunner (real SDK, fake Messages API)", () => {
+  it("answers, and offers the model only pack_read, with the operation index in the system prompt", async () => {
+    const { run, api: fake } = await build([{ text: "Hello" }]);
+    const result = await run("hi");
+    expect(result).toMatchObject({ text: "Hello" });
+    expect(result.error).toBeUndefined();
+    expect(result.sessionId).toMatch(/\S+/);
+    const first = fake.turnRequests()[0];
+    expect(toolNames(first)).toEqual(["mcp__nas__pack_read"]);
+    expect(JSON.stringify(first?.["system"])).toContain("notes.get_note(id: integer, required)");
+  }, 60_000);
+
+  it("runs pack_read through the engine and gives the result back to the model", async () => {
+    const { run, kit, session, api: fake } = await build([
+      { toolUse: { name: "mcp__nas__pack_read", input: { pack: "notes", op: "get_note", params: { id: 7 } } } },
+      { text: "Your note is Groceries" },
+    ]);
+    const result = await run("show note 7");
+    expect(result.text).toBe("Your note is Groceries");
+    expect(kit.requests).toHaveLength(1);
+    expect(JSON.stringify(fake.turnRequests()[1]?.["messages"])).toContain("Groceries");
+    expect(session.tainted).toBe(false);
+  }, 60_000);
+
+  it("never runs a built-in tool the model asks for, even though none was offered", async () => {
+    const marker = join(dir, "marker");
+    const { run } = await build([
+      { toolUse: { name: "Bash", input: { command: `touch ${marker}` } } },
+      { text: "done" },
+    ]);
+    await run("do something");
+    expect(existsSync(marker)).toBe(false);
+  }, 60_000);
+
+  it("continues an earlier conversation when given its session id", async () => {
+    const { run, api: fake } = await build([{ text: "first answer" }, { text: "second answer" }]);
+    const one = await run("remember the word pineapple");
+    const two = await run("what word?", one.sessionId);
+    expect(two.text).toBe("second answer");
+    expect(JSON.stringify(fake.turnRequests()[1]?.["messages"])).toContain("pineapple");
+  }, 90_000);
+
+  it("stops promptly when told to, and reports an error without throwing", async () => {
+    const gone = await startFakeMessagesApi([]);
+    await gone.close(); // its port now refuses connections, so the request keeps retrying
+    const runner = createClaudeAgentRunner({
+      model: "claude-haiku-5-5",
+      maxTurns: 2,
+      maxBudgetUsd: 1,
+      systemPrompt: "x",
+      tools: [],
+      audit: createAuditLog(join(dir, "a.jsonl")),
+      workDir: join(dir, "work2"),
+      env: { ANTHROPIC_BASE_URL: gone.url, ANTHROPIC_API_KEY: "test-key", DISABLE_TELEMETRY: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
+    });
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 3000);
+    const started = Date.now();
+    const result = await runner.run({ profile: "home", prompt: "hi", signal: controller.signal });
+    expect(result.error).toBeDefined();
+    expect(Date.now() - started).toBeLessThan(20_000);
+  }, 60_000);
+});
