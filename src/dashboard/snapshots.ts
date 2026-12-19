@@ -28,7 +28,7 @@ export interface ViewSources {
   skills: SkillStore;
   watches: WatchStore;
   changes: ChangeLog;
-  confirmation: Pick<Confirmation, "current">;
+  confirmation: Pick<Confirmation, "awaitingDashboard">;
   dataDir: string;
   now: () => number;
 }
@@ -48,7 +48,7 @@ export function createViews(sources: ViewSources): Views {
       };
     },
     waiting() {
-      const action = sources.confirmation.current();
+      const action = sources.confirmation.awaitingDashboard();
       return action ? { id: action.id, summary: action.summary, ...(action.note ? { note: action.note } : {}), where: action.origin, ...(action.room ? { room: action.room } : {}), askedAt: action.createdAt, expiresAt: action.expiresAt } : undefined;
     },
     knowledge: () => ({

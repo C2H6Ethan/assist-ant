@@ -1,11 +1,12 @@
 import { appPage, esc, postForm, type Chrome } from "../html.ts";
 import type { Waiting } from "../overview.ts";
-import { pageHead, section } from "./layout.ts";
+import { notice, pageHead, section } from "./layout.ts";
 
 /** What the owner is told after pressing a button, by the short word in the address. Fixed text only. */
 export const RESULT_TEXT: Record<string, string> = {
   approved: "Done. See History for what happened.",
   denied: "Cancelled. Nothing was changed.",
+  failed: "That did not work. It may be partly done; check History and try again if needed.",
   gone: "That request ran out of time or was already answered, so nothing was changed. Ask AssistAnt again if you still want it.",
 };
 
@@ -13,10 +14,10 @@ const minutes = (ms: number): number => Math.max(0, Math.round(ms / 60_000));
 const where = (w: Waiting): string => (w.where === "voice" ? (w.room ? `You asked in the ${w.room}` : "You asked by voice") : "You asked on Telegram");
 
 export function needsYourOkPage(waiting: Waiting | undefined, result: string | undefined, now: number, chrome: Chrome): string {
-  const done = result && RESULT_TEXT[result] ? `<p class="notice" role="status">${esc(RESULT_TEXT[result]!)}</p>` : "";
+  const done = result && Object.hasOwn(RESULT_TEXT, result) ? notice("info", RESULT_TEXT[result]!) : "";
   const body = waiting
     ? `<div class="group"><div class="row"><span class="k">${esc(waiting.summary)}</span><span class="v"><span class="hint">${esc(where(waiting))} ${minutes(now - waiting.askedAt)} min ago. If you do nothing, it is cancelled in ${minutes(waiting.expiresAt - now)} min.</span>${
-        waiting.note ? `<span class="hint">Note from the assistant: ${esc(waiting.note)}</span>` : ""
+        waiting.note ? `<span class="hint">The assistant says, and it may be wrong: ${esc(waiting.note)}</span>` : ""
       }</span></div></div>
 <div class="decide">
 ${postForm("/needs-your-ok/approve", chrome.csrf, `<input type="hidden" name="id" value="${esc(waiting.id)}">`, { label: "Approve" })}

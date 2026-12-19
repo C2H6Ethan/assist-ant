@@ -1,4 +1,4 @@
-import { createReadStream, statSync } from "node:fs";
+import { createReadStream, fstatSync, openSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 export interface Reply {
@@ -24,13 +24,20 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 export function send(res: ServerResponse, reply: Reply): void {
   if (reply.file) {
+    // Open first: a file that vanished or cannot be read becomes a plain answer, and a later read error closes the connection instead of stopping the program.
+    let fd: number;
+    try {
+      fd = openSync(reply.file.path, "r");
+    } catch {
+      return send(res, plain(404, "There is no such backup."));
+    }
     res.writeHead(reply.status, {
       ...SECURITY_HEADERS,
       "content-type": "application/octet-stream",
       "content-disposition": `attachment; filename="${reply.file.name}"`,
-      "content-length": String(statSync(reply.file.path).size),
+      "content-length": String(fstatSync(fd).size),
     });
-    createReadStream(reply.file.path).pipe(res);
+    createReadStream("", { fd }).on("error", () => res.destroy()).pipe(res);
     return;
   }
   res.writeHead(reply.status, {

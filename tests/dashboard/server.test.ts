@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -51,7 +51,7 @@ const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting } = {}) {
+async function start(over: { connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
@@ -67,7 +67,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
   const backups = createBackupStore({ dataDir, now: () => NOW, timeZone: "Europe/Zurich" });
   const decisions: string[] = [];
   const actions = {
-    approveOnDashboard: async (id: string) => (decisions.push(`approve ${id}`), id === "a1b2" ? { handled: true as const, reply: "Done." } : { handled: false as const }),
+    approveOnDashboard: async (id: string) => (decisions.push(`approve ${id}`), id === "a1b2" ? { handled: true as const, reply: "Done.", ...(over.failing ? { failed: true as const } : {}) } : { handled: false as const }),
     denyOnDashboard: async (id: string) => (decisions.push(`deny ${id}`), { handled: true as const, reply: "Cancelled." }),
   };
   const audited: unknown[] = [];
@@ -294,7 +294,7 @@ describe("dashboard: needs your OK", () => {
   it("shows what waits, who asked and how long is left, with the assistant's note marked as its own", async () => {
     const { go, signUp } = await start({ waiting: { ...WAITING, note: "This also lets it remove files." } });
     const html = await (await go("/needs-your-ok", { cookie: await signUp() })).text();
-    for (const text of ["turn on Sonarr, so I can add and remove shows", "kitchen", "2 min ago", "cancelled in 9 min", "Note from the assistant: This also lets it remove files.", "Approve", "Don&#39;t do it"]) expect(html, text).toContain(text);
+    for (const text of ["turn on Sonarr, so I can add and remove shows", "kitchen", "2 min ago", "cancelled in 9 min", "The assistant says, and it may be wrong: This also lets it remove files.", "Approve", "Don&#39;t do it"]) expect(html, text).toContain(text);
   });
 
   it("says nothing waits, and points to History", async () => {
@@ -321,6 +321,21 @@ describe("dashboard: needs your OK", () => {
     expect(await (await go("/needs-your-ok?result=approved", { cookie })).text()).toContain("Done.");
   });
 
+  it("does not say Done when the approved action failed", async () => {
+    const { go, form, signUp, csrfOf } = await start({ waiting: WAITING, failing: true });
+    const cookie = await signUp();
+    const r = await go("/needs-your-ok/approve", { ...form({ csrf: await csrfOf(cookie, "/needs-your-ok"), id: "a1b2" }), cookie });
+    expect(r.headers.get("location")).toBe("/needs-your-ok?result=failed");
+    expect(await (await go("/needs-your-ok?result=failed", { cookie })).text()).toContain("did not work");
+  });
+
+  it("ignores a result word it does not know, even one that is a property name", async () => {
+    const { go, signUp } = await start();
+    const cookie = await signUp();
+    expect((await go("/needs-your-ok?result=constructor", { cookie })).status).toBe(200);
+    expect((await go("/backup?result=constructor", { cookie })).status).toBe(200);
+  });
+
   it("denies by id", async () => {
     const { go, form, signUp, csrfOf, decisions } = await start({ waiting: WAITING });
     const cookie = await signUp();
@@ -330,10 +345,11 @@ describe("dashboard: needs your OK", () => {
   });
 
   it("says so when the action already ran out of time or was answered elsewhere", async () => {
-    const { go, form, signUp, csrfOf } = await start({ waiting: WAITING });
+    const { go, form, signUp, csrfOf, audited } = await start({ waiting: WAITING });
     const cookie = await signUp();
     const r = await go("/needs-your-ok/approve", { ...form({ csrf: await csrfOf(cookie, "/needs-your-ok"), id: "old-one" }), cookie });
     expect(r.headers.get("location")).toBe("/needs-your-ok?result=gone");
+    expect(audited.some((e) => (e as { outcome: string }).outcome === "nothing_waiting")).toBe(true);
     expect(await (await go("/needs-your-ok?result=gone", { cookie })).text()).toContain("ran out of time");
   });
 
@@ -367,13 +383,14 @@ describe("dashboard: backup", () => {
     expect(backups.list()).toHaveLength(1);
     const html = await (await go("/backup?result=made", { cookie })).text();
     expect(html).toContain("Backup finished");
+    expect(html).toContain("Download it");
     expect(html).toContain("assistant-2026-12-19.backup");
     expect(html).toContain("/backup/download?name=assistant-2026-12-19.backup");
     expect(audited.map((e) => (e as { op: string }).op)).toContain("create_backup");
   });
 
   it("downloads a listed backup as a file, and refuses any other name", async () => {
-    const { go, signUp, backups } = await start();
+    const { go, signUp, backups, audited } = await start();
     const cookie = await signUp();
     const { name } = backups.create();
     const r = await go(`/backup/download?name=${name}`, { cookie });
@@ -382,6 +399,22 @@ describe("dashboard: backup", () => {
     expect(r.headers.get("content-disposition")).toBe(`attachment; filename="${name}"`);
     expect((await r.arrayBuffer()).byteLength).toBeGreaterThan(20);
     for (const bad of ["../facts.md", "facts.md", "%2e%2e%2ffacts.md"]) expect((await go(`/backup/download?name=${bad}`, { cookie })).status, bad).toBe(404);
+    expect(audited.filter((e) => (e as { outcome: string }).outcome === "refused")).toHaveLength(3);
+  });
+
+  it("a download that cannot be read does not stop the server", async () => {
+    const { go, signUp, backups, base } = await start();
+    const cookie = await signUp();
+    const { name } = backups.create();
+    rmSync(backups.pathOf(name)!);
+    expect((await go(`/backup/download?name=${name}`, { cookie })).status).toBe(404);
+    expect((await go("/backup", { cookie })).status).toBe(200);
+    expect(base).toBeTruthy();
+  });
+
+  it("tells that a downloaded backup holds personal details", async () => {
+    const { go, signUp } = await start();
+    expect(await (await go("/backup", { cookie: await signUp() })).text()).toContain("personal details");
   });
 
   it("does not download without logging in", async () => {
@@ -399,13 +432,14 @@ describe("dashboard: backup", () => {
   });
 
   it("says in plain words when it cannot make another backup", async () => {
-    const { go, form, signUp, csrfOf } = await start();
+    const { go, form, signUp, csrfOf, audited } = await start();
     const cookie = await signUp();
     const csrf = await csrfOf(cookie, "/backup");
     for (let i = 0; i < 60; i++) await go("/backup/create", { ...form({ csrf }), cookie });
     const r = await go("/backup/create", { ...form({ csrf }), cookie });
     expect(r.status).toBe(400);
     expect(await r.text()).toContain("already 60 backups");
+    expect(audited.some((e) => (e as { op: string; outcome: string }).op === "create_backup" && (e as { outcome: string }).outcome === "failed")).toBe(true);
   });
 });
 

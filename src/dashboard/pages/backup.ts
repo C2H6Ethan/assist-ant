@@ -1,7 +1,7 @@
 import type { BackupInfo } from "../../backup/store.ts";
 import { appPage, esc, postForm, type Chrome } from "../html.ts";
 import { daysAgo, sizeLabel } from "./format.ts";
-import { pageHead, rowList, section, type Row } from "./layout.ts";
+import { notice, pageHead, rowList, section, type Row } from "./layout.ts";
 
 const RESULT_TEXT: Record<string, string> = { made: "Backup finished." };
 
@@ -21,16 +21,16 @@ const dayText = (at: number, timeZone: string): string => new Date(at).toLocaleD
 export function backupPage(view: BackupView, chrome: Chrome): string {
   const { backups, now, timeZone } = view;
   const latest = backups[0];
-  const notice = view.problem
-    ? `<p class="notice error" role="alert">${esc(view.problem)}</p>`
-    : view.result && RESULT_TEXT[view.result]
-      ? `<p class="notice" role="status">${esc(RESULT_TEXT[view.result]!)}${latest ? ` Saved as ${esc(latest.name)}, ${esc(sizeLabel(latest.bytes))}.` : ""}</p>`
+  const banner = view.problem
+    ? notice("error", view.problem)
+    : view.result && Object.hasOwn(RESULT_TEXT, view.result) && latest
+      ? `${notice("info", `${RESULT_TEXT[view.result]} Saved as ${latest.name}, ${sizeLabel(latest.bytes)}.`)}\n<p><a href="/backup/download?name=${encodeURIComponent(latest.name)}">Download it</a></p>`
       : "";
   const summary: Row[] = [
     latest
       ? { label: "Last backup", state: daysAgo(latest.at, now, timeZone), hint: `${dayText(latest.at, timeZone)}, ${sizeLabel(latest.bytes)}` }
       : { label: "Last backup", state: "No backup yet", hint: "Back up now, so you can go back after a mistake.", problem: true },
-    { label: "What is inside", state: "What it remembers, skills, watches and history", hint: "No passwords or keys. On a new computer you enter them again." },
+    { label: "What is inside", state: "What it remembers, skills, watches and history", hint: "No passwords or keys. On a new computer you enter them again. It does hold personal details, such as an address you told AssistAnt, so keep a downloaded file private." },
     { label: "Saved in", state: view.folder, hint: "A folder on the AssistAnt computer. Download a copy to keep one somewhere else too." },
   ];
   const list = backups.length
@@ -46,7 +46,7 @@ export function backupPage(view: BackupView, chrome: Chrome): string {
     "/backup",
     chrome,
     `${pageHead("Backup", "A backup is a copy of what AssistAnt remembers and has learned, so you can go back after a mistake.")}
-${notice}
+${banner}
 ${rowList(summary)}
 ${postForm("/backup/create", chrome.csrf, "", { label: "Back up now" })}
 ${section("Your backups", backups.length ? "The newest first. To put one back, ask the person who installed AssistAnt (install guide, “Restore a backup”). Restoring from the Dashboard comes later." : "None yet.", list)}`,

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -59,6 +59,16 @@ describe("backup store", () => {
     expect(store.pathOf(made.name)).toBe(join(dataDir, "backups", made.name));
     for (const bad of ["../facts.md", "..%2Ffacts.md", "/etc/passwd", "assistant-2026-12-19.backup/../../facts.md", "facts.md", "", "assistant-2026-12-19.backup\0"]) expect(store.pathOf(bad), bad).toBeUndefined();
     expect(store.pathOf("assistant-2020-01-01.backup")).toBeUndefined(); // well-formed but not there
+  });
+
+  it("does not follow a link or a folder that has a backup's name", () => {
+    const { dataDir, store } = setup();
+    mkdirSync(join(dataDir, "backups"), { recursive: true });
+    symlinkSync(join(dataDir, "facts.md"), join(dataDir, "backups", "assistant-2026-12-01.backup"));
+    symlinkSync(join(dataDir, "nowhere"), join(dataDir, "backups", "assistant-2026-12-02.backup"));
+    mkdirSync(join(dataDir, "backups", "assistant-2026-12-03.backup"));
+    expect(store.list()).toEqual([]);
+    for (const name of ["assistant-2026-12-01.backup", "assistant-2026-12-02.backup", "assistant-2026-12-03.backup"]) expect(store.pathOf(name), name).toBeUndefined();
   });
 
   it("the backup folder and files are private", () => {

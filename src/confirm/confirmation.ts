@@ -63,13 +63,15 @@ export interface OwnerReply {
   confirmationEndedAt?: number;
 }
 
-export type Outcome = { handled: false } | { handled: true; reply?: string };
+export type Outcome = { handled: false } | { handled: true; reply?: string; /** The action ran but did not work. */ failed?: true };
 
 export type ProposeResult = { ok: true; action: PendingAction } | { ok: false; error: string };
 
 export interface Confirmation {
   propose(input: ProposalInput): ProposeResult;
   current(): PendingAction | undefined;
+  /** The waiting action, only when it may be answered on the Dashboard: tier 3 always, tier 2 in strict mode. */
+  awaitingDashboard(): PendingAction | undefined;
   /** The text to send or speak for the current action. */
   confirmationText(channel: "telegram" | "voice", room?: string): string;
   /** The owner's next message while an action may be waiting. */
@@ -156,9 +158,9 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
     clear(); // cleared before running, so a second confirmation cannot run it again
     try {
       const result = await deps.executor.run(action);
-      return { handled: true, reply: result.ok ? result.message : "That did not work. Nothing was changed." };
+      return result.ok ? { handled: true, reply: result.message } : { handled: true, reply: "That did not work. Nothing was changed.", failed: true };
     } catch {
-      return { handled: true, reply: "That did not work. It may be partly done; please check." };
+      return { handled: true, reply: "That did not work. It may be partly done; please check.", failed: true };
     }
   };
 
@@ -212,6 +214,11 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
     current() {
       sweep();
       return pending;
+    },
+
+    awaitingDashboard() {
+      sweep();
+      return pending && dashboardOnly(pending) ? pending : undefined;
     },
 
     confirmationText(channel) {
@@ -284,12 +291,15 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
 
     async approveOnDashboard(id) {
       sweep();
-      if (!pending || pending.id !== id) return { handled: false };
+      // The tier table decides where an action may be answered: tier 1 and 2 by voice or chat (the Dashboard only in strict mode), tier 3 on the Dashboard.
+      if (!pending || pending.id !== id || !dashboardOnly(pending)) return { handled: false };
       return run(pending);
     },
 
     async denyOnDashboard(id) {
-      if (pending?.id === id) settle("denied");
+      sweep();
+      if (pending?.id !== id) return { handled: false };
+      settle("denied");
       return { handled: true, reply: "Cancelled." };
     },
 

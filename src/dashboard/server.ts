@@ -4,16 +4,16 @@ import type { AuditLog } from "../audit/log.ts";
 import type { BackupStore } from "../backup/store.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
 import type { Auth } from "./auth.ts";
-import type { Chrome } from "./html.ts";
-import { cookie, hostName, isSecure, page, plain, queryValue, readCookie, readForm, redirect, send, sentFromThisPage, type Form, type Reply } from "./http.ts";
+import { cookie, hostName, isSecure, page, plain, queryValue, readCookie, readForm, redirect, send, sentFromThisPage, type Reply } from "./http.ts";
 import type { Views } from "./snapshots.ts";
 import { loginPage, setupPage } from "./pages/auth.ts";
-import { backupPage } from "./pages/backup.ts";
 import { claudePage, KEY_START, type ClaudeKind, type ClaudeStatus } from "./pages/claude.ts";
 import { connectorsPage } from "./pages/connectors.ts";
 import { historyPage } from "./pages/history.ts";
 import { homePage } from "./pages/home.ts";
-import { needsYourOkPage } from "./pages/needs-your-ok.ts";
+import { approvalRoutes } from "./routes/approvals.ts";
+import { backupRoutes } from "./routes/backup.ts";
+import type { Context, Handler } from "./routes/context.ts";
 import { whatItKnowsPage } from "./pages/what-it-knows.ts";
 
 export type { ClaudeKind } from "./pages/claude.ts";
@@ -48,16 +48,6 @@ const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 const KEY_SHAPE = /^[A-Za-z0-9_-]{30,512}$/;
 const WEEK = 7 * 24 * 60 * 60;
 const YEAR = 365 * 24 * 60 * 60;
-
-/** What one request knows once the guards have passed. */
-interface Context {
-  req: IncomingMessage;
-  form: Form;
-  secure: boolean;
-  sessionId?: string;
-  chrome?: Chrome;
-}
-type Handler = (ctx: Context) => Reply | Promise<Reply>;
 
 /** The Dashboard's request handler. It holds no state of its own; sessions and the login live in `auth`. */
 export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res: ServerResponse) => void {
@@ -114,44 +104,13 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     return redirect("/claude");
   };
 
-  const showNeedsYourOk: Handler = (ctx) => page(200, needsYourOkPage(deps.views.waiting(), queryValue(ctx.req, "result"), deps.now(), ctx.chrome!));
-  const decide = (verb: "approve" | "deny"): Handler => async (ctx) => {
-    const id = ctx.form["id"] ?? "";
-    record(`${verb}_action`, "ok", { id });
-    const outcome = await (verb === "approve" ? deps.actions.approveOnDashboard(id) : deps.actions.denyOnDashboard(id));
-    return redirect(`/needs-your-ok?result=${outcome.handled ? (verb === "approve" ? "approved" : "denied") : "gone"}`);
-  };
-
-  const backupView = (ctx: Context, extra: { result?: string; problem?: string } = {}) => ({ backups: deps.backups.list(), folder: deps.backups.folder, now: deps.now(), timeZone: deps.timeZone, result: queryValue(ctx.req, "result"), ...extra });
-  const showBackup: Handler = (ctx) => page(200, backupPage(backupView(ctx), ctx.chrome!));
-  const createBackup: Handler = (ctx) => {
-    try {
-      const made = deps.backups.create();
-      record("create_backup", "ok", { name: made.name });
-    } catch (error) {
-      return page(400, backupPage(backupView(ctx, { problem: error instanceof Error ? error.message : "The backup could not be made." }), ctx.chrome!));
-    }
-    return redirect("/backup?result=made");
-  };
-  const downloadBackup: Handler = (ctx) => {
-    const name = queryValue(ctx.req, "name") ?? "";
-    const path = deps.backups.pathOf(name);
-    if (!path) return plain(404, "There is no such backup.");
-    record("download_backup", "ok", { name });
-    return { status: 200, file: { path, name } };
-  };
-
   const open: Record<string, Handler> = { "GET /setup": showSetup, "POST /setup": createLogin, "GET /login": showLogin, "POST /login": logIn };
   const owner: Record<string, Handler> = {
     "POST /logout": logOut,
     "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), ctx.chrome!)),
     "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
-    "GET /needs-your-ok": showNeedsYourOk,
-    "POST /needs-your-ok/approve": decide("approve"),
-    "POST /needs-your-ok/deny": decide("deny"),
-    "GET /backup": showBackup,
-    "POST /backup/create": createBackup,
-    "GET /backup/download": downloadBackup,
+    ...approvalRoutes({ actions: deps.actions, views: deps.views, now: deps.now, record }),
+    ...backupRoutes({ backups: deps.backups, now: deps.now, timeZone: deps.timeZone, record }),
     "GET /history": (ctx) => page(200, historyPage(deps.views.history(), deps.now(), deps.timeZone, ctx.chrome!)),
     "GET /connectors": (ctx) => page(200, connectorsPage(deps.views.overview(), ctx.chrome!)),
     "GET /claude": showClaude,
@@ -198,6 +157,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
   return (req, res) => {
     route(req)
       .catch((): Reply => plain(500, "Something went wrong. Please try again."))
-      .then((reply) => send(res, reply));
+      .then((reply) => send(res, reply))
+      .catch(() => res.destroy());
   };
 }

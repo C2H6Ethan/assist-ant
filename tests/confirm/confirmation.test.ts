@@ -276,6 +276,54 @@ describe("dashboard", () => {
     expect(ran).toHaveLength(0);
   });
 
+  it("does not run a tier 1 or tier 2 action by id: those are answered by voice or chat unless strict mode is on", async () => {
+    for (const input of [add(), del()]) {
+      confirmation.propose(input);
+      const id = confirmation.current()!.id;
+      expect((await confirmation.approveOnDashboard(id)).handled).toBe(false);
+      expect(ran).toHaveLength(0);
+      expect(confirmation.current()?.id).toBe(id); // still waiting for the owner's real answer
+      await confirmation.denyOnDashboard(id); // clear it for the next round
+    }
+  });
+
+  it("tells which waiting action needs the Dashboard: tier 3 always, tier 2 only in strict mode, never tier 1", () => {
+    confirmation.propose(add());
+    expect(confirmation.awaitingDashboard()).toBeUndefined();
+    confirmation.cancel("test");
+    confirmation.propose(del());
+    expect(confirmation.awaitingDashboard()).toBeUndefined();
+    confirmation.cancel("test");
+    confirmation.setStrictMode(true);
+    confirmation.propose(del());
+    expect(confirmation.awaitingDashboard()?.kind).toBe("sonarr.delete_series");
+    confirmation.cancel("test");
+    confirmation.setStrictMode(false);
+    confirmation.propose(add({ baseTier: 3 }));
+    expect(confirmation.awaitingDashboard()?.tier).toBe(3);
+  });
+
+  it("refusing an id that is not waiting says so, and changes nothing", async () => {
+    confirmation.propose(add({ baseTier: 3 }));
+    expect((await confirmation.denyOnDashboard("not-the-one")).handled).toBe(false);
+    expect(confirmation.current()).toBeDefined();
+  });
+
+  it("refusing an action that already ran out of time does not count as a refusal", async () => {
+    const settled: string[] = [];
+    const c = createConfirmation({ now: () => now, newId: () => "s1", executor: { run: async () => ({ ok: true, message: "x" }) }, onSettled: (_a, how) => void settled.push(how) });
+    c.propose(add({ baseTier: 3 }));
+    now += 11 * 60_000;
+    expect((await c.denyOnDashboard("s1")).handled).toBe(false);
+    expect(settled).toEqual(["expired"]);
+  });
+
+  it("says when an approved action failed, so the Dashboard does not claim it is done", async () => {
+    const c = createConfirmation({ now: () => now, newId: () => "f1", executor: { run: async () => ({ ok: false, message: "x" }) } });
+    c.propose(add({ baseTier: 3 }));
+    expect(await c.approveOnDashboard("f1")).toMatchObject({ handled: true, failed: true });
+  });
+
   it("expires a tier 3 action after 10 minutes", async () => {
     confirmation.propose(add({ baseTier: 3 }));
     const id = confirmation.current()!.id;

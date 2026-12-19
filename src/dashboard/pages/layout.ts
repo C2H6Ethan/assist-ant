@@ -24,3 +24,7 @@ export const section = (title: string, intro: string, inner: string): string => 
 
 /** Rows one under the other. */
 export const rowList = (rows: Row[]): string => `<div class="group">\n${rows.map(rowHtml).join("\n")}\n</div>`;
+
+/** A short message at the top of a page: what just happened, or what went wrong. */
+export const notice = (kind: "info" | "error", text: string): string =>
+  kind === "error" ? `<p class="notice error" role="alert">${esc(text)}</p>` : `<p class="notice" role="status">${esc(text)}</p>`;

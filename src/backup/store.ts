@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, statSync, utimesSync } from "node:fs";
+import { existsSync, lstatSync, type Stats, mkdirSync, readdirSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { dayIn } from "../text/day.ts";
 import { createBackup } from "./backup.ts";
@@ -21,6 +21,16 @@ export interface BackupStore {
   folder: string;
 }
 
+/** A regular file only: a link or a folder with a backup's name is not a backup. */
+const regularFile = (path: string): Stats | undefined => {
+  try {
+    const info = lstatSync(path);
+    return info.isFile() ? info : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const NAME = /^assistant-\d{4}-\d{2}-\d{2}(-\d+)?\.backup$/;
 const MAX_BACKUPS = 60;
 
@@ -37,9 +47,9 @@ export function createBackupStore({ dataDir, now, timeZone }: BackupStoreDeps): 
     if (!existsSync(folder)) return [];
     return readdirSync(folder)
       .filter((name) => NAME.test(name))
-      .map((name) => {
-        const info = statSync(join(folder, name));
-        return { name, bytes: info.size, at: info.mtimeMs };
+      .flatMap((name) => {
+        const info = regularFile(join(folder, name));
+        return info ? [{ name, bytes: info.size, at: info.mtimeMs }] : [];
       })
       .sort((a, b) => b.at - a.at || b.name.localeCompare(a.name));
   };
@@ -55,8 +65,8 @@ export function createBackupStore({ dataDir, now, timeZone }: BackupStoreDeps): 
       for (let n = 2; existsSync(join(folder, name)); n++) name = `assistant-${day}-${n}.backup`;
       createBackup(dataDir, join(folder, name), { now });
       utimesSync(join(folder, name), now() / 1000, now() / 1000); // the list shows when it was made, by the same clock as everything else
-      return { name, bytes: statSync(join(folder, name)).size };
+      return { name, bytes: regularFile(join(folder, name))?.size ?? 0 };
     },
-    pathOf: (name) => (NAME.test(name) && existsSync(join(folder, name)) ? join(folder, name) : undefined),
+    pathOf: (name) => (NAME.test(name) && regularFile(join(folder, name)) ? join(folder, name) : undefined),
   };
 }

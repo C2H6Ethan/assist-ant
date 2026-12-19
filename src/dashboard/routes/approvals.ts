@@ -1,0 +1,32 @@
+import type { Confirmation } from "../../confirm/confirmation.ts";
+import { page, queryValue, redirect } from "../http.ts";
+import { needsYourOkPage } from "../pages/needs-your-ok.ts";
+import type { Views } from "../snapshots.ts";
+import type { Handler, Record, Routes } from "./context.ts";
+
+export interface ApprovalDeps {
+  actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard">;
+  views: Pick<Views, "waiting">;
+  now: () => number;
+  record: Record;
+}
+
+/** The page that shows the one waiting change, and the two buttons that answer it by id. */
+export function approvalRoutes(deps: ApprovalDeps): Routes {
+  const { record } = deps;
+  const showNeedsYourOk: Handler = (ctx) => page(200, needsYourOkPage(deps.views.waiting(), queryValue(ctx.req, "result"), deps.now(), ctx.chrome!));
+  const decide = (verb: "approve" | "deny"): Handler => async (ctx) => {
+    const id = ctx.form["id"] ?? "";
+    const outcome = await (verb === "approve" ? deps.actions.approveOnDashboard(id) : deps.actions.denyOnDashboard(id));
+    // The action's own result is audited by the core; this line says who asked and whether anything was waiting. A log that cannot be written must not hide a change that already happened.
+    try {
+      record(`${verb}_action`, !outcome.handled ? "nothing_waiting" : outcome.failed ? "failed" : "ok", { id });
+    } catch {
+      // see above
+    }
+    const word = !outcome.handled ? "gone" : verb === "deny" ? "denied" : outcome.failed ? "failed" : "approved";
+    return redirect(`/needs-your-ok?result=${word}`);
+  };
+
+  return { "GET /needs-your-ok": showNeedsYourOk, "POST /needs-your-ok/approve": decide("approve"), "POST /needs-your-ok/deny": decide("deny") };
+}
