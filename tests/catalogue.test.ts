@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createPackEngine } from "../src/packs/engine.ts";
+import { createPackEngine, createPackWriter, type HttpRequest } from "../src/packs/engine.ts";
 import { parseManifest } from "../src/packs/manifest.ts";
 
 const dir = join(import.meta.dirname, "..", "catalogue");
@@ -58,5 +58,68 @@ describe("catalogue packs", () => {
       expect(JSON.stringify(result.data)).not.toContain("apiKeyHint");
       expect(String((result.data as { overview: string }).overview).length).toBeLessThanOrEqual(501);
     }
+  });
+
+  describe("write operations", () => {
+    const answers = (req: HttpRequest) => {
+      const body = (x: unknown) => ({ status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify(x) });
+      const path = req.url.pathname;
+      if (path.endsWith("/qualityprofile")) return body([{ id: 4, name: "HD-720p" }, { id: 6, name: "Ultra-HD" }]);
+      if (path.endsWith("/rootfolder")) return body([{ id: 1, path: "/data/media/tv", freeSpace: 5 }]);
+      if (path.endsWith("/series/lookup")) return body([{ title: "Severance", year: 2022, tvdbId: 371980 }]);
+      if (/\/series\/\d+$/.test(path) && req.method === "GET") return body({ id: 12, title: "Severance" });
+      return body({});
+    };
+    const rig = () => {
+      const manifest = load("sonarr.json");
+      const requests: HttpRequest[] = [];
+      const deps = {
+        installs: [{ manifest, baseUrl: "http://sonarr.lan:8989", network: "lan" as const, allowedAddresses: ["192.168.1.5"] }],
+        secrets: { get: () => "k".repeat(32), allValues: () => ["k".repeat(32)] },
+        resolve: async () => ["192.168.1.5"],
+        http: async (req: HttpRequest) => (requests.push(req), answers(req)),
+      };
+      return { engine: createPackEngine(deps), writer: createPackWriter(deps), requests };
+    };
+
+    it.each(files)("%s: every remove is destructive, needs the delete phrase and fixes the file choice", (file) => {
+      const removes = load(file).writes.filter((w) => w.method === "DELETE");
+      expect(removes).toHaveLength(2);
+      for (const w of removes) {
+        expect(w).toMatchObject({ destructive: true, risk: 2, phraseKind: "delete" });
+        expect(Object.keys(w.params)).toEqual(["id"]);
+        expect(w.fixed.query).toHaveProperty("deleteFiles");
+      }
+      expect(removes.map((w) => w.fixed.query?.["deleteFiles"]).sort()).toEqual([false, true]);
+    });
+
+    it("adds a show: quality and folder come from live lists, the title from the lookup", async () => {
+      const { engine, writer, requests } = rig();
+      const prepared = await engine.prepareWrite({ pack: "sonarr", op: "add_series", params: { tvdbId: 371980, qualityProfileId: 4, rootFolderPath: "/data/media/tv" } });
+      expect(prepared).toMatchObject({ ok: true, prepared: { summary: "add the show Severance with quality HD-720p in /data/media/tv and search for it", baseTier: 1 } });
+      if (!prepared.ok) return;
+      await writer.execute({ ...prepared.prepared, fills: prepared.prepared.fills });
+      const post = requests.find((r) => r.method === "POST")!;
+      expect(JSON.parse(post.body!)).toEqual({
+        tvdbId: 371980, qualityProfileId: 4, rootFolderPath: "/data/media/tv", title: "Severance",
+        monitored: true, seasonFolder: true, addOptions: { searchForMissingEpisodes: true },
+      });
+    });
+
+    it("refuses a quality profile that does not exist and names the real ones", async () => {
+      const { engine } = rig();
+      const result = await engine.prepareWrite({ pack: "sonarr", op: "add_series", params: { tvdbId: 371980, qualityProfileId: 99, rootFolderPath: "/data/media/tv" } });
+      expect(!result.ok && result.error).toContain("HD-720p");
+    });
+
+    it("removes a show keeping files: the readback names the show from Sonarr, and the request keeps the files", async () => {
+      const { engine, writer, requests } = rig();
+      const prepared = await engine.prepareWrite({ pack: "sonarr", op: "remove_series_keep_files", params: { id: 12 } });
+      expect(prepared).toMatchObject({ ok: true, prepared: { summary: "remove Severance from Sonarr but keep its files on disk", baseTier: 2, destructive: true } });
+      if (!prepared.ok) return;
+      await writer.execute(prepared.prepared);
+      const del = requests.find((r) => r.method === "DELETE")!;
+      expect(del.url.pathname + del.url.search).toBe("/api/v3/series/12?deleteFiles=false&addImportListExclusion=true");
+    });
   });
 });

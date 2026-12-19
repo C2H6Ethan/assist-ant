@@ -191,5 +191,140 @@
       ],
       "untrusted": []
     }
+  ],
+  "writes": [
+    {
+      "id": "add_series",
+      "description": "Add a show to the library and search for its episodes. Pick quality profile and root folder from the live lists.",
+      "method": "POST",
+      "path": "/api/v3/series",
+      "params": {
+        "tvdbId": {
+          "type": "integer",
+          "in": "body",
+          "required": true,
+          "min": 1
+        },
+        "qualityProfileId": {
+          "type": "integer",
+          "in": "body",
+          "required": true,
+          "min": 1
+        },
+        "rootFolderPath": {
+          "type": "string",
+          "in": "body",
+          "required": true,
+          "maxLength": 200
+        }
+      },
+      "fixed": {
+        "body": {
+          "monitored": true,
+          "seasonFolder": true,
+          "addOptions": {
+            "searchForMissingEpisodes": true
+          }
+        }
+      },
+      "checks": [
+        {
+          "kind": "oneOf",
+          "param": "qualityProfileId",
+          "read": "quality_profiles",
+          "valuePath": "id",
+          "labelPath": "name"
+        },
+        {
+          "kind": "oneOf",
+          "param": "rootFolderPath",
+          "read": "root_folders",
+          "valuePath": "path",
+          "labelPath": "path"
+        },
+        {
+          "kind": "fill",
+          "name": "title",
+          "read": "lookup_series",
+          "readParams": {
+            "term": "tvdb:{tvdbId}"
+          },
+          "path": "title",
+          "intoBody": true
+        }
+      ],
+      "readback": "add the show {title} with quality {qualityProfileId.label} in {rootFolderPath.label} and search for it",
+      "risk": 1
+    },
+    {
+      "id": "remove_series_keep_files",
+      "description": "Remove the show from the library, keeping the files on disk. Never re-added automatically.",
+      "method": "DELETE",
+      "path": "/api/v3/series/{id}",
+      "params": {
+        "id": {
+          "type": "integer",
+          "in": "path",
+          "required": true,
+          "min": 1
+        }
+      },
+      "fixed": {
+        "query": {
+          "deleteFiles": false,
+          "addImportListExclusion": true
+        }
+      },
+      "checks": [
+        {
+          "kind": "fill",
+          "name": "title",
+          "read": "get_series",
+          "readParams": {
+            "id": "{id}"
+          },
+          "path": "title"
+        }
+      ],
+      "readback": "remove {title} from Sonarr but keep its files on disk",
+      "risk": 2,
+      "destructive": true,
+      "phraseKind": "delete"
+    },
+    {
+      "id": "remove_series_delete_files",
+      "description": "Remove the show from the library and delete its files from disk. Never re-added automatically.",
+      "method": "DELETE",
+      "path": "/api/v3/series/{id}",
+      "params": {
+        "id": {
+          "type": "integer",
+          "in": "path",
+          "required": true,
+          "min": 1
+        }
+      },
+      "fixed": {
+        "query": {
+          "deleteFiles": true,
+          "addImportListExclusion": true
+        }
+      },
+      "checks": [
+        {
+          "kind": "fill",
+          "name": "title",
+          "read": "get_series",
+          "readParams": {
+            "id": "{id}"
+          },
+          "path": "title"
+        }
+      ],
+      "readback": "remove {title} from Sonarr and delete its files from disk",
+      "risk": 2,
+      "destructive": true,
+      "phraseKind": "delete"
+    }
   ]
 }

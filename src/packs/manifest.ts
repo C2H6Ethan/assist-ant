@@ -79,7 +79,12 @@ const writeOperation = z.strictObject({
   path: z.string().regex(/^\/(?!\/)[A-Za-z0-9_\-./{}]*$/, "a path starting with a single /"),
   params: z.record(secretName, param),
   /** Values the model cannot change (such as `deleteFiles`). Always sent as written here. */
-  fixed: z.strictObject({ query: z.record(secretName, primitive).optional(), body: z.record(secretName, primitive).optional() }).default({}),
+  fixed: z
+    .strictObject({
+      query: z.record(secretName, primitive).optional(),
+      body: z.record(secretName, z.union([primitive, z.record(z.string(), primitive)])).optional(),
+    })
+    .default({}),
   checks: z.array(check).default([]),
   /** What will happen, to be read aloud after "I will". `{param}`, `{param.label}` and `{fillName}`. */
   readback: z.string().min(1).max(300),
