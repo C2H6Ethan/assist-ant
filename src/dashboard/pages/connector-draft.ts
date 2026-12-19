@@ -4,12 +4,19 @@ import { pageHead, rowList } from "./layout.ts";
 
 type Draft = NonNullable<CatalogueEntry["draft"]>;
 
+/** What a change sends: method, path, what the model fills in and what the draft fixed. */
+const sends = (w: Draft["all"]["writes"][number]): string => {
+  const given = Object.keys(w.params);
+  const fixed = Object.entries({ ...w.fixed.query, ...w.fixed.body }).map(([key, value]) => `${key}=${JSON.stringify(value)}`);
+  return [`${w.method} ${w.path}`, ...(given.length ? [`you give: ${given.join(", ")}`] : []), ...(fixed.length ? [`always: ${fixed.join(", ")}`] : [])].join(". ");
+};
+
 /** Every request a drafted connector could make, as code would send it, and which of them are allowed. */
 export function draftRequests(entry: CatalogueEntry, draft: Draft): string {
   const reads = draft.all.reads.map((r) => ({ label: r.description, state: "Without asking.", hint: `${r.method} ${r.path}` }));
   const writes = draft.all.writes.map((w) => {
     const allowed = draft.allowedWrites.includes(w.id);
-    return { label: w.description, state: allowed ? "Allowed, after your set phrase." : "Off.", hint: `${w.method} ${w.path}` };
+    return { label: w.description, state: allowed ? "Allowed, after your set phrase." : "Off.", hint: sends(w) };
   });
   return rowList([...reads, ...writes]);
 }
@@ -31,14 +38,14 @@ export const allowLinks = (entry: CatalogueEntry, draft: Draft): string =>
     .map((w) => `<p class="after"><a href="/connectors/allow?app=${encodeURIComponent(entry.id)}&amp;write=${encodeURIComponent(w.id)}">Allow “${esc(w.description)}”</a></p>`)
     .join("\n");
 
-export function allowPage(entry: CatalogueEntry, write: { id: string; description: string; method: string; path: string }, baseUrl: string, chrome: Chrome): string {
+export function allowPage(entry: CatalogueEntry, write: Draft["all"]["writes"][number], baseUrl: string, chrome: Chrome): string {
   return appPage(
     `Allow a change`,
     "/connectors",
     chrome,
     `<a class="back" href="/connectors/detail?app=${encodeURIComponent(entry.id)}">${esc(entry.name)}</a>
 ${pageHead(`Allow “${write.description}”?`, "Every time, AssistAnt says what it will send and waits for your set phrase.")}
-${rowList([{ label: "Sends", state: `${write.method} ${baseUrl.replace(/\/$/, "")}${write.path}` }])}
+${rowList([{ label: "Sends", state: sends(write), hint: `To ${baseUrl}` }])}
 ${postForm("/connectors/allow", chrome.csrf, `<input type="hidden" name="app" value="${esc(entry.id)}"><input type="hidden" name="write" value="${esc(write.id)}">`, { label: "Allow it" })}
 <p class="after"><a href="/connectors/detail?app=${encodeURIComponent(entry.id)}">Cancel</a></p>`,
   );

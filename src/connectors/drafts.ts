@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { squash } from "../text/squash.ts";
 import { writeAtomic } from "../storage/atomic-file.ts";
 import { parseAppAddress } from "./egress.ts";
 import { parseManifest, type Manifest } from "./manifest.ts";
@@ -24,12 +25,23 @@ export interface Drafts {
 
 const MAX_READS = 20;
 const MAX_WRITES = 10;
+const MAX_DRAFTS = 30;
 
-/** What code decides for a drafted connector, whatever the draft says: every answer is outside text, every change needs a set phrase. */
+/** What code decides for a drafted connector, whatever the draft says: words stay on one line, every answer is outside text, every change needs a set phrase. */
 const tighten = (manifest: Manifest): Manifest => ({
   ...manifest,
-  reads: manifest.reads.map((read) => ({ ...read, untrusted: [...new Set([...read.untrusted, ...read.keep])] })),
-  writes: manifest.writes.map((write) => ({ ...write, risk: 2 as const, phraseKind: write.phraseKind ?? (write.method === "DELETE" ? "delete" : "generic") })),
+  title: squash(manifest.title),
+  ...(manifest.name ? { name: squash(manifest.name) } : {}),
+  ...(manifest.summary ? { summary: squash(manifest.summary) } : {}),
+  ...(manifest.keyHelp ? { keyHelp: squash(manifest.keyHelp) } : {}),
+  reads: manifest.reads.map((read) => ({ ...read, description: squash(read.description), untrusted: [...new Set([...read.untrusted, ...read.keep])] })),
+  writes: manifest.writes.map((write) => ({
+    ...write,
+    description: squash(write.description),
+    confirmationText: squash(write.confirmationText),
+    risk: 2 as const,
+    phraseKind: write.method === "DELETE" ? ("delete" as const) : (write.phraseKind ?? ("generic" as const)),
+  })),
 });
 
 function problems(input: unknown, baseUrl: string, taken: ReadonlySet<string>): { manifest: Manifest } | { errors: string[] } {
@@ -85,6 +97,7 @@ export function createDrafts(deps: DraftsDeps): Drafts {
       const checked = problems(input, baseUrl, taken);
       if ("errors" in checked) return { ok: false, errors: checked.errors };
       if (deps.inUse?.(checked.manifest.id)) return { ok: false, errors: [`"${checked.manifest.id}" is already added or waiting for approval. The owner removes it first, on the Dashboard`] };
+      if (!drafts.has(checked.manifest.id) && drafts.size >= MAX_DRAFTS) return { ok: false, errors: [`there are already ${MAX_DRAFTS} drafts. The owner deletes one first, on the Dashboard`] };
       keep({ manifest: checked.manifest, baseUrl, allowedWrites: [] });
       return { ok: true, id: checked.manifest.id };
     },

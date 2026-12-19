@@ -16,6 +16,8 @@ export interface InstallRecord {
   allowedAddresses?: string[] | undefined;
   timeoutMs?: number | undefined;
   enabled: boolean;
+  /** The record belongs to a drafted connector, so it never applies to a shipped one of the same name. */
+  drafted?: boolean | undefined;
 }
 
 export interface CatalogueEntry {
@@ -47,6 +49,8 @@ export interface InstallStore {
   update(id: string, change: Partial<Pick<InstallRecord, "baseUrl" | "network" | "allowedAddresses">>): Done;
   setEnabled(id: string, enabled: boolean): Done;
   remove(id: string): Done;
+  /** Drops a record whose connector is gone, so it cannot come back to life with a new one of that name. True when there was one. */
+  discardLeftover(id: string): boolean;
 }
 
 export interface InstallStoreDeps {
@@ -115,7 +119,10 @@ export function createInstallStore(deps: InstallStoreDeps): InstallStore {
   };
   let all = load();
   /** A record whose connector is gone (a deleted draft) stays in the file but counts for nothing. */
-  const current = (): InstallRecord[] => all.filter((r) => known(r.id) !== undefined);
+  const current = (): InstallRecord[] => all.filter((r) => {
+    const entry = known(r.id);
+    return entry !== undefined && (r.drafted === true) === (entry.draft !== undefined);
+  });
   const save = (next: InstallRecord[]): void => {
     writeAtomic(deps.file, JSON.stringify({ installed: next }, null, 2));
     all = next;
@@ -146,7 +153,7 @@ export function createInstallStore(deps: InstallStoreDeps): InstallStore {
       if (pinnedIds.has(record.id) || (existing && existing.enabled)) return { ok: false, error: "That app is already added." };
       const problem = problemWith(record);
       if (problem) return { ok: false, error: problem };
-      save([...all.filter((r) => r.id !== record.id), { id: record.id, baseUrl: record.baseUrl, network: record.network, ...(record.allowedAddresses ? { allowedAddresses: record.allowedAddresses } : {}), ...(record.timeoutMs ? { timeoutMs: record.timeoutMs } : {}), enabled: record.enabled }]);
+      save([...all.filter((r) => r.id !== record.id), { id: record.id, baseUrl: record.baseUrl, network: record.network, ...(record.allowedAddresses ? { allowedAddresses: record.allowedAddresses } : {}), ...(record.timeoutMs ? { timeoutMs: record.timeoutMs } : {}), enabled: record.enabled, ...(known(record.id)!.draft ? { drafted: true } : {}) }]);
       return { ok: true };
     },
 
@@ -166,6 +173,12 @@ export function createInstallStore(deps: InstallStoreDeps): InstallStore {
       if (!find(id)) return { ok: false, error: "That app is not added." };
       save(all.map((r) => (r.id === id ? { ...r, enabled } : r)));
       return { ok: true };
+    },
+
+    discardLeftover(id) {
+      if (current().some((r) => r.id === id) || !all.some((r) => r.id === id)) return false;
+      save(all.filter((r) => r.id !== id));
+      return true;
     },
 
     remove(id) {

@@ -168,8 +168,12 @@ export function createConnectorEngine(deps: ConnectorEngineDeps): ConnectorEngin
         if (suffix === "label") return plain(labels[base] ?? "");
         return plain(fills[base] ?? String(checked.values[base] ?? ""));
       });
-      // Built by code from the request itself, so a drafted sentence cannot hide where it goes.
-      const request = () => `${op.method} ${new URL(install.baseUrl).host}${op.path.replace(/\{([^}]+)\}/g, (_, key: string) => plain(String(checked.values[key] ?? "")))}`;
+      // Built by code from the request itself, so a drafted sentence cannot hide where it goes or what it adds.
+      const request = () => {
+        const path = op.path.replace(/\{([^}]+)\}/g, (_, key: string) => plain(String(checked.values[key] ?? "")));
+        const fixed = Object.entries({ ...op.fixed.query, ...op.fixed.body }).map(([key, value]) => `${key}=${plain(JSON.stringify(value))}`);
+        return `${op.method} ${new URL(install.baseUrl).host}${path}${fixed.length ? `, always with ${fixed.join(", ")}` : ""}`;
+      };
       const summary = install.showRequest ? `${sentence} (this sends ${request()})` : sentence;
       return {
         ok: true,

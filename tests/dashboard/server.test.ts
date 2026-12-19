@@ -1184,7 +1184,7 @@ describe("dashboard: connectors the assistant drafted", () => {
     const { get, post, drafts, turnOnDirectly } = await open();
     turnOnDirectly();
     expect(await get("/connectors/detail?app=weather")).toContain("/connectors/allow?app=weather&amp;write=report");
-    expect(await get("/connectors/allow?app=weather&write=report")).toContain("POST https://api.example.com/v1/reports");
+    expect(await get("/connectors/allow?app=weather&write=report")).toContain("POST /v1/reports");
     expect(drafts.usable("weather")!.writes).toEqual([]);
     await post("/connectors/allow", { app: "weather", write: "report" });
     expect(drafts.usable("weather")!.writes.map((w) => w.id)).toEqual(["report"]);

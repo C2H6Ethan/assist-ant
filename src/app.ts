@@ -111,7 +111,10 @@ export async function createApp(options: AppOptions): Promise<App> {
     dir: join(dataDir, "drafts"),
     taken: shipped.catalogue().map((c) => c.id),
     // Asked only when a draft is written, long after both of these exist.
-    inUse: (id) => installStore.records().some((r) => r.id === id) || (confirmation.current()?.kind === TURN_ON_KIND && confirmation.current()?.params["id"] === id),
+    inUse: (id) => {
+      if (installStore.discardLeftover(id)) secrets.removeConnector(id); // its draft was lost: the old key must not meet a new one
+      return installStore.records().some((r) => r.id === id) || (confirmation.current()?.kind === TURN_ON_KIND && confirmation.current()?.params["id"] === id);
+    },
   });
   const installStore = createInstallStore({ file: join(dataDir, "connectors.json"), catalogueDir: CATALOGUE_DIR, configured: loadInstalls(config.connectors), drafts });
   const installs = installStore.installs;

@@ -115,6 +115,14 @@ describe("a connector nobody reviewed", () => {
   it("shows the request as code would send it, whatever the drafted sentence says", async () => {
     const { engine } = setup({ respond: routes, install: { showRequest: true } });
     const result = await engine.prepareWrite({ connector: "notes", op: "delete_note_purge", params: { id: 7 } });
-    expect(result.ok && result.prepared.summary).toContain("(this sends DELETE notes.lan:8080/api/notes/7)");
+    expect(result.ok && result.prepared.summary).toContain("(this sends DELETE notes.lan:8080/api/notes/7, always with purge=true)");
+  });
+});
+
+describe("a connector nobody reviewed, with values fixed in its manifest", () => {
+  it("shows them too", async () => {
+    const { engine } = setup({ respond: routes, install: { showRequest: true } });
+    const result = await engine.prepareWrite({ connector: "notes", op: "delete_note_purge", params: { id: 7 } });
+    expect(result.ok && result.prepared.summary).toContain("purge=true");
   });
 });
