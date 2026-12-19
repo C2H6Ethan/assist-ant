@@ -1,4 +1,4 @@
-import { abilitiesOf } from "../../connectors/abilities.ts";
+import { abilitiesHtml } from "./abilities.ts";
 import { destinationWords, requestWords } from "../../connectors/manifest.ts";
 import type { SetupField } from "../../connectors/setup.ts";
 import type { CatalogueEntry } from "../../connectors/install-store.ts";
@@ -37,7 +37,7 @@ export function setupConnectorPage(entry: CatalogueEntry, values: SetupValues, c
     `${back}
 ${pageHead(`Set up ${entry.name}`, entry.manifest.auth.type === "none" ? "AssistAnt checks it before anything is turned on." : "AssistAnt checks both before anything is turned on.")}
 ${other}
-${entry.draft ? draftWarning(entry, entry.draft.baseUrl) : ""}
+${entry.draft ? draftWarning : ""}
 ${postForm("/connectors/setup", chrome.csrf, fields, { label: "Check and continue" })}
 <p class="after"><a href="/connectors/add">Cancel</a></p>
 ${entry.draft ? deleteDraftForm(entry, chrome) : ""}`,
@@ -48,20 +48,20 @@ ${entry.draft ? deleteDraftForm(entry, chrome) : ""}`,
 export function turnOnPage(entry: CatalogueEntry, address: string, allowedAddresses: string[] | undefined, chrome: Chrome, failed: readonly { description: string; problem: string }[] = [], values: Record<string, string> = {}): string {
   const to = destinationWords(entry.manifest, values);
   const request = requestWords(entry.manifest, address, values);
-  const abilities = abilitiesOf(entry.manifest);
   return appPage(
     `Turn on ${entry.name}`,
     "/connectors",
     chrome,
     `${back}
-${pageHead(`Turn on ${entry.name}?`, `AssistAnt reached ${entry.name}${entry.manifest.auth.type === "none" ? "" : " and the key works"}. Once on, it can do these things:`)}
+${pageHead(`Turn on ${entry.name}?`, `It works. Turned on, AssistAnt can use ${entry.name} like this.`)}
 ${failed.length ? `<p class="notice error" role="alert">These did not work when tried: ${esc(failed.map((f) => `${f.description} (${f.problem})`).join("; "))}. You can still turn it on, or ask AssistAnt to fix the connector first.</p>` : ""}
-${rowList(abilities.map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) })))}
-${to ? `<p class="hint">Set to ${esc(to)}.</p>` : ""}
-${request ? `<p class="hint">Messages are sent with ${esc(request)}.</p>` : ""}
-<p class="hint">AssistAnt will use ${esc(entry.name)} at ${esc(address)}${allowedAddresses ? `, and only at ${esc(allowedAddresses.join(", "))}` : ""}. ${entry.manifest.auth.type === "none" ? "" : "The key you entered is saved and sent only there."} It is saved as off, so you can also turn it on later.</p>
-<p class="hint">Turning it on needs your approval on the Needs your OK page. You can turn it off later on ${esc(entry.name)}’s page.</p>
+${abilitiesHtml(entry)}
+${rowList([
+  ...(to ? [{ label: "Messages go to", state: to, ...(request ? { hint: request } : {}) }] : request ? [{ label: "Messages are sent with", state: request }] : []),
+  { label: "Address", state: address, ...(allowedAddresses ? { hint: `Only at ${allowedAddresses.join(", ")}.` } : {}) },
+  ...(entry.manifest.auth.type === "none" ? [] : [{ label: "Key", state: "Sent only to this address" }]),
+])}
 ${postForm("/connectors/turn-on", chrome.csrf, `<input type="hidden" name="app" value="${esc(entry.id)}">`, { label: `Turn on ${entry.name}` })}
-<p class="after"><a href="/connectors/add">Cancel</a></p>`,
+<p class="after"><a href="/connectors">Not now</a></p>`,
   );
 }

@@ -81,8 +81,9 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
       if (!first.ok) return refuse(`That read did not work: ${first.error}`);
       if (first.tainted) session.tainted = true;
       const current = extractPath(first.data, watch.path);
-      if (current === undefined) return refuse("The answer has no value at that path. Read it with connector_read and choose the path again.");
-      const value = typeof current === "number" || typeof current === "boolean" || (typeof current === "string" && WORD.test(current)) ? String(current) : "text";
+      // Waiting for something to appear (a date not announced yet) is what "exists" is for.
+      if (current === undefined && condition.kind !== "exists") return refuse("The answer has no value at that path. Read it with connector_read and choose the path again, or use the condition exists to wait for it to appear.");
+      const value = current === undefined || current === null ? "not there yet" : typeof current === "number" || typeof current === "boolean" || (typeof current === "string" && WORD.test(current)) ? String(current) : "text";
       // The owner hears the parameters exactly as they will run, so a long one is refused instead of shortened.
       const readsWith = Object.keys(watch.target.params).length ? JSON.stringify(watch.target.params) : "";
       if (readsWith.length > MAX_PARAMS_READBACK) return refuse("Not set up: the parameters are too long to read out. Use shorter ones.");

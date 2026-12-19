@@ -325,3 +325,18 @@ describe("a watch that cannot read", () => {
     expect(told).toEqual([expect.stringContaining("cannot read")]);
   });
 });
+
+describe("waiting for something that is not announced yet", () => {
+  it("says nothing while it is missing or empty, does not break, and tells when it appears", async () => {
+    const store = createWatchStore(join(mkdtempSync(join(tmpdir(), "yet-")), "watches.json"));
+    store.add({ name: "next episode", target: { connector: "tv", op: "show", params: {} }, path: "next.date", condition: { kind: "exists" }, everyMinutes: 15 });
+    const answers = [{}, { next: { date: null } }, { next: { date: "2027-03-01" } }];
+    let now = Date.now();
+    const told: string[] = [];
+    const runner = createWatchRunner({ store, now: () => now, maxReadsPerDay: 99, read: async () => ({ ok: true, data: answers.shift() ?? {}, tainted: false }), notify: async (t) => void told.push(t) });
+    for (let i = 0; i < 2; i++) { await runner.tick(); now += 16 * 60_000; }
+    expect(told).toEqual([]);
+    await runner.tick();
+    expect(told).toHaveLength(1);
+  });
+});

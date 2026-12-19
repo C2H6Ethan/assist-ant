@@ -1,11 +1,10 @@
-import { abilitiesOf } from "../../connectors/abilities.ts";
+import { abilitiesHtml } from "./abilities.ts";
 import type { CheckResult } from "../../connectors/check.ts";
 import type { CatalogueEntry, InstallRow } from "../../connectors/install-store.ts";
 import { appPage, esc, field, postForm, type Chrome } from "../html.ts";
-import { draftRequests } from "./connector-draft.ts";
 import { notice, pageHead, rowList, section, type Row } from "./layout.ts";
 
-const RESULT_TEXT: Record<string, string> = { key_saved: "Key saved. The app is working again." };
+const RESULT_TEXT: Record<string, string> = { key_saved: "Key saved. The app is working again.", on: "It is on. Ask AssistAnt to use it.", address_changed: "Address changed." };
 const link = (path: string, entry: CatalogueEntry): string => `${path}?app=${encodeURIComponent(entry.id)}`;
 const back = (entry: CatalogueEntry): string => `<a class="back" href="/connectors/detail?app=${encodeURIComponent(entry.id)}">${esc(entry.name)}</a>`;
 const hidden = (entry: CatalogueEntry): string => `<input type="hidden" name="app" value="${esc(entry.id)}">`;
@@ -63,8 +62,8 @@ ${pageHead(entry.name, entry.summary)}
 ${done}
 ${rowList(rows)}
 ${actions}
-${entry.draft ? section("What it can do", "", draftRequests(entry)) : section("What it can do", "", rowList(abilitiesOf(entry.manifest).map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) }))))}
-${notes ? section("Notes", "Written at night from calls that failed or worked. The assistant reads them before it uses this connector again.", `<p class="notes">${esc(notes)}</p>${postForm("/connectors/delete-notes", chrome.csrf, `<input type="hidden" name="app" value="${esc(entry.id)}">`, { label: "Delete notes", primary: false })}`) : ""}`,
+${section("What it can do", "", abilitiesHtml(entry))}
+${notes ? section("Notes", "How to call this service: learned when it was set up and from later use. AssistAnt reads this before using it.", `<p class="notes">${esc(notes)}</p>${postForm("/connectors/delete-notes", chrome.csrf, `<input type="hidden" name="app" value="${esc(entry.id)}">`, { label: "Delete notes", primary: false })}`) : ""}`,
   );
 }
 
@@ -110,7 +109,7 @@ export function addressPage(entry: CatalogueEntry, current: string, problem: str
     "/connectors",
     chrome,
     `${back(entry)}
-${pageHead(`${entry.name} address`, "AssistAnt checks the new address with the saved key. Changing the address needs your approval on the Needs your OK page.")}
+${pageHead(`${entry.name} address`, "AssistAnt checks the new address with the saved key. The saved key is then sent to the new address.")}
 ${postForm("/connectors/address", chrome.csrf, `${hidden(entry)}\n${field({ name: "address", label: "Address", hint: `For example ${entry.exampleAddress}`, value: current, ...(problem ? { error: problem } : {}) }, "address")}`, { label: "Check and continue" })}
 <p class="after"><a href="/connectors/detail?app=${encodeURIComponent(entry.id)}">Cancel</a></p>`,
   );

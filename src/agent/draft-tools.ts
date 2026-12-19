@@ -157,7 +157,7 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
       const sends = draft.manifest.writes.some((w) => w.sends !== undefined);
       const boxes = [...(draft.manifest.asked ?? []).map((a) => a.label), ...(draft.manifest.auth.type === "none" ? [] : ["the key"])];
       const enter = boxes.length ? ` The set-up page there has these boxes, so say no other way to enter them: ${boxes.join(", ")}.` : "";
-      return ok(`Draft saved.${enter} Tell the owner in one short sentence, without numbered steps, to check it and turn it on under Connectors, Add a connector (the Dashboard also shows a button for it). ${sends ? "Once on, it sends them messages without asking; any other change is confirmed every time." : "Once on, anything that changes something is confirmed every time."}`);
+      return ok(`Draft saved.${enter} Tell the owner in one short sentence that it is ready to set up on the Dashboard. No steps and no menu names: the Dashboard shows a button for it. ${sends ? "Once on, it sends them messages without asking; any other change is confirmed every time." : "Once on, anything that changes something is confirmed every time."}`);
     },
   };
 }

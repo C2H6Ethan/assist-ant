@@ -317,10 +317,26 @@ code { white-space: nowrap; }
 .decide .form { margin: 0; }
 .decide .actions { margin-top: 0; }
 
+.waiting { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: var(--s4) 0; max-width: 40rem; }
+.waiting p { margin: 0 0 var(--s2); }
+.waiting .what { overflow-wrap: anywhere; }
+.settings-apart { margin-top: var(--s8); padding-top: var(--s5); border-top: 1px solid var(--line); }
+.abilities { border-top: 1px solid var(--line); margin-bottom: var(--s5); max-width: 40rem; }
+.abilities h3 { font-size: 0.875rem; font-weight: 600; color: var(--text-2); margin: var(--s4) 0 var(--s2); }
+.abilities ul { margin: 0; padding-left: 1.2em; list-style: disc; }
+.abilities li { margin-bottom: var(--s2); overflow-wrap: anywhere; }
+.abilities details { margin-top: var(--s4); }
 .after { margin-top: var(--s4); }
 
 .transcript > li > span:last-child { white-space: pre-wrap; overflow-wrap: anywhere; }
 .talk .form { margin-top: var(--s6); }
+/* The message box stays at the bottom of the window while the chat scrolls above it. */
+.composer { position: sticky; bottom: 0; background: var(--bg); padding: var(--s3) 0 var(--s5); }
+.talk .composer .form { margin: 0; display: flex; align-items: flex-end; gap: var(--s3); }
+.composer .field { flex: 1; margin: 0; }
+.composer .actions { margin: 0; }
+.talk-new { display: flex; justify-content: flex-end; margin-top: var(--s4); }
+.talk .talk-new .form, .talk-new .actions { margin: 0; }
 /* The state and its Stop button are one line: none of the spacing of a form or a notice of its own. */
 .talk .talk-row { margin-top: var(--s4); }
 .talk-row .form, .talk-row .actions, .talk-row .notice { margin: 0; }

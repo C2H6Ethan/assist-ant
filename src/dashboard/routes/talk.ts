@@ -15,5 +15,9 @@ export function talkRoutes(talk: Talk): Routes {
     talk.say("/stop");
     return redirect("/talk");
   };
-  return { "GET /talk": show, "POST /talk": send, "POST /talk/stop": stop };
+  const fresh: Handler = () => {
+    talk.say("/new");
+    return redirect("/talk");
+  };
+  return { "POST /talk/new": fresh, "GET /talk": show, "POST /talk": send, "POST /talk/stop": stop };
 }

@@ -41,7 +41,7 @@ const shell = (title: string, body: string, refreshSeconds?: number): string => 
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">${refreshSeconds === undefined ? "" : `\n<meta http-equiv="refresh" content="${refreshSeconds}">`}
+<meta name="viewport" content="width=device-width, initial-scale=1">${refreshSeconds === undefined ? "" : `\n<noscript><meta http-equiv="refresh" content="${refreshSeconds}"></noscript>`}
 <title>${esc(title)} · AssistAnt</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">

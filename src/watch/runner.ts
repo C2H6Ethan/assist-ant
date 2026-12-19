@@ -71,6 +71,8 @@ export function createWatchRunner(deps: {
       return;
     }
     const value = extractPath(answer.data, "web" in target ? "value" : w.path);
+    // For "exists", a missing value is the normal state until it appears.
+    if ((value === undefined || value === null) && w.condition.kind === "exists") return deps.store.update(w.id, { lastRunAt: at, state: "not_met", failures: 0 });
     if (value === undefined) {
       if (w.state !== "broken") await deps.notify(`Watch "${w.name}" no longer works: the answer has no ${w.path}. Tell me what to look at, or delete it.`, w.via);
       deps.store.update(w.id, { lastRunAt: at, state: "broken", failures: 0 });

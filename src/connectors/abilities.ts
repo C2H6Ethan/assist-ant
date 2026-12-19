@@ -1,24 +1,24 @@
 import { PHRASES } from "../confirm/phrases.ts";
 import type { Manifest } from "./manifest.ts";
 
-export interface Ability {
-  text: string;
-  how: string;
-  /** More words under the line, for the reads. */
-  detail?: string;
+/** Things a connector does that are confirmed the same way. */
+export interface AbilityGroup {
+  title: string;
+  items: string[];
 }
 
-/**
- * What an app may do once it is on, written from the manifest by code so the owner sees what the manifest really says.
- * All reads are one line; every change is its own line with the way it is confirmed.
- */
-export function abilitiesOf(manifest: Manifest): Ability[] {
-  const reads: Ability = { text: "Look things up", how: "Without asking.", detail: `${manifest.reads.map((r) => r.description.replace(/\.$/, "")).join("; ")}.` };
-  const writes = manifest.writes.map((w): Ability => {
-    if (w.sends !== undefined) return { text: w.description, how: "Without asking. It can only reach the destination you enter." };
-    const strict = w.risk === 2 || w.destructive === true;
-    const phrase = PHRASES[w.phraseKind ?? "generic"];
-    return { text: w.description, how: strict ? `Only after you say a set phrase, such as “${phrase}”.` : "Only after you say yes." };
-  });
-  return [reads, ...writes];
+/** A look-up's description also tells the model how to call it; the owner needs only what it is. */
+const firstSentence = (text: string): string => text.split(/(?<=[.!?])\s+(?=\p{Lu})/u)[0]!;
+
+/** What a connector may do once it is on, written from the manifest by code so the owner sees what the manifest really says. */
+export function abilitiesOf(manifest: Manifest): AbilityGroup[] {
+  const strict = (w: Manifest["writes"][number]): boolean => w.risk === 2 || w.destructive === true;
+  const changes = manifest.writes.filter((w) => w.sends === undefined);
+  const groups: AbilityGroup[] = [
+    { title: "Looks up, without asking", items: manifest.reads.map((r) => firstSentence(r.description)) },
+    { title: "Sends to you, without asking", items: manifest.writes.filter((w) => w.sends !== undefined).map((w) => w.description) },
+    { title: "Changes, after you say yes", items: changes.filter((w) => !strict(w)).map((w) => w.description) },
+    { title: "Changes, after you say a set phrase", items: changes.filter(strict).map((w) => `${w.description} (say “${PHRASES[w.phraseKind ?? "generic"]}”)`) },
+  ];
+  return groups.filter((g) => g.items.length > 0);
 }

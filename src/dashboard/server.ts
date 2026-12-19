@@ -58,6 +58,7 @@ export interface DashboardDeps {
 }
 
 const STYLE = readFileSync(new URL("./style.css", import.meta.url), "utf8");
+const TALK_SCRIPT = readFileSync(new URL("./talk.js", import.meta.url), "utf8");
 const ICON = readFileSync(new URL("./icon.svg", import.meta.url), "utf8");
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 const KEY_SHAPE = /^[A-Za-z0-9_-]{30,512}$/;
@@ -146,7 +147,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
     ...talkRoutes(deps.talk),
     ...approvalRoutes({ strict: deps.strict, propose: deps.actions.propose, actions: deps.actions, views: deps.views, now: deps.now, record, nameIfOn }),
-    ...connectorRoutes({ ...deps.connectors, propose: deps.actions.propose, record }),
+    ...connectorRoutes({ ...deps.connectors, actions: deps.actions, record }),
     ...accountRoutes({ auth, record }),
     ...backupRoutes({ backups: deps.backups, autoBackup: deps.autoBackup, propose: deps.actions.propose, now: deps.now, timeZone: deps.timeZone, record }),
     "GET /history": (ctx) => page(200, historyPage(deps.views.history(), deps.now(), deps.timeZone, ctx.chrome!)),
@@ -164,6 +165,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     if (tailscaleUser && deps.ownerTailscaleLogin && String(tailscaleUser).toLowerCase() !== deps.ownerTailscaleLogin.toLowerCase()) return plain(403, "This Dashboard belongs to someone else.");
     if (method === "GET" && path === "/icon.svg") return { status: 200, body: ICON, type: "image/svg+xml" };
     if (method === "GET" && path === "/style.css") return { status: 200, body: STYLE, type: "text/css; charset=utf-8" };
+    if (method === "GET" && path === "/talk.js") return { status: 200, body: TALK_SCRIPT, type: "text/javascript; charset=utf-8" };
     if (method !== "GET" && method !== "POST") return plain(405, "Method not allowed.");
 
     const ctx: Context = { req, form: {}, secure: isSecure(req) };

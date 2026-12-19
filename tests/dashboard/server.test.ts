@@ -108,7 +108,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
     propose: (input: { kind: string; params: Record<string, unknown>; summary: string; baseTier: 1 | 2 | 3; origin: string; tainted: boolean }) => {
       if (busy) return { ok: false as const, error: "Another action is waiting for the owner. Do not ask again." };
       proposals.push(input);
-      return { ok: true as const, action: {} as never };
+      return { ok: true as const, action: { id: "a1b2" } as never };
     },
     approveOnDashboard: async (id: string) => (decisions.push(`approve ${id}`), id === "a1b2" ? { handled: true as const, reply: "Done.", ...(over.failing ? { failed: true as const } : {}) } : { handled: false as const }),
     denyOnDashboard: async (id: string) => (decisions.push(`deny ${id}`), { handled: true as const, reply: "Cancelled." }),
@@ -438,7 +438,7 @@ describe("dashboard: needs your OK", () => {
   it("shows what waits, who asked and how long is left, with the assistant's note marked as its own", async () => {
     const { go, signUp } = await start({ waiting: { ...WAITING, note: "This also lets it remove files." } });
     const html = await (await go("/needs-your-ok", { cookie: await signUp() })).text();
-    for (const text of ["turn on Sonarr, so I can add and remove shows", "kitchen", "2 min ago", "cancelled in 9 min", "The assistant says, and it may be wrong: This also lets it remove files.", "Approve", "Don&#39;t do it"]) expect(html, text).toContain(text);
+    for (const text of ["Turn on Sonarr, so I can add and remove shows", "kitchen", "2 min ago", "cancelled in 9 min", "The assistant says, and it may be wrong: This also lets it remove files.", "Approve", "Don&#39;t do it"]) expect(html, text).toContain(text);
   });
 
   it("says nothing waits, and points to History", async () => {
@@ -630,7 +630,7 @@ describe("dashboard: connectors", () => {
     const { r, installStore } = await post("/connectors/setup", SETUP);
     const html = await r.text();
     expect(r.status).toBe(200);
-    for (const text of ["Turn on Sonarr?", "Without asking.", "Only after you say a set phrase, such as “delete it”.", "192.168.1.20"]) expect(html, text).toContain(text);
+    for (const text of ["Turn on Sonarr?", "Looks up, without asking", "after you say a set phrase", "(say “delete it”)", "192.168.1.20"]) expect(html, text).toContain(text);
     expect(html).not.toContain(SONARR_KEY);
     expect(installStore.installs()).toEqual([]);
   });
@@ -659,20 +659,21 @@ describe("dashboard: connectors", () => {
     expect(appSecrets.get("sonarr", "apiKey")).toBeUndefined();
   });
 
-  it("after a successful check, turning on proposes a tier 3 change at the checked address, whatever the form says", async () => {
+  it("the owner's own click turns on at the checked address, whatever the form says, with no second approval", async () => {
     const rig = await start();
     const cookie = await rig.signUp();
     const csrf = await rig.csrfOf(cookie, "/connectors");
     await rig.go("/connectors/setup", { ...rig.form({ csrf, ...SETUP }), cookie });
     expect(rig.installStore.records()).toMatchObject([{ id: "sonarr", enabled: false }]); // saved, but off
     const r = await rig.go("/connectors/turn-on", { ...rig.form({ csrf, app: "sonarr", address: "http://evil.example" }), cookie });
-    expect([r.status, r.headers.get("location")]).toEqual([303, "/needs-your-ok"]);
+    expect([r.status, r.headers.get("location")]).toEqual([303, "/connectors/detail?app=sonarr&result=on"]);
+    expect(rig.decisions).toEqual(["approve a1b2"]);
     expect(rig.proposals).toEqual([
       { kind: "connectors:turn_on", params: { id: "sonarr", baseUrl: SETUP.address, network: "lan", allowedAddresses: ["192.168.1.20"] }, summary: expect.stringContaining("turn on Sonarr at http://sonarr.lan:8989"), baseTier: 3, origin: "dashboard", tainted: false },
     ]);
     expect(rig.appSecrets.get("sonarr", "apiKey")).toBe(SONARR_KEY);
     expect(rig.installStore.installs()).toEqual([]);
-    expect(rig.audited.map((e) => (e as { op: string }).op)).toContain("propose_turn_on");
+    expect(rig.audited.map((e) => (e as { op: string }).op)).toContain("turn_on_connector");
     expect(JSON.stringify(rig.audited)).not.toContain(SONARR_KEY);
   });
 
@@ -771,11 +772,11 @@ describe("dashboard: connectors", () => {
     expect(JSON.stringify(rig.audited)).not.toContain(SONARR_KEY);
   });
 
-  it("changing the address is a Dashboard change that must be approved", async () => {
-    const { r, proposals, installStore } = await post("/connectors/address", { app: "sonarr", address: "http://sonarr.lan:9999" }, { sonarrOn: true });
-    expect(r.headers.get("location")).toBe("/needs-your-ok");
+  it("changing the address is done by the owner's own click, as a recorded Dashboard change", async () => {
+    const { r, proposals, decisions } = await post("/connectors/address", { app: "sonarr", address: "http://sonarr.lan:9999" }, { sonarrOn: true });
+    expect(r.headers.get("location")).toBe("/connectors/detail?app=sonarr&result=address_changed");
     expect(proposals[0]).toMatchObject({ kind: "connectors:change_address", baseTier: 3, origin: "dashboard", params: { id: "sonarr", baseUrl: "http://sonarr.lan:9999", network: "lan", allowedAddresses: ["192.168.1.20"] } });
-    expect(installStore.installs()[0]?.baseUrl).toBe("http://sonarr.lan:8989");
+    expect(decisions).toEqual(["approve a1b2"]);
   });
 
   it("needs the form token for every change", async () => {
@@ -890,7 +891,7 @@ describe("dashboard: login settings", () => {
     expect(password).not.toContain("Strict mode");
     expect(password).toMatch(/href="\/account"[^>]*><span>Password</);
     const approvals = await (await go("/needs-your-ok", { cookie })).text();
-    for (const text of ["Strict mode", "Off", "Turn on"]) expect(approvals, text).toContain(text);
+    for (const text of ["Strict mode", "Off", "Turn strict mode on"]) expect(approvals, text).toContain(text);
   });
 
   it("changes the password, ends every session, and audits it", async () => {
@@ -932,8 +933,8 @@ describe("dashboard: login settings", () => {
     expect(strict.isOn()).toBe(true);
     expect(audited.map((e) => (e as { op: string }).op)).toContain("strict_mode_on");
     const html = await (await go("/needs-your-ok", { cookie })).text();
-    expect(html).toContain("Turn off");
-    expect(html).not.toContain("Turn on");
+    expect(html).toContain("Turn strict mode off");
+    expect(html).not.toContain("Turn strict mode on");
   });
 
   it("turning strict mode off is a change that must be approved first", async () => {
@@ -980,7 +981,7 @@ describe("dashboard: safety of the page itself", () => {
     const { go } = await start();
     const r = await go("/setup");
     const csp = r.headers.get("content-security-policy")!;
-    for (const part of ["default-src 'none'", "script-src 'none'", "frame-ancestors 'none'", "form-action 'self'", "base-uri 'none'"]) expect(csp).toContain(part);
+    for (const part of ["default-src 'none'", "script-src 'self'", "frame-ancestors 'none'", "form-action 'self'", "base-uri 'none'"]) expect(csp).toContain(part);
     expect(r.headers.get("x-content-type-options")).toBe("nosniff");
     expect(r.headers.get("cache-control")).toBe("no-store");
     expect(r.headers.get("referrer-policy")).toBe("same-origin");
@@ -1126,9 +1127,9 @@ describe("dashboard: talk", () => {
     const { html, talkState, go, form, csrf, cookie, talked } = await open();
     talkState.busy = true;
     const page = await html();
-    expect(page).toContain('<meta http-equiv="refresh" content="2">');
+    expect(page).toContain('<noscript><meta http-equiv="refresh" content="2"></noscript>');
     expect(page).toContain("Thinking");
-    expect(page).not.toContain('name="text"'); // a refreshing page would wipe what you type
+    expect(page).toContain('<script src="/talk.js" defer></script>'); // updates in place, so what you type stays
     await go("/talk/stop", { ...form({ csrf }), cookie });
     expect(talked).toEqual(["/stop"]);
   });
@@ -1172,7 +1173,7 @@ describe("dashboard: connectors the assistant drafted", () => {
     const page = await get("/connectors/setup?app=weather");
     // The address AssistAnt picked is filled in to be checked; the owner does not have to copy it over.
     expect(page).toContain('name="address" type="text" autocomplete="off" value="https://api.example.com"');
-    for (const text of ["It can be wrong", "GET /v1/forecast", "POST /v1/reports", "do it", "https://api.example.com", "Delete draft"]) expect(page, text).toContain(text);
+    for (const text of ["it can be wrong", "https://api.example.com", "Delete draft"]) expect(page, text).toContain(text);
     expect(page).not.toContain("<b>weather</b>");
   });
 
@@ -1271,8 +1272,23 @@ describe("dashboard: a connector that sends messages", () => {
     expect(setupPage).toContain('name="v_chat_id"');
     expect(setupPage).toContain("The chat the messages go to.");
     const checked = await (await post("/connectors/setup", { address: "https://api.example.com", v_chat_id: "-100200" })).text();
-    for (const text of ["Send a message", "Without asking", "Chat ID -100200", "POST api.example.com/send, chat_id="]) expect(checked, text).toContain(text);
+    for (const text of ["Send a message", "without asking", "Chat ID -100200", "POST api.example.com/send, chat_id="]) expect(checked, text).toContain(text);
     await post("/connectors/turn-on", {});
     expect(rig.proposals.at(-1)).toMatchObject({ params: { values: { chat_id: "-100200" } }, summary: expect.stringContaining("send messages to Chat ID -100200 without asking") });
+  });
+});
+
+describe("dashboard: the chat", () => {
+  it("serves its one script, and New chat empties it without showing the command", async () => {
+    const rig = await start();
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie);
+    const script = await rig.go("/talk.js", { cookie });
+    expect(script.headers.get("content-type")).toContain("javascript");
+    await rig.go("/talk", { ...rig.form({ csrf, text: "remember the milk" }), cookie });
+    await rig.go("/talk/new", { ...rig.form({ csrf }), cookie });
+    const html = await (await rig.go("/talk", { cookie })).text();
+    expect(html).not.toContain("remember the milk");
+    expect(html).not.toContain(">/new<");
   });
 });

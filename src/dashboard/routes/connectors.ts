@@ -11,7 +11,7 @@ import { addressPage, connectorDetailPage, keyPage, removePage, turnOffPage } fr
 import { setupConnectorPage, turnOnPage } from "../pages/connector-setup.ts";
 import { addConnectorPage, connectorsPage } from "../pages/connectors.ts";
 import type { Context, Handler, Record, Routes } from "./context.ts";
-import { proposeOnDashboard } from "./propose.ts";
+import { doOnDashboard } from "./propose.ts";
 
 export interface ConnectorsDeps {
   store: InstallStore;
@@ -20,14 +20,14 @@ export interface ConnectorsDeps {
   setup: ConnectorSetup;
   /** Only to ask whether a key is saved. The Dashboard never reads a key. */
   secrets: Pick<SecretStore, "hint">;
-  propose: Confirmation["propose"];
+  actions: Pick<Confirmation, "propose" | "approveOnDashboard">;
   record: Record;
 }
 
 const NOT_FOUND = () => plain(404, "There is no such connector.");
 const ADDRESS_LIMIT = 200;
 
-/** Add, check, turn on and off, change and remove the apps AssistAnt can use. Turning on and changing the address wait for approval. */
+/** Add, check, turn on and off, change and remove the apps AssistAnt can use. Turning on and changing the address happen on the owner's own click. */
 export function connectorRoutes(deps: ConnectorsDeps): Routes {
   const { store, setup, record } = deps;
   const entryOf = (name: string | undefined): CatalogueEntry | undefined => store.catalogue().find((c) => c.id === name);
@@ -72,7 +72,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     return page(200, turnOnPage(entry, address, addressesOf(result).allowedAddresses, ctx.chrome!, result.failed, asked));
   };
 
-  const turnOn: Handler = (ctx) => {
+  const turnOn: Handler = async (ctx) => {
     const entry = fromForm(ctx);
     if (!entry) return NOT_FOUND();
     // The address comes from the check the owner just passed, never from this form.
@@ -81,15 +81,15 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     const changes = entry.manifest.writes.filter((w) => w.sends === undefined).length;
     const to = destinationWords(entry.manifest, staged.values);
     const messages = entry.manifest.writes.some((w) => w.sends !== undefined) ? `, send messages to ${to || "you"} without asking (${requestWords(entry.manifest, staged.baseUrl, staged.values)})` : "";
-    const result = proposeOnDashboard(deps.propose, {
+    staged.keep();
+    const result = await doOnDashboard(deps.actions, {
       kind: TURN_ON_KIND,
       params: { id: entry.id, baseUrl: staged.baseUrl, network: staged.network, ...addressesOf(staged), ...(staged.values ? { values: staged.values } : {}) },
       summary: `turn on ${entry.name} at ${staged.baseUrl}. It can look things up without asking${messages}${changes ? `, and make ${changes} kind${changes === 1 ? "" : "s"} of change, each only after you confirm it` : ""}`,
     });
     if (!result.ok) return page(409, setupConnectorPage(entry, { address: staged.baseUrl, problem: { field: "app", text: result.text } }, ctx.chrome!));
-    staged.keep(); // only now: nothing can approve it before this request ends
-    record("propose_turn_on", "ok", { app: entry.id, address: staged.baseUrl });
-    return redirect("/needs-your-ok");
+    record("turn_on_connector", "ok", { app: entry.id, address: staged.baseUrl });
+    return redirect(detailLink(entry, "on"));
   };
 
   const detail: Handler = async (ctx) => {
@@ -159,14 +159,14 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
       record("check_address", "refused", { app: entry.id, address });
       return page(400, addressPage(entry, address, checked.problem, ctx.chrome!));
     }
-    const result = proposeOnDashboard(deps.propose, {
+    const result = await doOnDashboard(deps.actions, {
       kind: CHANGE_ADDRESS_KIND,
       params: { id: entry.id, baseUrl: address, network: checked.network, ...addressesOf(checked) },
       summary: `change the address of ${entry.name} from ${row.baseUrl} to ${address}. The saved key will be sent to the new address`,
     });
     if (!result.ok) return page(409, addressPage(entry, address, result.text, ctx.chrome!));
-    record("propose_change_address", "ok", { app: entry.id, address });
-    return redirect("/needs-your-ok");
+    record("change_address", "ok", { app: entry.id, address });
+    return redirect(detailLink(entry, "address_changed"));
   };
 
   const deleteNotes: Handler = (ctx) => {

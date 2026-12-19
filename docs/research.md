@@ -506,3 +506,11 @@ Research, choice and sources: `design-notes/alerts.md`.
 ## Buttons under an answer
 
 Tools add the Dashboard page an answer leads to (draft saved, change waiting, key refused); the model writes no links. Why: text the model wrote can be steered by a web page, so it must not become something to click. Own judgement, no external source.
+
+## One script for the chat (2026-12-20)
+
+| Choice | Why | Why not the alternatives |
+|---|---|---|
+| One small script of our own, on the Talk page only | The chat updates in place, stays at the bottom and keeps what is being typed. The page still works without it | Reloading every 2 s (before): flicker, loses the place. CSS only (a reversed column): starts at the bottom but still reloads. A front-end framework: far more than one page needs |
+
+The content policy allows scripts and requests from the Dashboard itself only; inline scripts stay blocked. Own judgement, no external source.

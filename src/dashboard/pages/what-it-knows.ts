@@ -34,7 +34,7 @@ ${block(
   "Checks it runs on a schedule. When something changes, it sends you a message. To stop one, say “Stop watching” and its name.",
   cut(knowledge.watches).map((w) => ({ label: w.name, state: WATCH_STATE[w.state], hint: every(w.everyMinutes), ...(w.state === "broken" ? { problem: true } : {}) })),
   knowledge.watches.length,
-  "None yet. Ask, for example “Tell me when Andor season 2 is out”.",
+  "None yet. Ask, for example “Tell me when a new episode of my show has a date”.",
 )}`,
   );
 }

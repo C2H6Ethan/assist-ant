@@ -34,7 +34,9 @@ export function createTalk(deps: { handle: (msg: Inbound) => Promise<void>; isId
     say(input) {
       const text = input.trim();
       if (text === "" || text.length > MAX_TALK_CHARS) return false;
-      add({ from: "you", text: looksLikeSecret(text) ? "(hidden: it looked like a password or key)" : text });
+      // A new chat starts empty; its own command is not part of it.
+      if (text === "/new") messages.length = 0;
+      else add({ from: "you", text: looksLikeSecret(text) ? "(hidden: it looked like a password or key)" : text });
       outstanding += 1;
       deps
         .handle({ channel: "talk", text, receivedAt: deps.now() })
