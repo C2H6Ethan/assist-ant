@@ -49,13 +49,15 @@ export interface SkillStoreOptions {
   now?: () => number;
   /** Told after every successful save, delete or undo. */
   onChange?: ChangeRecorder;
+  /** How many learned skills may exist. */
+  maxLearned?: number;
 }
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MAX_DESCRIPTION = 200;
 const MAX_LEARNED_BODY = 4096;
 const MAX_AUTHORED_BODY = 16384;
-const MAX_LEARNED = 40;
+const DEFAULT_MAX_LEARNED = 40;
 const MAX_VERSIONS = 10;
 const MAX_HISTORY = 100;
 const KEYS = new Set(["name", "description", "origin", "updated", "version", "evidence"]);
@@ -89,6 +91,7 @@ function parseFile(text: string, fileName: string, origin: SkillOrigin): Parsed 
 /** Skills as plain files. Learned ones are written by our code only; authored ones are only read (ADR 0009). */
 export function createSkillStore(options: SkillStoreOptions): SkillStore {
   const now = options.now ?? Date.now;
+  const MAX_LEARNED = options.maxLearned ?? DEFAULT_MAX_LEARNED;
   const historyPath = join(options.learnedDir, "..", "skill-history.jsonl");
   const pathOf = (name: string) => join(options.learnedDir, `${name}.md`);
   const today = () => new Date(now()).toISOString().slice(0, 10);
@@ -175,7 +178,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
         `evidence: ${JSON.stringify(skill.evidence.map((e) => squash(e).slice(0, 200)))}`,
       ].join("\n");
       writeAtomic(pathOf(skill.name), `---\n${head}\n---\n${skill.body.replace(/\s+$/, "")}\n`);
-      options.onChange?.({ kind: "skill_saved", name: skill.name });
+      options.onChange?.({ kind: existing ? "skill_changed" : "skill_saved", name: skill.name });
       return { ok: true, replaced: existing !== undefined };
     },
 

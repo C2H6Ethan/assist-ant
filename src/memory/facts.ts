@@ -43,7 +43,7 @@ export interface FactStore {
   renderForPrompt(): string;
 }
 
-const MAX_FACTS = 60;
+const DEFAULT_MAX_FACTS = 60;
 const MAX_TEXT = 200;
 const MAX_HISTORY = 20;
 const KEY = /^[a-z][a-z0-9_]{0,39}$/;
@@ -51,8 +51,9 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const HEADER = "# Owner facts\n# One fact per line: key | label | saved | review after | text. Written by the assistant; edit with care.\n";
 
 /** One fact per line, in a readable file only the owner can read. Every change is kept so `undo` can reverse it (ADR 0009). */
-export function createFactStore(path: string, options: { now?: () => number; onChange?: ChangeRecorder } = {}): FactStore {
+export function createFactStore(path: string, options: { now?: () => number; onChange?: ChangeRecorder; maxFacts?: number } = {}): FactStore {
   const now = options.now ?? Date.now;
+  const MAX_FACTS = options.maxFacts ?? DEFAULT_MAX_FACTS;
   const historyPath = `${path}.history.jsonl`;
   const today = () => new Date(now()).toISOString().slice(0, 10);
 

@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-export type ChangeKind = "fact_saved" | "fact_forgotten" | "skill_saved" | "skill_deleted" | "undone";
+export type ChangeKind = "fact_saved" | "fact_forgotten" | "skill_saved" | "skill_changed" | "skill_deleted" | "undone";
 
 /** What a store reports after it changed something. Names only: no fact or skill text goes into the log. */
 export interface ChangeEvent {

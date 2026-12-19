@@ -46,7 +46,7 @@ describe("change log", () => {
 });
 
 describe("buildDigest", () => {
-  const base = { facts: [] as { key: string; savedOn: string; reviewAfter?: string }[], learnedSkills: 0, learnedLimit: 40, factLimit: 60 };
+  const base = { facts: [] as { key: string; savedOn: string; reviewAfter?: string }[], skills: { used: 0, limit: 40 }, notes: { used: 0, limit: 60 } };
 
   it("lists what changed in plain words", () => {
     const text = buildDigest({
@@ -56,6 +56,7 @@ describe("buildDigest", () => {
         { at: "2026-12-15T10:00:00.000Z", kind: "fact_saved", name: "delivery_area" },
         { at: "2026-12-16T10:00:00.000Z", kind: "fact_forgotten", name: "diet" },
         { at: "2026-12-17T10:00:00.000Z", kind: "skill_saved", name: "add-show-720p" },
+        { at: "2026-12-17T12:00:00.000Z", kind: "skill_changed", name: "list-queue" },
         { at: "2026-12-18T10:00:00.000Z", kind: "skill_deleted", name: "old-skill" },
         { at: "2026-12-18T11:00:00.000Z", kind: "undone", name: "diet" },
       ],
@@ -63,13 +64,14 @@ describe("buildDigest", () => {
     expect(text).toContain("Remembered: delivery_area");
     expect(text).toContain("Forgot: diet");
     expect(text).toContain("Learned: add-show-720p");
+    expect(text).toContain("Improved skills: list-queue");
     expect(text).toContain("Removed skills: old-skill");
     expect(text).toContain("Undone: 1");
     expect(text).toContain("/memory");
   });
 
   it("lists facts whose review date has come, and near-full caps", () => {
-    const text = buildDigest({ ...base, today: "2026-12-19", changes: [], facts: [{ key: "address_area", savedOn: "2026-06-01", reviewAfter: "2026-12-01" }], learnedSkills: 33, learnedLimit: 40 });
+    const text = buildDigest({ ...base, today: "2026-12-19", changes: [], facts: [{ key: "address_area", savedOn: "2026-06-01", reviewAfter: "2026-12-01" }], skills: { used: 33, limit: 40 } });
     expect(text).toContain("Still true? address_area");
     expect(text).toContain("33 of 40 skills");
   });
@@ -80,31 +82,36 @@ describe("buildDigest", () => {
 });
 
 describe("digest sender", () => {
-  it("sends after a week, not twice, and remembers across restarts", async () => {
+  // 2026-12-19 is a Saturday.
+  const make = (sent: string[], build = () => "This week: one change.") =>
+    createDigestSender({ day: "sun", time: "18:00", statePath: join(dir, "digest.json"), now: () => now, build, send: async (t) => void sent.push(t) });
+
+  it("sends on the configured weekday and time, once, and remembers across restarts", async () => {
     const sent: string[] = [];
-    const make = () => createDigestSender({ statePath: join(dir, "digest.json"), now: () => now, build: () => "This week: one change.", send: async (t) => void sent.push(t) });
-    const first = make();
-    await first.tick(); // first run: starts the clock, sends nothing
+    now = new Date(2026, 11, 19, 12).getTime(); // Saturday noon
+    await make(sent).tick(); // first run: starts the clock, sends nothing
+    now = new Date(2026, 11, 20, 17, 59).getTime(); // Sunday, one minute early
+    await make(sent).tick();
     expect(sent).toEqual([]);
-    now += 6 * DAY;
-    await make().tick();
-    expect(sent).toEqual([]);
-    now += 2 * DAY;
-    await make().tick();
+    now = new Date(2026, 11, 20, 18, 1).getTime();
+    await make(sent).tick();
     expect(sent).toEqual(["This week: one change."]);
-    await make().tick();
+    now = new Date(2026, 11, 21, 9).getTime(); // Monday: not again
+    await make(sent).tick();
     expect(sent).toHaveLength(1);
+    now = new Date(2026, 11, 27, 18, 5).getTime(); // next Sunday
+    await make(sent).tick();
+    expect(sent).toHaveLength(2);
   });
 
-  it("sends nothing when the digest is empty but still restarts the week", async () => {
+  it("sends nothing when the digest is empty but the week is used up", async () => {
     const sent: string[] = [];
-    const sender = createDigestSender({ statePath: join(dir, "digest.json"), now: () => now, build: () => "", send: async (t) => void sent.push(t) });
-    await sender.tick();
-    now += 8 * DAY;
-    await sender.tick();
-    expect(sent).toEqual([]);
-    now += 3 * DAY;
-    await sender.tick();
+    now = new Date(2026, 11, 19, 12).getTime();
+    await make(sent, () => "").tick();
+    now = new Date(2026, 11, 20, 19).getTime();
+    await make(sent, () => "").tick();
+    now = new Date(2026, 11, 20, 20).getTime();
+    await make(sent).tick();
     expect(sent).toEqual([]);
   });
 });

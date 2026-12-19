@@ -45,6 +45,8 @@ export interface App {
 }
 
 /** Puts the parts together: Telegram, the core, the agent, the pack engine, secrets and the audit log. */
+const JOB_TICK_MS = 15 * 60_000; // how often the digest and the night job check whether it is their time
+
 export async function createApp(options: AppOptions): Promise<App> {
   const { config } = options;
   const log = options.log ?? console.log;
@@ -58,12 +60,13 @@ export async function createApp(options: AppOptions): Promise<App> {
 
   const installs = loadInstalls(config.packs);
   const changes = createChangeLog(join(dataDir, "changes.jsonl"));
-  const facts = createFactStore(join(dataDir, "facts.md"), { onChange: changes.record });
+  const facts = createFactStore(join(dataDir, "facts.md"), { onChange: changes.record, maxFacts: config.limits.maxFacts });
   const skills = createSkillStore({
     learnedDir: join(dataDir, "skills", "learned"),
     authoredDir: join(dataDir, "skills", "authored"),
     reservedNames: () => installs.map((install) => install.manifest.id),
     onChange: changes.record,
+    maxLearned: config.limits.maxLearnedSkills,
   });
   const dayLog = createDayLog(join(dataDir, "daylog.jsonl"));
   const undoLast = createUndoLast([facts, skills]);
@@ -146,22 +149,23 @@ export async function createApp(options: AppOptions): Promise<App> {
   const nightly = createNightlyJob({
     statePath: join(dataDir, "nightly.json"),
     now: Date.now,
-    hour: Number(config.schedule.reflectionTime.slice(0, 2)),
+    time: config.schedule.reflectionTime,
     isIdle: () => core.isIdle(),
     run: async (signal) => void (await reflection.run(reflectRunner, signal)),
   });
 
-  const WEEK_MS = 7 * 86_400_000;
+  const DIGEST_LOOKBACK_MS = 7 * 86_400_000;
   const digest = () =>
     buildDigest({
-      changes: changes.since(Date.now() - WEEK_MS),
+      changes: changes.since(Date.now() - DIGEST_LOOKBACK_MS),
       today: new Date().toISOString().slice(0, 10),
       facts: facts.list(),
-      learnedSkills: skills.list().filter((s) => s.origin === "learned").length,
-      learnedLimit: 40,
-      factLimit: 60,
+      skills: { used: skills.list().filter((s) => s.origin === "learned").length, limit: config.limits.maxLearnedSkills },
+      notes: { used: facts.list().length, limit: config.limits.maxFacts },
     });
   const digestSender = createDigestSender({
+    day: config.schedule.digestDay,
+    time: config.schedule.digestTime,
     statePath: join(dataDir, "digest.json"),
     now: Date.now,
     build: digest,
@@ -180,7 +184,7 @@ export async function createApp(options: AppOptions): Promise<App> {
         nightly.tick().catch(() => log("reflection: could not run"));
       };
       void tick();
-      digestTimer = setInterval(tick, 3_600_000);
+      digestTimer = setInterval(tick, JOB_TICK_MS);
       digestTimer.unref();
     },
     stop() {

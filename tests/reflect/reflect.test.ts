@@ -134,13 +134,13 @@ describe("running a reflection", () => {
 });
 
 describe("nightly job", () => {
-  const make = (over: { idle?: () => boolean; hour?: number } = {}) => {
+  const make = (over: { idle?: () => boolean; time?: string } = {}) => {
     const runs: string[] = [];
     let controller: AbortController | undefined;
     const job = createNightlyJob({
       statePath: join(dir, "nightly.json"),
       now: () => now,
-      hour: over.hour ?? 3,
+      time: over.time ?? "03:00",
       isIdle: over.idle ?? (() => true),
       run: async (signal) => {
         controller = new AbortController();
@@ -174,7 +174,7 @@ describe("nightly job", () => {
 
   it("abort() stops a running job", async () => {
     let seen: AbortSignal | undefined;
-    const job = createNightlyJob({ statePath: join(dir, "n2.json"), now: () => now, hour: 3, isIdle: () => true, run: (signal) => ((seen = signal), new Promise((r) => signal.addEventListener("abort", () => r()))) });
+    const job = createNightlyJob({ statePath: join(dir, "n2.json"), now: () => now, time: "03:00", isIdle: () => true, run: (signal) => ((seen = signal), new Promise((r) => signal.addEventListener("abort", () => r()))) });
     const running = job.tick();
     job.abort();
     await running;

@@ -5,12 +5,12 @@ export interface DigestInput {
   /** Today, YYYY-MM-DD. */
   today: string;
   facts: { key: string; savedOn: string; reviewAfter?: string }[];
-  learnedSkills: number;
-  learnedLimit: number;
-  factLimit: number;
+  skills: { used: number; limit: number };
+  notes: { used: number; limit: number };
 }
 
 const names = (changes: Change[], kind: Change["kind"]): string[] => [...new Set(changes.filter((c) => c.kind === kind).map((c) => c.name))];
+/** A store counts as nearly full from four fifths of its limit, early enough for the owner to tidy up. */
 const NEAR_FULL = 0.8;
 
 /**
@@ -25,13 +25,14 @@ export function buildDigest(input: DigestInput): string {
   line("Remembered", names(input.changes, "fact_saved"));
   line("Forgot", names(input.changes, "fact_forgotten"));
   line("Learned", names(input.changes, "skill_saved"));
+  line("Improved skills", names(input.changes, "skill_changed"));
   line("Removed skills", names(input.changes, "skill_deleted"));
   const undone = input.changes.filter((c) => c.kind === "undone").length;
   if (undone) lines.push(`Undone: ${undone}`);
   const due = input.facts.filter((f) => f.reviewAfter !== undefined && f.reviewAfter <= input.today).map((f) => f.key);
   if (due.length) lines.push(`Still true? ${due.join(", ")}`);
-  if (input.facts.length >= input.factLimit * NEAR_FULL) lines.push(`Notes about you: ${input.facts.length} of ${input.factLimit} used`);
-  if (input.learnedSkills >= input.learnedLimit * NEAR_FULL) lines.push(`${input.learnedSkills} of ${input.learnedLimit} skills used`);
+  if (input.notes.used >= input.notes.limit * NEAR_FULL) lines.push(`Notes about you: ${input.notes.used} of ${input.notes.limit} used`);
+  if (input.skills.used >= input.skills.limit * NEAR_FULL) lines.push(`${input.skills.used} of ${input.skills.limit} skills used`);
   if (lines.length === 0) return "";
   return `This week the assistant changed its own notes:\n${lines.join("\n")}\n\nSee /memory and /skills. Say "undo that" to take back the last change.`;
 }
