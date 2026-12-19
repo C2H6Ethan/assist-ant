@@ -468,3 +468,7 @@ Own judgement, no external source.
 | Choice | Why | Why not the alternatives |
 |---|---|---|
 | Each check is a web agent run, at most daily; only a number or one word is taken from the answer | Works on any page at once; page text cannot reach the owner as a sentence or reach a model with tools | A stored page selector checked by code (design S14) is free per check but needs a fetcher for pages drawn by scripts and breaks on redesigns: later, if usage is a problem |
+
+## Drafted connectors
+
+Own judgement and the owner's answers of 2026-12-19, no external source. Choices and reasons: ADR 0011, amendment. Rejected: tick boxes per action at turn-on (too complicated for a user); no notes at all (the same mistakes every time); notes from service answers (lasting injection).

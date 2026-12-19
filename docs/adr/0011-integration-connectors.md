@@ -38,6 +38,14 @@ The model reaches connectors through two generic tools: one runs a read operatio
 - Later milestone: the signed catalogue, generated connectors, a first-run setup chat, a separate credential-injecting proxy container so the core no longer holds credentials, OAuth helpers per provider.
 - Later still: MCP containers (tier 3); time-boxed standing approvals for low-risk writes, never for delete, send or pay.
 
+## Amendment, 2026-12-19: drafted connectors (owner's answers)
+- **All actions on at turn-on.** ~~It starts read only; write operations are enabled one at a time.~~ Too much to ask of a user. Every change still needs a set phrase and shows the raw request, so the owner can refuse it then.
+- **Every look-up is tried** when the connector is turned on (and at drafting when no key is needed), and failures are shown. A change is never tried.
+- **It repairs itself.** A new version whose only differences are look-ups on the same address and key header applies at once and the owner is told; anything else waits for approval.
+- **Documentation from the web** may be read when drafting or repairing. A misleading page can shape a draft, so the owner still checks the address and the actions.
+- **Notes** may be learned for a drafted connector from what was sent and whether it worked, never from what the service answered. ~~Its data is never evidence, and it carries no skill text.~~ Notes belong to that connector, can be seen and deleted on its page, and never allow or confirm anything.
+- **An address the assistant picks** (a public service the owner named without one) is allowed and shown to check; for a home service it asks.
+
 ## Alternatives
 - **Code for every integration, through git** (the old rule). Safest, but a person without git cannot add anything, and every instance carries the arr code whether it wants it or not.
 - **Let the assistant write tools or scripts that run.** Most flexible, but one injected instruction becomes code execution on the NAS. Rejected outright.
