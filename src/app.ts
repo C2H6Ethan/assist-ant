@@ -22,6 +22,7 @@ import { createExecutor } from "./executor/index.ts";
 import { forgetUnusedKey } from "./executor/connectors-executor.ts";
 import { createInstallStore, type InstallStore } from "./connectors/install-store.ts";
 import { createDrafts, type Drafts } from "./connectors/drafts.ts";
+import type { Install } from "./connectors/request.ts";
 import { tryReads } from "./connectors/check.ts";
 import { createDraftTool, createShowConnectorTool } from "./agent/draft-tools.ts";
 import { TURN_ON_KIND } from "./confirm/dashboard-changes.ts";
@@ -166,6 +167,8 @@ export async function createApp(options: AppOptions): Promise<App> {
   let webCheck: AbortController | undefined;
 
   const session = createSession();
+  const installOf = (id: string) => installStore.installs().find((i) => i.manifest.id === id);
+  const failures = async (install: Install) => (await tryReads(connectorDeps, install)).map((f) => `${f.description}: ${f.problem}`);
   const proposer = {
     propose(input: Parameters<typeof confirmation.propose>[0]) {
       const result = confirmation.propose(input);
@@ -182,23 +185,25 @@ export async function createApp(options: AppOptions): Promise<App> {
     maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
     systemPrompt: () => prompt,
     tools: [
-      connectorReadTool({ engine, session, audit, dayLog, repairable: (id) => installStore.installs().some((i) => i.manifest.id === id && i.showRequest === true) }),
+      connectorReadTool({ engine, session, audit, dayLog, repairable: (id) => installOf(id)?.showRequest === true }),
       createShowConnectorTool({ drafts }),
       createDraftTool({
         drafts,
         session,
         audit,
         repair: {
-          isOn: (id) => installStore.installs().some((i) => i.manifest.id === id),
+          isOn: (id) => installOf(id) !== undefined,
           tryOut: async (id) => {
-            const install = installStore.installs().find((i) => i.manifest.id === id);
-            return install ? (await tryReads(connectorDeps, install)).map((f) => `${f.description}: ${f.problem}`) : [];
+            const install = installOf(id);
+            return install ? failures(install) : [];
           },
+          onChange: () => void (prompt = buildPrompt()),
           proposer,
           origin: () => context,
         },
         // As an internet connector with no key: it may only reach public addresses.
-        tryOut: async (manifest, baseUrl) => (await tryReads(connectorDeps, { manifest, baseUrl, network: "internet" })).map((f) => `${f.description}: ${f.problem}`),
+        // Example values the model picked are not sent anywhere unseen if they hold something personal.
+        tryOut: async (manifest, baseUrl) => (holdsPersonalData(JSON.stringify(manifest.reads.map((r) => r.example ?? {})), facts) ? [] : failures({ manifest, baseUrl, network: "internet" })),
       }),
       connectorProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),

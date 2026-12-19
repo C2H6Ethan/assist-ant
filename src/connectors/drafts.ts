@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { squash } from "../text/squash.ts";
@@ -16,9 +17,9 @@ export interface Drafts {
   save(manifest: unknown, baseUrl: string): { ok: true; id: string } | { ok: false; errors: string[] };
   list(): Draft[];
   /** A new version of an existing draft, on the same address. Changed look-ups apply at once; anything else is only described, for the owner to approve. */
-  repair(manifest: unknown, options?: { ask: boolean }): { ok: true; applied: true; id: string } | { ok: true; applied: false; id: string; changes: string } | { ok: false; errors: string[] };
-  /** Applies a version the owner approved. False when it is not a valid new version of a draft. */
-  replace(manifest: unknown): boolean;
+  repair(manifest: unknown, options?: { ask: boolean }): { ok: true; applied: true; id: string } | { ok: true; applied: false; id: string; changes: string; base: string } | { ok: false; errors: string[] };
+  /** Applies a version the owner approved. False when it is not a valid new version, or the draft changed since `base`. */
+  replace(manifest: unknown, base: string): boolean;
   remove(id: string): void;
 }
 
@@ -44,7 +45,30 @@ const tighten = (manifest: Manifest): Manifest => ({
 });
 
 /** The parts of a manifest that send data or the key, in one comparable string. */
-const sensitive = (m: Manifest): string => JSON.stringify([m.auth, m.writes]);
+/** A look-up that a change takes its words or choices from counts too: it decides what the owner is asked to confirm. */
+const sensitive = (m: Manifest): string => {
+  const used = new Set(m.writes.flatMap((w) => w.checks.map((c) => c.read)));
+  return JSON.stringify([m.auth, m.writes, m.reads.filter((r) => used.has(r.id))]);
+};
+
+const versionOf = (m: Manifest): string => createHash("sha256").update(JSON.stringify(m)).digest("hex");
+
+const WORDS = ["title", "name", "summary", "keyHelp", "exampleAddress"];
+
+/** A repair applied without asking changes how things are looked up, never how the connector or a look-up is called. */
+const keepWords = (next: Manifest, current: Manifest): Manifest => {
+  const before = new Map(current.reads.map((r) => [r.id, r.description]));
+  const rest = Object.fromEntries(Object.entries(next).filter(([key]) => !WORDS.includes(key))) as Manifest;
+  return {
+    ...rest,
+    title: current.title,
+    ...(current.name ? { name: current.name } : {}),
+    ...(current.summary ? { summary: current.summary } : {}),
+    ...(current.keyHelp ? { keyHelp: current.keyHelp } : {}),
+    ...(current.exampleAddress ? { exampleAddress: current.exampleAddress } : {}),
+    reads: rest.reads.map((r) => ({ ...r, description: before.get(r.id) ?? r.description })),
+  };
+};
 
 /** What the owner is asked to approve, written by code from the new version. */
 const describeChanges = (next: Manifest): string => {
@@ -115,13 +139,13 @@ export function createDrafts(deps: DraftsDeps): Drafts {
       const found = newVersion(input);
       if ("errors" in found) return { ok: false, errors: found.errors };
       const { current, manifest } = found;
-      if (options?.ask || sensitive(manifest) !== sensitive(current.manifest)) return { ok: true, applied: false, id: manifest.id, changes: describeChanges(manifest) };
-      keep({ ...current, manifest });
+      if (options?.ask || sensitive(manifest) !== sensitive(current.manifest)) return { ok: true, applied: false, id: manifest.id, changes: describeChanges(manifest), base: versionOf(current.manifest) };
+      keep({ ...current, manifest: keepWords(manifest, current.manifest) });
       return { ok: true, applied: true, id: manifest.id };
     },
-    replace(input) {
+    replace(input, base) {
       const found = newVersion(input);
-      if ("errors" in found) return false;
+      if ("errors" in found || versionOf(found.current.manifest) !== base) return false;
       keep({ ...found.current, manifest: found.manifest });
       return true;
     },

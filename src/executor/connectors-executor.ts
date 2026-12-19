@@ -19,7 +19,7 @@ export function createConnectorsExecutor(parts: { store: Pick<InstallStore, "add
   return {
     async run(action) {
       if (action.kind === NEW_VERSION_KIND) {
-        if (action.tier !== 3 || !parts.drafts.replace(action.params["manifest"])) return FAILED;
+        if (action.tier !== 3 || !parts.drafts.replace(action.params["manifest"], String(action.params["base"]))) return FAILED;
         parts.onChange();
         return { ok: true, message: `Done: ${action.summary}.` };
       }

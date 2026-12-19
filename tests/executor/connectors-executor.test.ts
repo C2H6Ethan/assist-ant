@@ -82,3 +82,25 @@ describe("a turn-on that was refused or ran out", () => {
     expect(secrets.get("sonarr", "apiKey")).toBe("sonarr-key-0123456789abcdef");
   });
 });
+
+describe("connectors executor: a new version of a drafted connector", () => {
+  const rig = (valid: boolean) => {
+    const calls: unknown[][] = [];
+    const executor = createExecutor({ connectors: {} as never, facts: {} as never, undoLast: {} as never, watches: {} as never, webTasks: {} as never, backups: {} as never, strict: {} as never, installs: { store: {} as never, drafts: { replace: (...args) => (calls.push(args), valid) }, onChange: () => {} } });
+    return { executor, calls };
+  };
+  const params = { manifest: { id: "x" }, base: "abc" };
+
+  it("applies it when approved on the Dashboard, even though the assistant proposed it", async () => {
+    const { executor, calls } = rig(true);
+    expect(await executor.run(action("connectors:new_version", params, { origin: "telegram" }))).toMatchObject({ ok: true });
+    expect(calls).toEqual([[{ id: "x" }, "abc"]]);
+  });
+
+  it("refuses one that did not need the Dashboard, and reports a version that no longer fits", async () => {
+    const low = rig(true);
+    expect(await low.executor.run(action("connectors:new_version", params, { tier: 2 }))).toMatchObject({ ok: false });
+    expect(low.calls).toEqual([]);
+    expect(await rig(false).executor.run(action("connectors:new_version", params))).toMatchObject({ ok: false });
+  });
+});
