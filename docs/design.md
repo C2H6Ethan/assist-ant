@@ -195,7 +195,7 @@ save_fact({ key, text, ownerQuote, reviewAfter? })    forget_fact({ key, ownerQu
 ```
 - Code checks that `ownerQuote` appears in the owner's current message (at least 10 characters or the whole message). A quote from a tool result, a web answer, an older message or the model's text fails.
 - On Telegram saving is silent. On voice the quote proves only that the words were heard, so saving or forgetting is a tier 1 action ("Remember that your delivery area is Kreis 4. Shall I?").
-- A tainted session cannot forget; the assistant asks the owner to say it again after `/new`. It can save, but only the owner's sentence letter for letter, never shareable (ADR 0009, amendment).
+- A tainted session cannot forget; the assistant asks the owner to say it again after `/new`. It can save if a second model agrees the wording says what the owner said, else only the owner's sentence letter for letter; never shareable (ADR 0009, amendment).
 - Caps: 60 facts, 200 characters each. Secret-like text is refused. `/memory`, "forget X", the weekly digest and `/undo` keep it visible and reversible.
 - Worth keeping: stable facts that change future answers (delivery area, tastes, default quality). Not worth keeping: one-off requests, anything live data can answer, secrets, other people's details.
 

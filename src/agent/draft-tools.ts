@@ -18,6 +18,8 @@ export interface DraftToolDeps {
   tryOut?: (manifest: Manifest, address: string) => Promise<string[]>;
   /** Writes a manifest from the service's documentation, when the model leaves it out. */
   write?: ManifestWriter;
+  /** Keeps what the writer learned from the documentation about calling the service. */
+  learned?: (id: string, tips: string) => Promise<void>;
   /** True when a text holds something personal, which may not go into a web search. */
   holdsPersonalData?: (text: string) => boolean;
   /** For a new version of a connector that is already on. */
@@ -63,7 +65,20 @@ export function createShowConnectorTool({ drafts }: { drafts: Drafts }): ToolDef
 }
 
 /** `draft_connector`: the assistant writes a description of an app or web service at the owner's request. It turns nothing on. */
-export function createDraftTool({ drafts, session, audit, tryOut, repair, write, holdsPersonalData }: DraftToolDeps): ToolDefinition {
+export function createDraftTool({ drafts, session, audit, tryOut, repair, write, learned, holdsPersonalData }: DraftToolDeps): ToolDefinition {
+  /** The tips travel beside the manifest; they are no part of it. */
+  const apart = (given: unknown): { manifest: unknown; tips: string } => {
+    if (!given || typeof given !== "object" || !("tips" in given)) return { manifest: given, tips: "" };
+    const { tips, ...manifest } = given as Record<string, unknown>;
+    return { manifest, tips: Array.isArray(tips) ? tips.filter((t) => typeof t === "string").join("\n") : "" };
+  };
+  const keep = async (id: string, tips: string): Promise<void> => {
+    try {
+      if (tips) await learned?.(id, tips);
+    } catch {
+      // Tips are a help; the connector is saved without them.
+    }
+  };
   const current = (id: string) => drafts.list().find((d) => d.manifest.id === id)?.manifest;
   const fromDocs = async (args: Record<string, unknown>): Promise<{ manifest: unknown } | { refusal: string }> => {
     const [service, need, id] = ["service", "need", "id"].map((key) => String(args[key] ?? "").trim()) as [string, string, string];
@@ -75,7 +90,7 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
     return id && (manifest as { id?: unknown } | null)?.id !== id ? { refusal: "What came back is not a new version of that connector. Say so." } : { manifest };
   };
   /** A connector that is on keeps its address. Code decides whether the new version applies or waits for the owner. */
-  const repaired = async (manifest: unknown, how: NonNullable<DraftToolDeps["repair"]>) => {
+  const repaired = async (manifest: unknown, how: NonNullable<DraftToolDeps["repair"]>, tips: string) => {
     const result = drafts.repair(manifest, { ask: session.tainted });
     if (!result.ok) return refuse(`The repair was not saved: ${result.errors.slice(0, 8).join("; ")}`);
     const name = drafts.list().find((d) => d.manifest.id === result.id)!.manifest.title;
@@ -84,6 +99,7 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
       return waiting.ok ? ok("This needs the owner's approval on the Needs your OK page of the Dashboard. Say so, then stop.") : refuse(waiting.error);
     }
     how.onChange?.();
+    await keep(result.id, tips);
     session.notices.push(`I repaired how I look things up in ${name}.`);
     const failed = await how.tryOut(result.id);
     return ok(failed.length ? `Repair saved, but these look-ups still fail: ${failed.join("; ")}.` : "Repair saved and every look-up works. Carry on with what the owner asked, using connector_read.");
@@ -119,16 +135,19 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
       if (stopped) return stopped;
       let manifest = own;
       if (manifest === undefined) {
-        const written = await fromDocs(args);
-        if ("refusal" in written) return refuse(written.refusal);
-        manifest = written.manifest;
+        const fromHelper = await fromDocs(args);
+        if ("refusal" in fromHelper) return refuse(fromHelper.refusal);
+        manifest = fromHelper.manifest;
       }
-      if (repairing(manifest)) return repaired(manifest, repair!);
+      const written = apart(manifest);
+      manifest = written.manifest;
+      if (repairing(manifest)) return repaired(manifest, repair!, written.tips);
       const saved = drafts.save(manifest, String(args["address"] ?? "").trim());
       if (!saved.ok) return refuse(`The draft was not saved: ${saved.errors.slice(0, 8).join("; ")}`);
       const draft = drafts.list().find((d) => d.manifest.id === saved.id)!;
       const failed = tryOut && draft.manifest.auth.type === "none" && looksPublic(draft.baseUrl) ? await tryOut(draft.manifest, draft.baseUrl) : [];
       if (failed.length) return ok(`Draft saved, but these look-ups failed when tried: ${failed.join("; ")}. Fix them and call draft_connector again.`);
+      await keep(saved.id, written.tips);
       return ok("Draft saved. Tell the owner to open Connectors, then Add a connector, on the Dashboard to check it and turn it on. Once on, anything that changes something is confirmed every time.");
     },
   };

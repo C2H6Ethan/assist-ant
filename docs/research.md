@@ -491,4 +491,6 @@ Own comparison, 2026-12-19, two requests each (a currency service, Swiss trains)
 
 ## Remembering after outside text
 
-Own judgement, no external source (owner, 2026-12-19). `save_fact` keeps the owner's sentence letter for letter under a name code picks, never shareable. Rejected: refusing everything (the owner had to start over to say where they live), and letting the model word or name it (planted text could bend the meaning or overwrite another fact). Cost: a correction said after outside text is added beside the old fact, not over it.
+Own judgement, no external source (owner, 2026-12-19). A second model that never sees the outside text judges the wording; the fallback is the owner's sentence letter for letter under a name code picks. Never shareable. Rejected: refusing everything (the owner had to start over to say where they live), letter for letter only (reads badly and a correction could not replace the old fact), and trusting the chat model's wording (planted text could bend it). Cost: one small extra model call when it happens.
+
+The first tips for a connector come from the documentation helper, checked like nightly notes (owner, 2026-12-19). Rejected: waiting for the first night.

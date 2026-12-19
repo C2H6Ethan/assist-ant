@@ -54,7 +54,7 @@ describe("notes on a drafted connector", () => {
   it("keeps them short", async () => {
     const notes = make();
     notes.called("sbb", bad);
-    await writeConnectorNotes({ notes, write: agent(Array.from({ length: 30 }, () => "w".repeat(500)).join("\n")).run, check: agent("SAFE").run });
+    await writeConnectorNotes({ notes, write: agent(Array.from({ length: 30 }, (_, i) => `${i} ${"w".repeat(500)}`).join("\n")).run, check: agent("SAFE").run });
     expect(notes.read("sbb")!.split("\n")).toHaveLength(8);
     expect(notes.read("sbb")!.length).toBeLessThan(1700);
   });

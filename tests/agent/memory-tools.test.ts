@@ -9,7 +9,7 @@ import type { ProposalInput } from "../../src/confirm/proposer.ts";
 import { createFactStore } from "../../src/memory/facts.ts";
 import { unwritableAuditPath } from "../support/unwritable.ts";
 
-function rig(over: { origin?: "telegram" | "voice"; tainted?: boolean; message?: string; auditPath?: string } = {}) {
+function rig(over: { origin?: "telegram" | "voice"; tainted?: boolean; message?: string; auditPath?: string; verdict?: string; asked?: string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "mem-"));
   const store = createFactStore(join(dir, "facts.md"));
   const session = createSession();
@@ -23,6 +23,7 @@ function rig(over: { origin?: "telegram" | "voice"; tainted?: boolean; message?:
     proposer: { propose: (input) => (proposals.push(input), { ok: true, action: {} as never }) },
     origin: () => ({ origin: over.origin ?? "telegram", room: "kitchen" }),
     undoLast: { undo: () => store.undo(), peek: () => store.peek() },
+    ...(over.verdict === undefined ? {} : { check: async (prompt: string) => (over.asked?.push(prompt), over.verdict) }),
   });
   return { save: save!, forget: forget!, undo: undo!, store, session, proposals, dir };
 }
@@ -87,6 +88,21 @@ describe("save_fact", () => {
     const { save, store } = rig({ tainted: true, message: "Please never assume that\nI like horror movies" });
     await save.handler(args({ ownerQuote: "I like horror movies" }));
     expect(store.list()[0]!.text).toBe("Please never assume that I like horror movies");
+  });
+
+  it("after outside text, keeps the model's wording and name when a second model, which sees no outside text, agrees", async () => {
+    const asked: string[] = [];
+    const { save, store } = rig({ tainted: true, verdict: "SAFE", asked, message: "I moved, I live in Basel now" });
+    store.save({ key: "home", text: "Lives in Bern", label: "sensitive" });
+    await save.handler(args({ key: "home", text: "Lives in Basel now", ownerQuote: "I live in Basel now", shareable: true, reviewAfter: "2020-01-01" }));
+    expect(store.list().map((f) => [f.key, f.text, f.label, f.reviewAfter])).toEqual([["home", "Lives in Basel now", "sensitive", undefined]]);
+    expect(JSON.parse(asked[0]!)).toEqual({ message: "I moved, I live in Basel now", name: "home", fact: "Lives in Basel now", replaces: "Lives in Bern" });
+  });
+
+  it.each(["UNSAFE", "SAFE, but", ""])("after outside text, falls back to the exact sentence when the second model answers %j", async (verdict) => {
+    const { save, store } = rig({ tainted: true, verdict, message: "I live in Basel now" });
+    await save.handler(args({ key: "home", text: "Lives in Basel now", ownerQuote: "I live in Basel now" }));
+    expect(store.list().map((f) => [f.key, f.text])).toEqual([["said_1", "I live in Basel now"]]);
   });
 
   it("after outside text, still needs a quote from the owner's message", async () => {

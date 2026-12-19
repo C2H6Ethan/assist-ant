@@ -30,7 +30,7 @@ import { TURN_ON_KIND } from "./confirm/dashboard-changes.ts";
 import { createConnectorSetup, type ConnectorSetup } from "./connectors/setup.ts";
 import { loadInstalls } from "./connectors/installs.ts";
 import { createDayLog } from "./reflect/day-log.ts";
-import { NOTE_CHECKER_PROMPT, NOTE_WRITER_PROMPT, writeConnectorNotes } from "./reflect/connector-notes.ts";
+import { keepTips, NOTE_CHECKER_PROMPT, NOTE_WRITER_PROMPT, writeConnectorNotes } from "./reflect/connector-notes.ts";
 import { createConnectorNotes, type ConnectorNotes } from "./connectors/notes.ts";
 import { createNightlyJob } from "./reflect/nightly.ts";
 import { createReflection } from "./reflect/reflection.ts";
@@ -50,7 +50,7 @@ import { createFactStore } from "./memory/facts.ts";
 import { createUndoLast } from "./memory/undo.ts";
 import { createSkillStore } from "./skills/store.ts";
 import { createSkillTools } from "./agent/skill-tools.ts";
-import { createMemoryTools } from "./agent/memory-tools.ts";
+import { createMemoryTools, FACT_CHECKER_PROMPT } from "./agent/memory-tools.ts";
 import { newActionId } from "./executor/action-id.ts";
 import { createConnectorEngine, createConnectorWriter } from "./connectors/engine.ts";
 import { createHttpClient, systemResolver } from "./connectors/net.ts";
@@ -183,6 +183,29 @@ export async function createApp(options: AppOptions): Promise<App> {
   // The prompt, with the facts, is fixed for a whole conversation and rebuilt on /new, so the cached start of every request stays the same (ADR 0009).
   const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled });
   let prompt = buildPrompt();
+  // Models with no tools at all, so a planted line has nothing to act with: they write and check connector tips and check facts.
+  const asker = (systemPrompt: string) => {
+    const runner = createClaudeAgentRunner({
+      model: config.models.reflect,
+      effort: config.effort.reflect,
+      maxTurns: 1,
+      maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
+      systemPrompt,
+      tools: [],
+      keepSession: false,
+      audit,
+      workDir: join(dataDir, "agent-notes"),
+      onUsage: usage.record,
+      env: options.claudeEnv,
+    });
+    return async (prompt: string, signal = new AbortController().signal) => {
+      const result = await runner.run({ profile: "reflect", prompt, signal });
+      return result.error ? undefined : result.text;
+    };
+  };
+  const writeNote = asker(NOTE_WRITER_PROMPT);
+  const checkNote = asker(NOTE_CHECKER_PROMPT);
+  const checkFact = asker(FACT_CHECKER_PROMPT);
   const homeRunner = createClaudeAgentRunner({
     model: config.models.home,
     effort: config.effort.home,
@@ -214,6 +237,7 @@ export async function createApp(options: AppOptions): Promise<App> {
           }),
         ),
         holdsPersonalData: (text) => holdsPersonalData(text, facts),
+        learned: (id, tips) => keepTips(id, `${tips}\n${connectorNotes.read(id) ?? ""}`, { notes: connectorNotes, check: checkNote }),
         repair: {
           isOn: (id) => installOf(id) !== undefined,
           tryOut: async (id) => {
@@ -229,7 +253,7 @@ export async function createApp(options: AppOptions): Promise<App> {
         tryOut: async (manifest, baseUrl) => (holdsPersonalData(JSON.stringify(manifest.reads.map((r) => r.example ?? {})), facts) ? [] : failures({ manifest, baseUrl, network: "internet" })),
       }),
       connectorProposeTool({ engine, session, audit, proposer, origin: () => context }),
-      ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
+      ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast, check: checkFact }),
       ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context, ...(config.web ? { web: { enabled: () => webHealth.status().enabled, holdsPersonalData: (text: string) => holdsPersonalData(text, facts) } } : {}) }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
       // Without the browser there is no web task, so the assistant is not offered one.
@@ -331,28 +355,6 @@ export async function createApp(options: AppOptions): Promise<App> {
     onUsage: usage.record,
     env: options.claudeEnv,
   });
-  // The two passes over connector tips: models with no tools at all, so a planted line has nothing to act with.
-  const asker = (systemPrompt: string) => {
-    const runner = createClaudeAgentRunner({
-      model: config.models.reflect,
-      effort: config.effort.reflect,
-      maxTurns: 1,
-      maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
-      systemPrompt,
-      tools: [],
-      keepSession: false,
-      audit,
-      workDir: join(dataDir, "agent-notes"),
-      onUsage: usage.record,
-      env: options.claudeEnv,
-    });
-    return async (prompt: string, signal = new AbortController().signal) => {
-      const result = await runner.run({ profile: "reflect", prompt, signal });
-      return result.error ? undefined : result.text;
-    };
-  };
-  const writeNote = asker(NOTE_WRITER_PROMPT);
-  const checkNote = asker(NOTE_CHECKER_PROMPT);
   const nightly = createNightlyJob({
     statePath: join(dataDir, "nightly.json"),
     now: Date.now,

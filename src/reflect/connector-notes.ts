@@ -17,6 +17,14 @@ const MAX_LINES = 8;
 const MAX_LINE = 200;
 const MAX_PER_NIGHT = 5;
 
+/** Keeps tips as short lines, and only if a second model finds them safe. */
+export async function keepTips(connector: string, tips: string, deps: { notes: ConnectorNotes; check: Ask; signal?: AbortSignal }): Promise<void> {
+  const lines = tips.split("\n").map((line) => squash(line).slice(0, MAX_LINE)).filter(Boolean);
+  const text = [...new Set(lines)].slice(0, MAX_LINES).join("\n");
+  if (!text || looksLikeSecret(text)) return;
+  if ((await deps.check(text, deps.signal))?.trim() === "SAFE") deps.notes.keep(connector, text);
+}
+
 /** The nightly pass: tips are written from the calls, then looked at a second time before they are kept. Every change still needs the owner, whatever a tip says. */
 export async function writeConnectorNotes(deps: { notes: ConnectorNotes; write: Ask; check: Ask; signal?: AbortSignal }): Promise<void> {
   for (const { connector, calls } of deps.notes.unread().slice(0, MAX_PER_NIGHT)) {
@@ -24,13 +32,6 @@ export async function writeConnectorNotes(deps: { notes: ConnectorNotes; write: 
     const answer = await deps.write(`Old tips:\n${deps.notes.read(connector) ?? "(none)"}\n\nCalls:\n${calls.map((c) => JSON.stringify(c)).join("\n")}`, deps.signal);
     if (answer === undefined) continue; // stopped or failed: the calls wait for the next night
     deps.notes.seen(connector);
-    const text = answer
-      .split("\n")
-      .map((line) => squash(line).slice(0, MAX_LINE))
-      .filter(Boolean)
-      .slice(0, MAX_LINES)
-      .join("\n");
-    if (!text || looksLikeSecret(text)) continue;
-    if ((await deps.check(text, deps.signal))?.trim() === "SAFE") deps.notes.keep(connector, text);
+    await keepTips(connector, answer, deps);
   }
 }

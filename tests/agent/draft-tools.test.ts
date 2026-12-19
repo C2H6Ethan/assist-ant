@@ -55,6 +55,34 @@ describe("draft_connector", () => {
   });
 });
 
+describe("tips written during setup", () => {
+  const run = async (given: string) => {
+    const learned: [string, string][] = [];
+    const session = createSession();
+    session.ownerMessage = MESSAGE;
+    const tool = createDraftTool({
+      drafts,
+      session,
+      audit: { record: () => true },
+      write: async () => ({ ...JSON.parse(given), tips: ["Use coordinates, not place names.", 7, "Dates are YYYY-MM-DD."] }),
+      learned: async (id, text) => void learned.push([id, text]),
+    });
+    const out = await tool.handler({ address: "https://api.example.com", service: "weather", need: "forecast", ownerQuote: MESSAGE });
+    return { out, learned };
+  };
+
+  it("keeps what the writer learned from the documentation, and leaves it out of the connector", async () => {
+    const { out, learned } = await run(manifest);
+    expect(out.isError).toBe(false);
+    expect(learned).toEqual([["weather", "Use coordinates, not place names.\nDates are YYYY-MM-DD."]]);
+    expect(JSON.stringify(drafts.list()[0]!.manifest)).not.toContain("tips");
+  });
+
+  it("keeps nothing for a draft that was refused", async () => {
+    expect((await run(JSON.stringify({ id: "x" }))).learned).toEqual([]);
+  });
+});
+
 describe("trying a draft that needs no key", () => {
   const tried: string[] = [];
   const run = async (address: string) => {

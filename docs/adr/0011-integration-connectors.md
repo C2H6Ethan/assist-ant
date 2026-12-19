@@ -27,7 +27,7 @@ The model reaches connectors through two generic tools: one runs a read operatio
 
 **Never:** executable code written by the assistant that runs without a developer's review. `save_draft` stays as the way to suggest code.
 
-**Taint:** any field a manifest declares untrusted taints the session when it is returned. A tainted session cannot write skills, and saves a fact only as the owner's own sentence (ADR 0009, amendment). The arr overview field is the first such field.
+**Taint:** any field a manifest declares untrusted taints the session when it is returned. A tainted session cannot write skills, and saves a fact only after a check, or as the owner's own sentence (ADR 0009, amendment). The arr overview field is the first such field.
 
 **Adding a connector:** the owner asks by voice, chat or on the Dashboard (ADR 0012). A spoken or typed install request needs an owner quote, checked like a memory quote, so outside text cannot start one. Install, remove, update, enabling a write operation and widening reads are approval tier 3, confirmed on the Dashboard only (ADR 0013). The rule "new powers only through git" is relaxed to this flow.
 
@@ -42,6 +42,7 @@ The model reaches connectors through two generic tools: one runs a read operatio
 - **All actions on at turn-on.** ~~It starts read only; write operations are enabled one at a time.~~ Too much to ask of a user. Every change still needs a set phrase and shows the raw request, so the owner can refuse it then.
 - **Every look-up is tried** when the connector is turned on (and at drafting when no key is needed), and failures are shown. A change is never tried.
 - **It repairs itself.** A new version whose only differences are look-ups on the same address and key header applies at once and the owner is told; anything else waits for approval. So does every repair in a conversation that has read outside text, and every repair that adds a look-up.
+- **First tips.** The helper that reads the documentation also returns a few lines on calling the service well; they pass the same second look as the nightly notes and are shown and deletable like them.
 - **Documentation from the web** may be read when drafting or repairing, by a separate helper that only has web search, knows nothing about the owner and returns only a manifest, so page text never enters the conversation. A misleading page can shape a draft, so the owner still checks the address and the actions.
 - **Notes** may be learned for a drafted connector from what was sent, whether it worked and the shape of the answer (empty, how many, which fields), never from its text or numbers. ~~Its data is never evidence, and it carries no skill text.~~ Notes belong to that connector, can be seen and deleted on its page, and never allow or confirm anything. The night job writes them from calls that include a failure, a second model with no tools checks them (a help, not a guarantee), and they are shown only with a result of that connector.
 - **An address the assistant picks** (a public service the owner named without one) is allowed and shown to check; for a home service it asks.

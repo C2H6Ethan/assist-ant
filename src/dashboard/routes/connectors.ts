@@ -177,6 +177,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     const entry = fromForm(ctx);
     if (!entry?.draft || rowOf(entry.id)) return NOT_FOUND();
     deps.drafts.remove(entry.id);
+    deps.notes.clear(entry.id); // another connector may get the same id later
     record("delete_connector_draft", "ok", { app: entry.id });
     return redirect("/connectors");
   };
