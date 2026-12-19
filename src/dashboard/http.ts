@@ -81,9 +81,10 @@ export function readCookie(req: IncomingMessage, ...names: string[]): string | u
 }
 
 /** A cookie the page's scripts cannot read and other sites cannot send. Over HTTPS it also gets `Secure` and the `__Host-` prefix. */
-export function cookie(name: string, value: string, options: { secure: boolean; maxAgeSeconds: number }): string {
+export function cookie(name: string, value: string, options: { secure: boolean; maxAgeSeconds?: number }): string {
   const full = options.secure ? `__Host-${name}` : name;
-  return `${full}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${options.maxAgeSeconds}${options.secure ? "; Secure" : ""}`;
+  const age = options.maxAgeSeconds === undefined ? "" : `; Max-Age=${options.maxAgeSeconds}`; // none: gone when the browser closes
+  return `${full}=${value}; HttpOnly; SameSite=Strict; Path=/${age}${options.secure ? "; Secure" : ""}`;
 }
 
 const MAX_BODY = 16 * 1024;

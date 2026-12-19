@@ -62,8 +62,8 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
   const hosts = new Set([...LOCAL_HOSTS, ...deps.allowedHosts.map((h) => h.toLowerCase())]);
   const record = (op: string, outcome: string, detail?: unknown): void => deps.audit?.record({ kind: "dashboard", op, outcome, ...(detail === undefined ? {} : { detail }) });
 
-  const loginCookies = (ctx: Context, sessionId: string, deviceId: string): string[] => [
-    cookie("sid", sessionId, { secure: ctx.secure, maxAgeSeconds: WEEK }),
+  const loginCookies = (ctx: Context, sessionId: string, deviceId: string, stay = true): string[] => [
+    cookie("sid", sessionId, { secure: ctx.secure, ...(stay ? { maxAgeSeconds: WEEK } : {}) }),
     cookie("dev", deviceId, { secure: ctx.secure, maxAgeSeconds: YEAR }),
   ];
 
@@ -79,16 +79,17 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     return redirect("/claude", loginCookies(ctx, made.sessionId, made.deviceId));
   };
 
-  const showLogin: Handler = () => page(200, loginPage());
+  const showLogin: Handler = (ctx) => page(200, loginPage({ loggedOut: queryValue(ctx.req, "out") === "1" }));
   const logIn: Handler = async (ctx) => {
     const username = ctx.form["username"] ?? "";
-    const result = await auth.logIn(username, ctx.form["password"] ?? "", readCookie(ctx.req, "__Host-dev", "dev"));
+    const stay = ctx.form["remember"] === "on";
+    const result = await auth.logIn(username, ctx.form["password"] ?? "", readCookie(ctx.req, "__Host-dev", "dev"), stay);
     if (!result.ok) {
       record("log_in", "refused");
-      return page(401, loginPage(username, result.problem));
+      return page(401, loginPage({ username, error: result.problem, stay }));
     }
     record("log_in", "ok");
-    return redirect("/", loginCookies(ctx, result.sessionId, result.deviceId));
+    return redirect("/", loginCookies(ctx, result.sessionId, result.deviceId, stay));
   };
 
   // ---- pages for the owner ----
@@ -96,7 +97,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
   const logOut: Handler = (ctx) => {
     auth.logOut(ctx.sessionId!);
     record("log_out", "ok");
-    return redirect("/login", [cookie("sid", "", { secure: ctx.secure, maxAgeSeconds: 0 })]);
+    return redirect("/login?out=1", [cookie("sid", "", { secure: ctx.secure, maxAgeSeconds: 0 })]);
   };
   const showClaude: Handler = (ctx) => page(200, claudePage(deps.claude.status(), ctx.chrome!));
   const saveClaudeKey: Handler = (ctx) => {

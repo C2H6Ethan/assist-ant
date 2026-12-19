@@ -186,6 +186,24 @@ describe("dashboard: first visit and login", () => {
     expect(good.headers.getSetCookie().join(" ")).toContain("HttpOnly");
   });
 
+  it("offers to stay logged in, ticked, and keeps the session cookie only until the browser closes when unticked", async () => {
+    const { go, form, signUp } = await start();
+    const cookie = await signUp();
+    expect(await (await go("/login")).text()).toContain('name="remember" checked');
+    const sid = async (fields: Record<string, string>) => (await go("/login", { ...form({ username: "ethan", password: PASSWORD, ...fields }), cookie })).headers.getSetCookie().find((c) => c.startsWith("sid="))!;
+    expect(await sid({ remember: "on" })).toContain("Max-Age=");
+    expect(await sid({})).not.toContain("Max-Age=");
+  });
+
+  it("says you are logged out after logging out", async () => {
+    const { go, form, signUp, csrfOf } = await start();
+    const cookie = await signUp();
+    const r = await go("/logout", { ...form({ csrf: await csrfOf(cookie) }), cookie });
+    expect(r.headers.get("location")).toBe("/login?out=1");
+    expect(await (await go("/login?out=1")).text()).toContain("You are logged out");
+    expect(await (await go("/login")).text()).not.toContain("You are logged out");
+  });
+
   it("logs out, and the old cookie stops working", async () => {
     const { go, form, signUp, csrfOf } = await start();
     const cookie = await signUp();

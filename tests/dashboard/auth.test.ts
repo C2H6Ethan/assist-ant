@@ -19,6 +19,22 @@ async function logIn(auth: ReturnType<typeof createAuth>, name = "ethan", passwo
   return result;
 }
 
+describe("staying logged in", () => {
+  it("ends after half a day when the device was not to be remembered, and after a week when it was", async () => {
+    const { auth, advance } = fresh();
+    await auth.createLogin("ethan", GOOD);
+    const short = await auth.logIn("ethan", GOOD, undefined, false);
+    advance(3_000);
+    const long = await auth.logIn("ethan", GOOD, undefined, true);
+    if (!short.ok || !long.ok) throw new Error("login failed");
+    advance(13 * 3_600_000);
+    expect(auth.session(short.sessionId)).toBeUndefined();
+    expect(auth.session(long.sessionId)).toBeDefined();
+    advance(7 * 86_400_000);
+    expect(auth.session(long.sessionId)).toBeUndefined();
+  });
+});
+
 describe("changing the password", () => {
   it("locks the form for a minute after five wrong old passwords, even for the right one", async () => {
     const { auth, advance } = fresh();

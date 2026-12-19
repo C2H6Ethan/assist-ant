@@ -4,6 +4,8 @@ import { writeAtomic } from "../storage/atomic-file.ts";
 
 const MIN_PASSWORD = 12;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+/** For a device that was not to be remembered: the browser drops the cookie when it closes, and this ends it if it never does. */
+const SHORT_SESSION_MS = 12 * 60 * 60 * 1000;
 const MAX_WRONG = 5;
 const LOCK_MS = 60_000;
 /** Logins from a device the Dashboard has not seen before share one slow lane: one try every two seconds. */
@@ -33,8 +35,8 @@ export interface Auth {
   hasLogin(): boolean;
   /** Only the very first visitor can do this: once a login exists it is refused. */
   createLogin(name: string, password: string): Promise<CreateResult>;
-  /** `deviceId` is the cookie of a device that logged in before, if the browser sent one. */
-  logIn(name: string, password: string, deviceId?: string): Promise<LoginResult>;
+  /** `deviceId` is the cookie of a device that logged in before, if the browser sent one. `stay` is the "Stay logged in" choice. */
+  logIn(name: string, password: string, deviceId?: string, stay?: boolean): Promise<LoginResult>;
   session(sessionId: string | undefined): Session | undefined;
   checkCsrf(sessionId: string | undefined, token: string | undefined): boolean;
   logOut(sessionId: string): void;
@@ -93,9 +95,9 @@ export function createAuth({ file, now }: AuthDeps): Auth {
     if (!stored) return false;
     return timingSafeEqual(await derive(password, Buffer.from(stored.salt, "hex")), Buffer.from(stored.hash, "hex"));
   };
-  const open = (): { sessionId: string; deviceId: string } => {
+  const open = (stay = true): { sessionId: string; deviceId: string } => {
     const sessionId = randomBytes(32).toString("base64url");
-    sessions.set(sessionId, { csrf: randomBytes(24).toString("base64url"), until: now() + SESSION_MS });
+    sessions.set(sessionId, { csrf: randomBytes(24).toString("base64url"), until: now() + (stay ? SESSION_MS : SHORT_SESSION_MS) });
     const deviceId = randomBytes(24).toString("base64url");
     stored!.devices = [...stored!.devices, deviceId].slice(-MAX_DEVICES);
     persist();
@@ -118,7 +120,7 @@ export function createAuth({ file, now }: AuthDeps): Auth {
       return { ok: true, ...open() };
     },
 
-    async logIn(name, password, deviceId) {
+    async logIn(name, password, deviceId, stay) {
       const known = deviceId !== undefined && stored?.devices.includes(deviceId) === true;
       const key = known ? deviceId : "stranger";
       if (known) {
@@ -142,7 +144,7 @@ export function createAuth({ file, now }: AuthDeps): Auth {
       }
       wrong.delete(key);
       nextStrangerAt = 0;
-      return { ok: true, ...open() };
+      return { ok: true, ...open(stay) };
     },
 
     session(sessionId) {
