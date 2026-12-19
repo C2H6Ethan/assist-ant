@@ -3,8 +3,10 @@ import type { AuditLog } from "../audit/log.ts";
 import type { Proposer, Where } from "../confirm/proposer.ts";
 import type { FactStore } from "../memory/facts.ts";
 import { MEMORY_KIND } from "../memory/kinds.ts";
+import type { UndoResult } from "../memory/undo.ts";
 import { looksPersonal, textFollowsQuote } from "../memory/provenance.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
+import { quoteIsFromOwner } from "./owner-quote.ts";
 import { ok, recordOrRefuse, refuse, WAITING } from "./tool-output.ts";
 import type { Session, ToolDefinition, ToolOutput } from "./tools.ts";
 
@@ -14,22 +16,13 @@ interface MemoryToolDeps {
   audit: AuditLog;
   proposer: Proposer;
   origin(): Where;
-}
-
-const MIN_QUOTE = 10;
-const squash = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
-
-/** The quote must be the owner's own words in the message being answered now (ADR 0009). */
-function quoteIsFromOwner(quote: string, message: string | undefined): boolean {
-  if (!message) return false;
-  const q = squash(quote);
-  const m = squash(message);
-  return q !== "" && m.includes(q) && (q.length >= MIN_QUOTE || q === m);
+  /** Reverses the latest change the assistant made to its own notes (facts or skills). */
+  undoLast(): UndoResult;
 }
 
 /** `save_fact`, `forget_fact` and `undo_last_memory_change`. Only the owner's own words can change what is remembered; on voice the owner confirms first (ADR 0009, 0013). */
 export function createMemoryTools(deps: MemoryToolDeps): ToolDefinition[] {
-  const { store, session, audit, proposer, origin } = deps;
+  const { store, session, audit, proposer, origin, undoLast } = deps;
 
   /** The checks every memory tool shares. A refusal, or undefined when the call may go on. */
   const gate = (tool: string, quote: string, textToCheck: string): ToolOutput | undefined => {
@@ -118,7 +111,7 @@ export function createMemoryTools(deps: MemoryToolDeps): ToolDefinition[] {
       const refused = gate("undo_last_memory_change", String(args["ownerQuote"] ?? ""), "");
       if (refused) return refused;
       return proceed(MEMORY_KIND.undo, "undo the last change to what I remember", {}, () => {
-        const result = store.undo();
+        const result = undoLast();
         return result.ok ? ok() : refuse(result.error);
       });
     },

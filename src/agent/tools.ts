@@ -10,8 +10,10 @@ export interface Session {
   tainted: boolean;
   /** The owner's message the running request answers. Quotes for memory are checked against it. */
   ownerMessage?: string;
+  /** Evidence references issued by pack reads in this conversation. A skill may cite only these or the owner's words. */
+  evidence: Set<string>;
 }
-export const createSession = (): Session => ({ tainted: false });
+export const createSession = (): Session => ({ tainted: false, evidence: new Set() });
 
 export interface ToolOutput {
   text: string;
@@ -68,6 +70,7 @@ export function packReadTool({ engine, session, audit }: PackReadDeps): ToolDefi
       const result = await engine.read({ pack, op, params });
       if (!result.ok) return { text: result.error, isError: true };
       if (result.tainted) session.tainted = true;
+      else session.evidence.add(result.evidence);
       return { text: JSON.stringify({ evidence: result.evidence, data: result.data }), isError: false };
     },
   };

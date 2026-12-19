@@ -6,8 +6,8 @@ import { createMemoryExecutor } from "./memory-executor.ts";
 import { createPackExecutor } from "./pack-executor.ts";
 
 /** The one executor the confirmation machinery holds. It sends each kind of action to the module that owns it. */
-export function createExecutor(parts: { packs: PackWriter; facts: FactStore }): Executor {
+export function createExecutor(parts: { packs: PackWriter; facts: FactStore; undoLast: () => { ok: boolean } }): Executor {
   const packs = createPackExecutor(parts.packs);
-  const memory = createMemoryExecutor(parts.facts);
+  const memory = createMemoryExecutor(parts.facts, parts.undoLast);
   return { run: (action) => (isMemoryKind(action.kind) ? memory.run(action) : packs.run(action)) };
 }

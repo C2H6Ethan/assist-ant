@@ -14,7 +14,7 @@ describe("executor routing", () => {
   const rig = () => {
     const store = createFactStore(join(mkdtempSync(join(tmpdir(), "mx-")), "facts.md"));
     const packCalls: string[] = [];
-    const executor = createExecutor({ packs: { execute: async (c) => (packCalls.push(`${c.pack}.${c.op}`), { ok: true }) }, facts: store });
+    const executor = createExecutor({ packs: { execute: async (c) => (packCalls.push(`${c.pack}.${c.op}`), { ok: true }) }, facts: store, undoLast: () => store.undo() });
     return { store, packCalls, executor };
   };
 

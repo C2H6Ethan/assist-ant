@@ -32,6 +32,8 @@ export interface FactStore {
   forget(key: string): { ok: true } | { ok: false; error: string };
   /** Reverts the latest change (a save or a forget) and says what changed, e.g. "brought back delivery_area". */
   undo(): { ok: true; summary: string } | { ok: false; error: string };
+  /** Milliseconds since the epoch of the latest change that `undo` could reverse. */
+  lastChangeAt(): number | undefined;
   /** The facts as plain lines for the owner, or "" when there are none. */
   render(): string;
   /** The facts as quoted notes for the system prompt, or "" when there are none. They are data, never instructions. */
@@ -133,6 +135,12 @@ export function createFactStore(path: string, options: { now?: () => number } = 
       writeAtomic(before);
       writeFileSync(historyPath, lines.length ? `${lines.join("\n")}\n` : "", { mode: 0o600 });
       return { ok: true, summary: describeChange(now_, then) };
+    },
+
+    lastChangeAt() {
+      if (!existsSync(historyPath)) return undefined;
+      const last = readFileSync(historyPath, "utf8").split("\n").filter(Boolean).at(-1);
+      return last ? Date.parse((JSON.parse(last) as { at: string }).at) : undefined;
     },
 
     renderForPrompt() {

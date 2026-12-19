@@ -12,6 +12,9 @@ import { createCore } from "./core/core.ts";
 import { createExecutor } from "./executor/index.ts";
 import { loadInstalls } from "./packs/installs.ts";
 import { createFactStore } from "./memory/facts.ts";
+import { createUndoLast } from "./memory/undo.ts";
+import { createSkillStore } from "./skills/store.ts";
+import { createSkillTools } from "./agent/skill-tools.ts";
 import { createMemoryTools } from "./agent/memory-tools.ts";
 import { newActionId } from "./executor/action-id.ts";
 import { createPackEngine, createPackWriter } from "./packs/engine.ts";
@@ -49,20 +52,26 @@ export async function createApp(options: AppOptions): Promise<App> {
 
   const installs = loadInstalls(config.packs);
   const facts = createFactStore(join(dataDir, "facts.md"));
+  const skills = createSkillStore({
+    learnedDir: join(dataDir, "skills", "learned"),
+    authoredDir: join(dataDir, "skills", "authored"),
+    reservedNames: () => installs.map((install) => install.manifest.id),
+  });
+  const undoLast = createUndoLast([facts, skills]);
   const packDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
   const engine = createPackEngine(packDeps);
   // The writer is held only by the executor, which only a confirmation can reach (ADR 0003).
   const confirmation = createConfirmation({
     now: Date.now,
     newId: newActionId,
-    executor: createExecutor({ packs: createPackWriter(packDeps), facts }),
+    executor: createExecutor({ packs: createPackWriter(packDeps), facts, undoLast }),
   });
   let context: Where = { origin: "telegram" };
 
   const session = createSession();
   const proposer = { propose: (input: Parameters<typeof confirmation.propose>[0]) => confirmation.propose(input) };
   // The prompt, with the facts, is fixed for a whole conversation and rebuilt on /new, so the cached start of every request stays the same (ADR 0009).
-  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt() });
+  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex() });
   let prompt = buildPrompt();
   const runner = createClaudeAgentRunner({
     model: config.models.home,
@@ -72,7 +81,8 @@ export async function createApp(options: AppOptions): Promise<App> {
     tools: [
       packReadTool({ engine, session, audit }),
       packProposeTool({ engine, session, audit, proposer, origin: () => context }),
-      ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context }),
+      ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
+      ...createSkillTools({ store: skills, session, audit }),
     ],
     audit,
     workDir: join(dataDir, "agent"),
@@ -97,11 +107,13 @@ export async function createApp(options: AppOptions): Promise<App> {
     onNewConversation: () => {
       session.tainted = false;
       delete session.ownerMessage;
+      session.evidence.clear();
       prompt = buildPrompt();
     },
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
-      "/undo": () => ((result) => (result.ok ? `Undone: ${result.summary}.` : "There is nothing to undo."))(facts.undo()),
+      "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",
+      "/undo": () => ((result) => (result.ok ? `Undone: ${result.summary}.` : "There is nothing to undo."))(undoLast()),
     },
   });
 

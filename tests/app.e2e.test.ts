@@ -209,4 +209,47 @@ describe("whole app", () => {
       expect(existsSync(factsFile())).toBe(false);
     }, 90_000);
   });
+
+  describe("skills", () => {
+    const claudeEnv = (url: string) => ({ ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: "test-key", DISABLE_TELEMETRY: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1" });
+
+    it("learns a skill from the owner's words, lists it, uses it in the next conversation, and undo removes it", async () => {
+      claude = await startFakeMessagesApi([
+        { toolUse: { name: "mcp__nas__save_skill", input: { name: "add-show-720p", description: "Add a show in 720p", body: "Pick the 720p quality profile.", evidence: ["add shows in 720p from now on"] } } },
+        { text: "Okay." },
+        { text: "Done." },
+      ]);
+      app = await createApp({ config: config(), telegramToken: "123:test", telegramApiRoot: telegram.apiRoot, claudeEnv: claudeEnv(claude.url), log: () => {} });
+      await app.start();
+      telegram.push(FakeTelegram.message(OWNER, OWNER, "please add shows in 720p from now on"));
+      await until(() => telegram.sent.length >= 1);
+      telegram.push(FakeTelegram.message(OWNER, OWNER, "/skills"));
+      await until(() => telegram.sent.length >= 2);
+      expect(telegram.sent[1]?.text).toBe("- add-show-720p (learned): Add a show in 720p");
+
+      telegram.push(FakeTelegram.message(OWNER, OWNER, "/new"));
+      await until(() => telegram.sent.length >= 3);
+      telegram.push(FakeTelegram.message(OWNER, OWNER, "add a show"));
+      await until(() => telegram.sent.length >= 4);
+      expect(JSON.stringify(claude.turnRequests().at(-1))).toContain("- add-show-720p: Add a show in 720p");
+
+      telegram.push(FakeTelegram.message(OWNER, OWNER, "/undo"));
+      await until(() => telegram.sent.length >= 5);
+      expect(telegram.sent[4]?.text).toBe("Undone: removed the skill add-show-720p.");
+    }, 90_000);
+
+    it("refuses a skill whose evidence is not the owner's words or a reference of this conversation", async () => {
+      claude = await startFakeMessagesApi([
+        { toolUse: { name: "mcp__nas__save_skill", input: { name: "bad", description: "Bad", body: "Do things.", evidence: ["r7"] } } },
+        { text: "Could not." },
+      ]);
+      app = await createApp({ config: config(), telegramToken: "123:test", telegramApiRoot: telegram.apiRoot, claudeEnv: claudeEnv(claude.url), log: () => {} });
+      await app.start();
+      telegram.push(FakeTelegram.message(OWNER, OWNER, "what is on tonight"));
+      await until(() => telegram.sent.length >= 1);
+      telegram.push(FakeTelegram.message(OWNER, OWNER, "/skills"));
+      await until(() => telegram.sent.length >= 2);
+      expect(telegram.sent[1]?.text).toBe("I have not learned any skills yet.");
+    }, 90_000);
+  });
 });
