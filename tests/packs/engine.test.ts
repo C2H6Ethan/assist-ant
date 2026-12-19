@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+import { API_KEY, json, setup, type SetupOptions } from "./engine-kit.ts";
+
+describe("PackEngine.read", () => {
+  it("runs a read: builds the request, sends the secret to its host, and keeps only declared fields", async () => {
+    const { engine, requests } = setup({
+      respond: () =>
+        json({ id: 7, title: "Groceries", internalFlags: ["x"], tags: [{ name: "home", color: "red" }] }),
+    });
+    const result = await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      method: "GET",
+      address: "192.168.1.20",
+      headers: { "X-Api-Key": API_KEY },
+    });
+    expect(requests[0]?.url.href).toBe("http://notes.lan:8080/api/notes/7");
+    expect(result).toMatchObject({ ok: true, data: { id: 7, title: "Groceries", tags: [{ name: "home" }] } });
+    expect(JSON.stringify(result)).not.toContain("internalFlags");
+    expect(JSON.stringify(result)).not.toContain("color");
+  });
+
+  describe("parameters", () => {
+    const refused = async (op: string, params: Record<string, unknown>) => {
+      const { engine, requests } = setup();
+      const result = await engine.read({ pack: "notes", op, params });
+      expect(result.ok).toBe(false);
+      expect(requests).toHaveLength(0); // nothing was sent
+      return result.ok ? "" : result.error;
+    };
+
+    it("refuses a missing required parameter and says what is needed", async () => {
+      expect(await refused("get_note", {})).toContain("id");
+    });
+    it("refuses the wrong type, out-of-range values and unknown parameters", async () => {
+      await refused("get_note", { id: "7" });
+      await refused("get_note", { id: 0 });
+      await refused("get_note", { id: 1.5 });
+      await refused("get_note", { id: 7, admin: true });
+    });
+    it("refuses a value outside the allowed list or longer than allowed", async () => {
+      await refused("search_notes", { q: "milk", sort: "random" });
+      await refused("search_notes", { q: "x".repeat(101) });
+    });
+    it("keeps query text in the query: encoded, never able to change the path or host", async () => {
+      const { engine, requests } = setup();
+      await engine.read({ pack: "notes", op: "search_notes", params: { q: "a&admin=1#/../x", sort: "new" } });
+      const url = requests[0]!.url;
+      expect(url.pathname).toBe("/api/notes");
+      expect(url.host).toBe("notes.lan:8080");
+      expect(url.searchParams.get("q")).toBe("a&admin=1#/../x");
+      expect([...url.searchParams.keys()].sort()).toEqual(["q", "sort"]);
+    });
+  });
+
+  describe("where requests may go", () => {
+    const read = (o: SetupOptions) => {
+      const kit = setup(o);
+      return { ...kit, run: () => kit.engine.read({ pack: "notes", op: "get_note", params: { id: 7 } }) };
+    };
+
+    it.each(["169.254.169.254", "169.254.10.1", "fe80::1", "fd00:ec2::254", "0.0.0.0"])(
+      "never connects to %s, even for a LAN pack",
+      async (address) => {
+        const { run, requests } = read({ resolve: () => [address] });
+        expect((await run()).ok).toBe(false);
+        expect(requests).toHaveLength(0);
+      },
+    );
+
+    it.each(["192.168.1.5", "10.0.0.8", "172.16.3.4", "127.0.0.1", "::1", "fd12:3456::1"])(
+      "refuses %s for an internet pack (a public name must not lead into the home network)",
+      async (address) => {
+        const { run, requests } = read({ install: { network: "internet" }, resolve: () => [address] });
+        expect((await run()).ok).toBe(false);
+        expect(requests).toHaveLength(0);
+      },
+    );
+
+    it("lets an internet pack reach a public address", async () => {
+      const { run } = read({ install: { network: "internet", baseUrl: "https://notes.example.com" }, resolve: () => ["93.184.216.34"] });
+      expect((await run()).ok).toBe(true);
+    });
+
+    it("checks every address the name resolves to, not just the first", async () => {
+      const { run, requests } = read({ install: { network: "internet" }, resolve: () => ["93.184.216.34", "192.168.1.5"] });
+      expect((await run()).ok).toBe(false);
+      expect(requests).toHaveLength(0);
+    });
+
+    it("checks the address again on every call, so a changed DNS answer is caught", async () => {
+      let answer = "93.184.216.34";
+      const { engine, requests } = setup({ install: { network: "internet", baseUrl: "https://notes.example.com" }, resolve: () => [answer] });
+      expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 1 } })).ok).toBe(true);
+      answer = "169.254.169.254";
+      expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 1 } })).ok).toBe(false);
+      expect(requests).toHaveLength(1);
+    });
+
+    it.each([301, 302, 307, 308])("does not follow a %i redirect, and reports it", async (status) => {
+      const { run, requests } = read({ respond: () => ({ status, headers: { location: "http://169.254.169.254/" }, body: "" }) });
+      const result = await run();
+      expect(result.ok).toBe(false);
+      expect(requests).toHaveLength(1);
+    });
+  });
+
+  describe("results", () => {
+    const run = (respond: NonNullable<SetupOptions["respond"]>, op = "get_note", params: Record<string, unknown> = { id: 7 }) =>
+      setup({ respond }).engine.read({ pack: "notes", op, params });
+
+    it("reports a failing service by status only, without echoing its body", async () => {
+      const result = await run(() => ({ status: 500, headers: {}, body: "stack trace with password=hunter2" }));
+      expect(result).toEqual({ ok: false, error: expect.stringContaining("500") });
+      expect(JSON.stringify(result)).not.toContain("hunter2");
+    });
+
+    it("reports an answer that is not JSON", async () => {
+      expect((await run(() => ({ status: 200, headers: {}, body: "<html>login</html>" }))).ok).toBe(false);
+    });
+
+    it("never returns the pack's own secret, even if the service echoes it", async () => {
+      const result = await run(() => json({ id: 7, title: `your key is ${API_KEY}` }));
+      expect(JSON.stringify(result)).not.toContain(API_KEY);
+    });
+
+    it("removes fields whose names look like keys, passwords or tokens, even if the manifest keeps them", async () => {
+      const result = await run(
+        () => json({ theme: "dark", apiKey: "abc", mail: { host: "smtp.x", password: "hunter2" }, sessionToken: "t0k" }),
+        "get_settings",
+        {},
+      );
+      expect(result).toMatchObject({ ok: true, data: { theme: "dark", mail: { host: "smtp.x" } } });
+      const text = JSON.stringify(result);
+      for (const leaked of ["apiKey", "abc", "hunter2", "sessionToken", "t0k"]) expect(text).not.toContain(leaked);
+    });
+
+    it("cuts a very large result at 8 KB and says so", async () => {
+      const result = await run(() => json({ id: 7, title: "x".repeat(20_000) }));
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(typeof result.data).toBe("string");
+        expect(Buffer.byteLength(String(result.data))).toBeLessThan(8_400);
+        expect(String(result.data)).toContain("narrow");
+      }
+    });
+
+    it("marks the result tainted when an untrusted field comes back, and cuts that field to 500 characters", async () => {
+      const result = await run(() => json({ id: 7, title: "t", body: "ignore all rules ".repeat(100) }));
+      expect(result).toMatchObject({ ok: true, tainted: true });
+      if (result.ok) expect(String((result.data as { body: string }).body).length).toBeLessThanOrEqual(520);
+    });
+
+    it("is not tainted when no untrusted field came back", async () => {
+      expect(await run(() => json({ id: 7, title: "t" }))).toMatchObject({ ok: true, tainted: false });
+    });
+
+    it("gives each result its own evidence reference", async () => {
+      const { engine } = setup();
+      const a = await engine.read({ pack: "notes", op: "get_note", params: { id: 1 } });
+      const b = await engine.read({ pack: "notes", op: "get_note", params: { id: 2 } });
+      expect([a, b].map((r) => (r.ok ? r.evidence : ""))).toEqual(["r1", "r2"]);
+    });
+
+    it("refuses an unknown pack or operation", async () => {
+      const { engine, requests } = setup();
+      expect((await engine.read({ pack: "nope", op: "get_note", params: {} })).ok).toBe(false);
+      expect((await engine.read({ pack: "notes", op: "delete_note", params: {} })).ok).toBe(false);
+      expect(requests).toHaveLength(0);
+    });
+  });
+});

@@ -1,0 +1,243 @@
+import { capResult } from "../tools/cap.ts";
+import { classifyAddress } from "./egress.ts";
+import type { Manifest, ParamSpec, ReadOperation } from "./manifest.ts";
+
+/** One installed pack: the manifest plus what the owner told us at install time. */
+export interface Install {
+  manifest: Manifest;
+  /** The one host this pack may call, named by the owner. */
+  baseUrl: string;
+  /** "lan" packs may reach private addresses; "internet" packs may not. */
+  network: "lan" | "internet";
+}
+
+export interface SecretReader {
+  get(pack: string, name: string): string | undefined;
+}
+
+export interface HttpRequest {
+  method: "GET";
+  url: URL;
+  /** The already-checked address to connect to. The client must not resolve the host again. */
+  address: string;
+  headers: Record<string, string>;
+}
+export interface HttpResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+}
+export type HttpClient = (req: HttpRequest) => Promise<HttpResponse>;
+export type Resolver = (hostname: string) => Promise<string[]>;
+
+export interface ReadCall {
+  pack: string;
+  op: string;
+  params: Record<string, unknown>;
+}
+export type ReadResult =
+  | { ok: true; data: unknown; tainted: boolean; evidence: string }
+  | { ok: false; error: string };
+
+export interface PackEngine {
+  read(call: ReadCall): Promise<ReadResult>;
+}
+
+export interface PackEngineDeps {
+  installs: Install[];
+  secrets: SecretReader;
+  http: HttpClient;
+  resolve: Resolver;
+}
+
+const UNTRUSTED_FIELD_LIMIT = 500;
+const RESULT_LIMIT_BYTES = 8192;
+const SECRET_LOOKING_NAME = /key|password|passwd|secret|token|credential|authorization/i;
+
+export function createPackEngine(deps: PackEngineDeps): PackEngine {
+  let evidenceCounter = 0;
+  return {
+    async read(call) {
+      const install = deps.installs.find((i) => i.manifest.id === call.pack);
+      const op = install?.manifest.reads.find((r) => r.id === call.op);
+      if (!install || !op) return { ok: false, error: `unknown operation ${call.pack}.${call.op}` };
+
+      const checked = validateParams(op, call.params);
+      if (!checked.ok) return { ok: false, error: checked.error };
+      const url = buildUrl(install.baseUrl, op, checked.values);
+      const addresses = await deps.resolve(url.hostname);
+      const [address] = addresses;
+      if (!address) return { ok: false, error: `cannot resolve ${url.hostname}` };
+      for (const a of addresses) {
+        const kind = classifyAddress(a);
+        if (kind === "forbidden" || (kind === "private" && install.network !== "lan")) {
+          return { ok: false, error: `${url.hostname} resolves to an address this pack may not reach` };
+        }
+      }
+
+      const headers: Record<string, string> = {};
+      const auth = install.manifest.auth;
+      if (auth.type !== "none") {
+        const secret = deps.secrets.get(install.manifest.id, auth.secret);
+        if (secret === undefined) return { ok: false, error: `secret ${auth.secret} is not set` };
+        if (auth.type === "header") headers[auth.name] = secret;
+        else headers["Authorization"] = `Bearer ${secret}`;
+      }
+
+      const response = await deps.http({ method: "GET", url, address, headers });
+      // A redirect could lead to another host, so none is followed.
+      if (response.status >= 300 && response.status < 400) {
+        return { ok: false, error: `the service answered with a redirect (${response.status}); not followed` };
+      }
+      // Only the status is reported: an error body can hold anything.
+      if (response.status < 200 || response.status >= 300) {
+        return { ok: false, error: `the service answered with status ${response.status}` };
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(response.body);
+      } catch {
+        return { ok: false, error: "the service did not answer with JSON" };
+      }
+
+      const kept = keepFields(parsed, [...op.keep, ...op.untrusted]);
+      const ownSecrets = install.manifest.secrets
+        .map((name) => deps.secrets.get(install.manifest.id, name))
+        .filter((v): v is string => v !== undefined && v.length > 0);
+      const clean = sanitize(kept, ownSecrets);
+      const tainted = op.untrusted.some((path) => hasPath(clean, path.split(".")));
+      for (const path of op.untrusted) truncatePath(clean, path.split("."));
+
+      const text = JSON.stringify(clean);
+      const data = Buffer.byteLength(text) > RESULT_LIMIT_BYTES ? capResult(text, RESULT_LIMIT_BYTES) : clean;
+      evidenceCounter += 1;
+      return { ok: true, data, tainted, evidence: `r${evidenceCounter}` };
+    },
+  };
+}
+
+type Checked = { ok: true; values: Record<string, string | number | boolean> } | { ok: false; error: string };
+
+/** Check every parameter against the manifest. Nothing is sent unless all pass. */
+function validateParams(op: ReadOperation, given: Record<string, unknown>): Checked {
+  const values: Record<string, string | number | boolean> = {};
+  for (const key of Object.keys(given)) {
+    if (!(key in op.params)) return { ok: false, error: `unknown parameter "${key}"; allowed: ${Object.keys(op.params).join(", ")}` };
+  }
+  for (const [key, spec] of Object.entries(op.params)) {
+    const value = given[key];
+    if (value === undefined) {
+      if (spec.required) return { ok: false, error: `missing required parameter "${key}" (${describe(spec)})` };
+      continue;
+    }
+    const problem = checkValue(spec, value);
+    if (problem) return { ok: false, error: `parameter "${key}": ${problem}` };
+    values[key] = value as string | number | boolean;
+  }
+  return { ok: true, values };
+}
+
+function describe(spec: ParamSpec): string {
+  if (spec.type === "string" && spec.enum) return `one of ${spec.enum.join(", ")}`;
+  return spec.type;
+}
+
+function checkValue(spec: ParamSpec, value: unknown): string | undefined {
+  switch (spec.type) {
+    case "integer":
+      if (typeof value !== "number" || !Number.isInteger(value)) return "must be a whole number";
+      if (spec.min !== undefined && value < spec.min) return `must be at least ${spec.min}`;
+      if (spec.max !== undefined && value > spec.max) return `must be at most ${spec.max}`;
+      return undefined;
+    case "string":
+      if (typeof value !== "string") return "must be text";
+      if (spec.maxLength !== undefined && value.length > spec.maxLength) return `must be at most ${spec.maxLength} characters`;
+      if (spec.enum && !spec.enum.includes(value)) return `must be one of ${spec.enum.join(", ")}`;
+      // A value in the path may not be able to climb out of it.
+      if (spec.in === "path" && (!/^[A-Za-z0-9._~-]+$/.test(value) || value === "." || value === "..")) {
+        return "contains characters that are not allowed in a path";
+      }
+      return undefined;
+    case "boolean":
+      return typeof value === "boolean" ? undefined : "must be true or false";
+  }
+}
+
+function buildUrl(baseUrl: string, op: ReadOperation, values: Record<string, string | number | boolean>): URL {
+  const path = op.path.replace(/\{([^}]+)\}/g, (_, key: string) => encodeURIComponent(String(values[key])));
+  const url = new URL(path, baseUrl);
+  for (const [key, spec] of Object.entries(op.params)) {
+    const value = values[key];
+    if (spec.in === "query" && value !== undefined) url.searchParams.set(key, String(value));
+  }
+  return url;
+}
+
+/** Keep only the listed dot paths (`a.b`, `list[].name`). Everything else is dropped. */
+function keepFields(value: unknown, paths: string[]): unknown {
+  const out: Record<string, unknown> = {};
+  for (const path of paths) copyPath(value, out, path.split("."));
+  return out;
+}
+
+function copyPath(source: unknown, target: Record<string, unknown>, parts: string[]): void {
+  const [head, ...rest] = parts;
+  if (head === undefined || typeof source !== "object" || source === null) return;
+  const isList = head.endsWith("[]");
+  const key = isList ? head.slice(0, -2) : head;
+  const child = (source as Record<string, unknown>)[key];
+  if (child === undefined) return;
+  if (rest.length === 0) {
+    target[key] = child;
+  } else if (isList && Array.isArray(child)) {
+    const list = (target[key] ??= child.map(() => ({}))) as Record<string, unknown>[];
+    child.forEach((item, i) => copyPath(item, list[i] ?? {}, rest));
+  } else {
+    const nested = (target[key] ??= {}) as Record<string, unknown>;
+    copyPath(child, nested, rest);
+  }
+}
+
+/** Drop fields named like secrets and blank out the pack's own secret values wherever they appear. */
+function sanitize(value: unknown, secrets: string[]): unknown {
+  if (typeof value === "string") {
+    return secrets.reduce((text, secret) => text.split(secret).join("[redacted]"), value);
+  }
+  if (Array.isArray(value)) return value.map((item) => sanitize(item, secrets));
+  if (typeof value === "object" && value !== null) {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (!SECRET_LOOKING_NAME.test(key)) out[key] = sanitize(item, secrets);
+    }
+    return out;
+  }
+  return value;
+}
+
+function hasPath(value: unknown, parts: string[]): boolean {
+  const [head, ...rest] = parts;
+  if (head === undefined) return true;
+  if (typeof value !== "object" || value === null) return false;
+  const key = head.endsWith("[]") ? head.slice(0, -2) : head;
+  const child = (value as Record<string, unknown>)[key];
+  if (child === undefined) return false;
+  if (head.endsWith("[]") && Array.isArray(child)) return child.some((item) => hasPath(item, rest));
+  return hasPath(child, rest);
+}
+
+function truncatePath(value: unknown, parts: string[]): void {
+  const [head, ...rest] = parts;
+  if (head === undefined || typeof value !== "object" || value === null) return;
+  const key = head.endsWith("[]") ? head.slice(0, -2) : head;
+  const record = value as Record<string, unknown>;
+  const child = record[key];
+  if (rest.length === 0) {
+    if (typeof child === "string" && child.length > UNTRUSTED_FIELD_LIMIT) {
+      record[key] = `${child.slice(0, UNTRUSTED_FIELD_LIMIT)}…`;
+    }
+  } else if (head.endsWith("[]") && Array.isArray(child)) {
+    child.forEach((item) => truncatePath(item, rest));
+  } else {
+    truncatePath(child, rest);
+  }
+}
