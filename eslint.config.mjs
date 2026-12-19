@@ -10,9 +10,9 @@ export default tseslint.config(
     languageOptions: { globals: { process: "readonly", console: "readonly" } },
   },
   {
-    // Tools are called by the model. The executor does the writes after a
-    // confirmation. A tool must never be able to reach it (ADR 0003).
-    files: ["src/tools/**/*.ts"],
+    // Code the model can reach through tools: it may propose a write but never
+    // confirm or execute one (ADR 0003). It gets only the narrow `Proposer`.
+    files: ["src/tools/**/*.ts", "src/agent/**/*.ts", "src/packs/**/*.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -20,7 +20,11 @@ export default tseslint.config(
           patterns: [
             {
               group: ["**/executor", "**/executor/**"],
-              message: "src/tools must not import from src/executor (ADR 0003).",
+              message: "Tool-reachable code must not import from src/executor (ADR 0003).",
+            },
+            {
+              group: ["**/confirm/confirmation", "**/confirm/confirmation.ts"],
+              message: "Tool-reachable code may import only the Proposer from src/confirm/proposer.ts (ADR 0003).",
             },
           ],
         },

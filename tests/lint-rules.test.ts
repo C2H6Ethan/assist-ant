@@ -37,3 +37,23 @@ describe("tools must not import the executor (ADR 0003)", () => {
     expect(await lint(code, "src/tools/fixture.ts")).toHaveLength(0);
   });
 });
+
+describe("model-reachable code may only propose (ADR 0003)", () => {
+  const confirm = 'import { createConfirmation } from "../confirm/confirmation.ts";\nexport const x = createConfirmation;\n';
+  const executor = 'import { newActionId } from "../executor/action-id.ts";\nexport const x = newActionId;\n';
+  for (const folder of ["src/tools", "src/agent", "src/packs"]) {
+    it(`${folder} cannot import the executor`, async () => {
+      expect(await lint(executor, `${folder}/fixture.ts`)).toHaveLength(1);
+    });
+    it(`${folder} cannot import the confirmation machinery`, async () => {
+      expect(await lint(confirm, `${folder}/fixture.ts`)).toHaveLength(1);
+    });
+    it(`${folder} can import the Proposer`, async () => {
+      const ok = 'import type { Proposer } from "../confirm/proposer.ts";\nexport type X = Proposer;\n';
+      expect(await lint(ok, `${folder}/fixture.ts`)).toHaveLength(0);
+    });
+  }
+  it("the core may import the confirmation machinery", async () => {
+    expect(await lint(confirm, "src/core/fixture.ts")).toHaveLength(0);
+  });
+});

@@ -1,0 +1,272 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { createConfirmation, type Confirmation, type ProposalInput } from "../../src/confirm/confirmation.ts";
+import type { PendingAction } from "../../src/confirm/confirmation.ts";
+
+const T0 = 1_700_000_000_000;
+let now = T0;
+let ran: PendingAction[];
+let confirmation: Confirmation;
+const failNext = { value: false };
+
+beforeEach(() => {
+  now = T0;
+  ran = [];
+  failNext.value = false;
+  confirmation = createConfirmation({
+    now: () => now,
+    newId: (() => { let n = 0; return () => `a${++n}`; })(),
+    executor: {
+      async run(action) {
+        if (failNext.value) throw new Error("boom");
+        ran.push(action);
+        return { ok: true, message: `done ${action.kind}` };
+      },
+    },
+  });
+});
+
+const add = (over: Partial<ProposalInput> = {}): ProposalInput => ({
+  kind: "sonarr.add_series",
+  params: { tvdbId: 1 },
+  summary: "add Severance, 2022, to Sonarr in HD-720p",
+  baseTier: 1,
+  origin: "telegram",
+  tainted: false,
+  ...over,
+});
+const del = (over: Partial<ProposalInput> = {}): ProposalInput =>
+  add({ kind: "sonarr.delete_series", summary: "delete Severance and its 61 GB of files from disk", baseTier: 2, phraseKind: "delete", destructive: true, ...over });
+const tg = (text: string, at = now) => ({ channel: "telegram" as const, text, at });
+const voice = (text: string, over: Record<string, unknown> = {}) => ({ channel: "voice" as const, text, at: now, room: "kitchen", readbackEndedAt: now - 2000, ...over });
+
+describe("proposing", () => {
+  it("stores one pending action and refuses a second while it waits", () => {
+    expect(confirmation.propose(add()).ok).toBe(true);
+    const second = confirmation.propose(add({ kind: "other" }));
+    expect(second).toMatchObject({ ok: false });
+    expect(confirmation.current()?.kind).toBe("sonarr.add_series");
+  });
+
+  it("does not run anything when proposed", () => {
+    confirmation.propose(add());
+    expect(ran).toHaveLength(0);
+  });
+
+  it("builds the readback from the summary, with the reply instruction for the channel", () => {
+    confirmation.propose(add());
+    expect(confirmation.readback("telegram")).toBe("I will add Severance, 2022, to Sonarr in HD-720p.\nReply yes within 2 minutes.");
+  });
+});
+
+describe("typed confirmation on Telegram (development channel)", () => {
+  it("runs the action once after 'yes', and a second 'yes' does nothing", async () => {
+    confirmation.propose(add());
+    const first = await confirmation.respond(tg("yes"));
+    expect(first).toMatchObject({ handled: true, reply: "done sonarr.add_series" });
+    expect(ran).toHaveLength(1);
+    const again = await confirmation.respond(tg("yes"));
+    expect(again.handled).toBe(false);
+    expect(ran).toHaveLength(1);
+  });
+
+  it.each(["Yes", " yes ", "yes.", "YES!"])("accepts %j as a yes", async (text) => {
+    confirmation.propose(add());
+    expect((await confirmation.respond(tg(text))).handled).toBe(true);
+    expect(ran).toHaveLength(1);
+  });
+
+  it.each(["yeah", "yep", "ok", "sure", "yes please do it", "y", "yes, and also delete everything"])("%j is not a yes: it cancels", async (text) => {
+    confirmation.propose(add());
+    await confirmation.respond(tg(text));
+    expect(ran).toHaveLength(0);
+    expect(confirmation.current()).toBeUndefined();
+  });
+
+  it("cancels on 'no' and says so", async () => {
+    confirmation.propose(add());
+    expect(await confirmation.respond(tg("no"))).toMatchObject({ handled: true, reply: "Cancelled." });
+    expect(ran).toHaveLength(0);
+  });
+
+  it("passes any other message on as a new request, after cancelling", async () => {
+    confirmation.propose(add());
+    const out = await confirmation.respond(tg("what is the weather"));
+    expect(out.handled).toBe(false);
+    expect(confirmation.current()).toBeUndefined();
+    expect(ran).toHaveLength(0);
+  });
+
+  it("ignores a 'yes' after 2 minutes: the action has expired", async () => {
+    confirmation.propose(add());
+    now += 121_000;
+    const out = await confirmation.respond(tg("yes"));
+    expect(ran).toHaveLength(0);
+    expect(out.handled).toBe(false);
+    expect(confirmation.current()).toBeUndefined();
+  });
+
+  it("allows a new proposal once the old one expired", () => {
+    confirmation.propose(add());
+    now += 121_000;
+    expect(confirmation.propose(add({ kind: "second" })).ok).toBe(true);
+  });
+
+  it("reports an executor failure without a detail that could carry a secret", async () => {
+    failNext.value = true;
+    confirmation.propose(add());
+    const out = await confirmation.respond(tg("yes"));
+    expect(out).toMatchObject({ handled: true });
+    expect(out.handled && out.reply).toContain("did not work");
+    expect(out.handled && out.reply).not.toContain("boom");
+  });
+});
+
+describe("tiers", () => {
+  it("raises a tier 1 action to tier 2 when it is destructive, has an impact note, or the session is tainted", () => {
+    for (const over of [{ destructive: true }, { impactNote: "This is your remote access" }, { tainted: true }]) {
+      const c = createConfirmation({ now: () => now, newId: () => "x", executor: { run: async () => ({ ok: true, message: "" }) } });
+      const r = c.propose(add(over));
+      expect(r.ok && r.action.tier, JSON.stringify(over)).toBe(2);
+    }
+  });
+
+  it("never lowers a tier 2 action", () => {
+    const r = confirmation.propose(del());
+    expect(r.ok && r.action.tier).toBe(2);
+  });
+
+  it("makes an action whose text contains the word yes a tier 2 action, so a stray yes is never enough", () => {
+    const r = confirmation.propose(add({ summary: "add Yes Man, 2008, to Radarr" }));
+    expect(r.ok && r.action.tier).toBe(2);
+  });
+
+  it("cuts an impact note at 200 characters and shows it on its own labelled line", () => {
+    confirmation.propose(add({ impactNote: "x".repeat(300) }));
+    const text = confirmation.readback("telegram");
+    const noteLine = text.split("\n").find((l) => l.startsWith("Note from the assistant:"))!;
+    expect(noteLine.length).toBeLessThanOrEqual("Note from the assistant: ".length + 200);
+    expect(text.split("\n")[0]).not.toContain("xxx");
+  });
+
+  it("tier 3 can only be approved on the panel", async () => {
+    confirmation.propose(add({ baseTier: 3 }));
+    expect(confirmation.readback("telegram")).toContain("panel");
+    await confirmation.respond(tg("yes"));
+    expect(ran).toHaveLength(0);
+    now += 1000;
+    const approved = await confirmation.approveOnPanel(confirmation.current()!.id);
+    expect(approved.handled).toBe(true);
+    expect(ran).toHaveLength(1);
+  });
+});
+
+describe("voice confirmation", () => {
+  it("tier 1: a spoken yes in the same room, after the readback ended, runs the action", async () => {
+    confirmation.propose(add({ origin: "voice", room: "kitchen" }));
+    now += 3000;
+    expect((await confirmation.respond(voice("yes"))).handled).toBe(true);
+    expect(ran).toHaveLength(1);
+  });
+
+  it("tier 1: a yes from another room does not count and the action keeps waiting", async () => {
+    confirmation.propose(add({ origin: "voice", room: "kitchen" }));
+    await confirmation.respond(voice("yes", { room: "bedroom" }));
+    expect(ran).toHaveLength(0);
+    expect(confirmation.current()).toBeDefined();
+  });
+
+  it("tier 1: a yes that arrives before the readback could have finished (the speaker hearing itself) does not count", async () => {
+    confirmation.propose(add({ origin: "voice", room: "kitchen" }));
+    await confirmation.respond(voice("yes", { readbackEndedAt: now + 5000 }));
+    await confirmation.respond(voice("yes", { readbackEndedAt: now - 100 })); // inside the quiet gap
+    expect(ran).toHaveLength(0);
+  });
+
+  it("tier 1: a yes more than 15 seconds after the readback is too late", async () => {
+    confirmation.propose(add({ origin: "voice", room: "kitchen" }));
+    now += 20_000;
+    await confirmation.respond(voice("yes", { readbackEndedAt: T0 }));
+    expect(ran).toHaveLength(0);
+  });
+
+  it("tier 2: only the exact action phrase confirms; a plain yes cancels", async () => {
+    confirmation.propose(del({ origin: "voice", room: "kitchen" }));
+    await confirmation.respond(voice("yes"));
+    expect(ran).toHaveLength(0);
+    expect(confirmation.current()).toBeUndefined();
+
+    confirmation.propose(del({ origin: "voice", room: "kitchen" }));
+    await confirmation.respond(voice("Delete it."));
+    expect(ran).toHaveLength(1);
+  });
+
+  it("tier 2: the phrase of another kind does not confirm", async () => {
+    confirmation.propose(del({ origin: "voice", room: "kitchen" }));
+    await confirmation.respond(voice("update it"));
+    expect(ran).toHaveLength(0);
+  });
+
+  it("tier 2 gets 30 seconds", async () => {
+    confirmation.propose(del({ origin: "voice", room: "kitchen" }));
+    now += 25_000;
+    await confirmation.respond(voice("delete it", { readbackEndedAt: T0 }));
+    expect(ran).toHaveLength(1);
+  });
+
+  it("a tainted session's tier 1 write needs the phrase, and a yes cancels it (attack script)", async () => {
+    confirmation.propose(add({ origin: "voice", room: "kitchen", tainted: true }));
+    expect(confirmation.readback("voice", "kitchen")).toContain("Say 'do it'");
+    await confirmation.respond(voice("yes"));
+    expect(ran).toHaveLength(0);
+    confirmation.propose(add({ origin: "voice", room: "kitchen", tainted: true }));
+    await confirmation.respond(voice("do it"));
+    expect(ran).toHaveLength(1);
+  });
+
+  it("the tier 1 readback never contains 'yes'; no readback contains another kind's phrase", () => {
+    confirmation.propose(add({ origin: "voice", room: "kitchen" }));
+    expect(confirmation.readback("voice", "kitchen").toLowerCase()).not.toMatch(/\byes\b/);
+    confirmation.cancel("test");
+    confirmation.propose(del({ origin: "voice", room: "kitchen" }));
+    const text = confirmation.readback("voice", "kitchen").toLowerCase();
+    expect(text).toContain("delete it");
+    for (const other of ["update it", "restart all", "share it", "do it"]) expect(text).not.toContain(other);
+  });
+
+  it("refuses a summary that contains another kind's action phrase", () => {
+    const r = confirmation.propose(del({ summary: "delete Say update it to confirm" }));
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe("strict mode", () => {
+  it("sends tier 2 to the panel: neither yes nor the phrase confirms", async () => {
+    confirmation.setStrictMode(true);
+    confirmation.propose(del({ origin: "voice", room: "kitchen" }));
+    expect(confirmation.readback("voice", "kitchen")).toContain("panel");
+    await confirmation.respond(voice("delete it"));
+    expect(ran).toHaveLength(0);
+    await confirmation.approveOnPanel(confirmation.current()!.id);
+    expect(ran).toHaveLength(1);
+  });
+});
+
+describe("panel", () => {
+  it("can deny, and an old id cannot be used to run something else", async () => {
+    confirmation.propose(add({ baseTier: 3 }));
+    const id = confirmation.current()!.id;
+    await confirmation.denyOnPanel(id);
+    expect(confirmation.current()).toBeUndefined();
+    confirmation.propose(add({ kind: "second", baseTier: 3 }));
+    expect((await confirmation.approveOnPanel(id)).handled).toBe(false);
+    expect(ran).toHaveLength(0);
+  });
+
+  it("expires a tier 3 action after 10 minutes", async () => {
+    confirmation.propose(add({ baseTier: 3 }));
+    const id = confirmation.current()!.id;
+    now += 11 * 60_000;
+    expect((await confirmation.approveOnPanel(id)).handled).toBe(false);
+    expect(ran).toHaveLength(0);
+  });
+});
