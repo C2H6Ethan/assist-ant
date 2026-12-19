@@ -13,5 +13,5 @@ coverage/
 # Instance files: never commit
 .env
 config/config.json
-secrets/
-data/
+/secrets/
+/data/
