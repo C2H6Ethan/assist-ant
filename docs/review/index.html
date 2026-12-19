@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review sheet</title>
+<style>
+  :root { color-scheme: light dark; --line: #d0d0d6; --muted: #666a73; --accent: #2456c2; --bg: #fff; --fg: #1b1c20; }
+  @media (prefers-color-scheme: dark) { :root { --line: #34363d; --muted: #9a9ea8; --accent: #8fb0ff; --bg: #151619; --fg: #ececef; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); }
+  main { max-width: 56rem; margin: 0 auto; padding: 32px 20px 120px; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  h2 { font-size: 20px; margin: 48px 0 8px; }
+  p { margin: 0 0 16px; max-width: 65ch; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .item { border-top: 1px solid var(--line); padding: 20px 0; }
+  .item h3 { font-size: 17px; margin: 0 0 4px; }
+  .item .why { color: var(--muted); font-size: 14px; margin: 0 0 12px; max-width: 70ch; }
+  fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+  label.opt { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; cursor: pointer; }
+  label.opt input { margin: 0; }
+  .rec { color: var(--muted); font-size: 13px; }
+  textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; min-height: 40px; }
+  iframe { width: 100%; height: 420px; border: 1px solid var(--line); border-radius: 6px; background: #fff; margin: 4px 0 12px; }
+  a { color: var(--accent); }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 20px; display: flex; gap: 16px; align-items: center; justify-content: center; }
+  button { font: inherit; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { button { color: #0b1020; } }
+  #out { white-space: pre-wrap; font: 13px/1.4 ui-monospace, monospace; border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin-top: 16px; display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Review sheet</h1>
+  <p class="muted">Everything that needs you, in one place. The recommended answer is already selected, so you only change what you disagree with. At the bottom, press “Copy my answers” and paste the result into the chat. Your picks are kept in this browser while you work.</p>
+
+  <h2>1. Decisions</h2>
+  <div id="decisions"></div>
+
+  <h2>2. Settings page design</h2>
+  <p class="muted">Each page is shown below and can be opened in full size. Pick “Good” or “Change” and say what, if you want. For a quick overview open the <a href="../mockups/index.html" target="_blank">list of all pages</a>. The design rules are in <a href="../mockups/DESIGN-BRIEF.md" target="_blank">DESIGN-BRIEF.md</a>.</p>
+  <div id="pages"></div>
+
+  <h2>3. Anything else</h2>
+  <textarea id="free" placeholder="Anything else you want me to know or change"></textarea>
+  <pre id="out"></pre>
+</main>
+<div class="bar"><span class="muted" id="count"></span><button id="copy" type="button">Copy my answers</button></div>
+
+<script>
+const decisions = [
+  { id: "name", title: "Project name", why: "Homehand is dropped. The working name stays until you pick one.", opts: ["Research new names for me (tell me the feeling below)", "Keep the working name “nas-assistant” for now"], rec: 0 },
+  { id: "confirmation", title: "Word for what the assistant says before it changes something", why: "Example: “I will delete Severance, 61 GB. Say ‘delete it’.” Today the code calls it a readback.", opts: ["Confirmation", "Preview", "Summary"], rec: 0 },
+  { id: "webname", title: "Name of the web page where you set things up", why: "It is mainly for setup (connect Claude, turn on connectors, rooms). Sonarr and Radarr also call theirs Settings.", opts: ["Settings", "Control panel", "Dashboard"], rec: 0 },
+  { id: "stt", title: "Speech-to-text design", why: "Claude takes text, not audio, so some engine is needed. The engine is a choice: the browser's own (free, no key), local whisper (no key, about 1 GB RAM), cloud (key, opt-in). Default needs no extra key.", opts: ["Yes: choice of engine, browser engine by default", "Cloud only (needs a key)"], rec: 0 },
+  { id: "pinning", title: "Connectors on the home network are pinned to one address", why: "If the device gets a new address, the connector stops until you confirm the new one. Protects the key from being sent to the wrong device. A fixed address for the NAS avoids the problem.", opts: ["Keep pinning (safer)", "Trust the home network, no pinning"], rec: 0 },
+  { id: "haScope", title: "Home Assistant: allow more than lights and switches", why: "Each type gets its own check. Never locks or alarms.", opts: ["Add climate, blinds and covers, scenes, media players", "Keep lights and switches only"], rec: 0 },
+  { id: "titles", title: "Show titles and release names", why: "Decided: leave as is (reading a title does not block learning).", opts: ["Leave as is", "Mark titles as untrusted (safer, learns less)"], rec: 0 },
+  { id: "web", title: "Start web tasks (browser and proxy containers)", why: "Needs large downloads and new containers. Decided: go ahead.", opts: ["Go ahead", "Wait"], rec: 0 },
+  { id: "login", title: "Settings login is a username and password like Sonarr", why: "Whoever opens the page first creates the login. Same risk Sonarr accepts on a home network.", opts: ["Yes", "Add a one-time code as well"], rec: 0 },
+];
+const pages = [
+  ["01-create-login.html", "Create your login"], ["02-log-in.html", "Log in"], ["03-connect-claude.html", "Connect Claude"], ["04-home.html", "Home"],
+  ["05-connectors.html", "Connectors list"], ["06-connector-detail.html", "Connector detail"], ["07-connector-key.html", "Entering a key"],
+  ["08-needs-your-ok.html", "Needs your OK"], ["09-rooms-and-audio.html", "Rooms and audio"], ["10-talk-states.html", "Talk: states"],
+  ["11-talk-readback.html", "Talk: confirmation"], ["12-talk-errors.html", "Talk: errors"], ["13-backup.html", "Backup and activity"],
+  ["14-updates.html", "Updates"], ["15-dark-mode.html", "Dark mode"],
+];
+const saved = JSON.parse(localStorage.getItem("review") || "{}");
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const dec = document.getElementById("decisions");
+decisions.forEach((d, i) => {
+  const pick = saved["d_" + d.id] ?? d.rec;
+  dec.insertAdjacentHTML("beforeend", `<div class="item"><h3>${esc(d.title)}</h3><p class="why">${esc(d.why)}</p><fieldset>${d.opts.map((o, j) => `<label class="opt"><input type="radio" name="d_${d.id}" value="${j}" ${j == pick ? "checked" : ""}><span>${esc(o)} ${j == d.rec ? '<span class="rec">(recommended)</span>' : ""}</span></label>`).join("")}</fieldset><textarea data-note="d_${d.id}" placeholder="Note (optional)" rows="1">${esc(saved["n_d_" + d.id] || "")}</textarea></div>`);
+});
+const pg = document.getElementById("pages");
+pages.forEach(([file, title]) => {
+  const key = "p_" + file;
+  const pick = saved[key] ?? "good";
+  pg.insertAdjacentHTML("beforeend", `<div class="item"><h3>${esc(title)} <a class="rec" href="../mockups/${file}" target="_blank">open full size</a></h3><iframe loading="lazy" src="../mockups/${file}" title="${esc(title)}"></iframe><fieldset><label class="opt"><input type="radio" name="${key}" value="good" ${pick == "good" ? "checked" : ""}><span>Good</span></label><label class="opt"><input type="radio" name="${key}" value="change" ${pick == "change" ? "checked" : ""}><span>Change</span></label></fieldset><textarea data-note="${key}" placeholder="What to change" rows="1">${esc(saved["n_" + key] || "")}</textarea></div>`);
+});
+document.getElementById("free").value = saved.free || "";
+function collect() {
+  const s = {};
+  document.querySelectorAll("input[type=radio]:checked").forEach((r) => (s[r.name] = r.value));
+  document.querySelectorAll("textarea[data-note]").forEach((t) => (s["n_" + t.dataset.note] = t.value));
+  s.free = document.getElementById("free").value;
+  return s;
+}
+function update() { localStorage.setItem("review", JSON.stringify(collect())); const c = collect(); document.getElementById("count").textContent = pages.filter(([f]) => c["p_" + f] == "change").length + " pages marked Change"; }
+document.addEventListener("input", update); update();
+document.getElementById("copy").onclick = async () => {
+  const c = collect(); const lines = ["REVIEW ANSWERS", "", "Decisions:"];
+  decisions.forEach((d) => { const v = Number(c["d_" + d.id] ?? d.rec); lines.push(`- ${d.title}: ${d.opts[v]}${v == d.rec ? " (as recommended)" : ""}${c["n_d_" + d.id] ? ` — ${c["n_d_" + d.id]}` : ""}`); });
+  lines.push("", "Pages:");
+  pages.forEach(([f, t]) => lines.push(`- ${t}: ${c["p_" + f] == "change" ? "CHANGE — " + (c["n_p_" + f] || "(no note)") : "good"}${c["p_" + f] != "change" && c["n_p_" + f] ? " — " + c["n_p_" + f] : ""}`));
+  if (c.free) lines.push("", "Other: " + c.free);
+  const text = lines.join("\n"); const out = document.getElementById("out"); out.textContent = text; out.style.display = "block";
+  try { await navigator.clipboard.writeText(text); document.getElementById("copy").textContent = "Copied"; } catch { document.getElementById("copy").textContent = "Select the text above and copy it"; }
+};
+</script>
+</body>
+</html>

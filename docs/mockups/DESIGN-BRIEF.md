@@ -38,6 +38,7 @@ Three sizes do the work (28, 16, 14); 17 only for section headings. No italics, 
 - Working → normal text colour. "Working" / "Last checked 2 min ago".
 - Off, Not connected → secondary colour.
 - Needs a fix → error colour, weight 500, and the fix in the line under it ("Key missing" / "Add the key to turn it on").
+- Needs you soon, nothing broken → warning colour, weight 500 ("12 days ago", "1 waiting").
 Green is not used: a working thing needs no colour.
 
 **Buttons.** One primary (filled accent) per page or form, bottom left of its form. Others are plain bordered buttons or text links. Radius 6 px. At least 44 px high (HIG hit target) [20]. A destructive or rare action is a secondary button, never primary.
