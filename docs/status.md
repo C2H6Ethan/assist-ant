@@ -1,6 +1,6 @@
 # Status (2026-12-19)
 
-Local checks green: 857 tests, lint, types, host paths. GitHub CI is off until the billing block is fixed (owner: later).
+Local checks green: 875 tests, lint, types, host paths. GitHub CI is off until the billing block is fixed (owner: later).
 
 ## Built, reviewed and pushed
 | Slice | What it is |
@@ -12,6 +12,8 @@ Local checks green: 857 tests, lint, types, host paths. GitHub CI is off until t
 | S14 (part 1) | Watches: "tell me when X": code checks one value on a schedule, you confirm creating one (`/watches`) |
 | S15 (parts) | Backup and restore without secrets (`node src/cli/backup.ts`), `/usage`, daily request cap, `/connectors` |
 | S13 (Docker path) | Web tasks: browser and filtering proxy containers, network self-test, start-up check that turns web tasks off, `start_web_task`, tier 2 for personal details |
+| Install | `docs/install.md`, tried on a fresh clone with Docker control; all settings have defaults |
+| Dashboard | Stay logged in, check of a new Claude key, ant logo |
 | S8 | Add, turn on (with your OK), turn off, remove and change apps on the Dashboard |
 | S7 parts 6-7 | Dashboard restore, change password, strict mode |
 | S7 parts 4-5 | Dashboard Needs your OK (approve/refuse by id) and Backup (make, list, download) |
