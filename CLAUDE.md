@@ -10,6 +10,12 @@ A voice and text assistant harness: the core knows nothing about specific apps; 
 - Panel and Talk page: follow `docs/panel-design-brief.md`; get mockups approved before coding.
 - Keep answers to the owner short and plain; ask only for important decisions.
 
+## Keeping docs small
+- Do not grow one file. When a section passes about 60 lines or covers a new area, move it to its own file and leave a one-line link where it was.
+- Put each new area in its own file: a decision in `docs/adr/`, a topic in `docs/<topic>.md`, a measurement in `docs/research.md`.
+- `CLAUDE.md` stays under about 40 lines and only points to files; add a line to the map below for every new file.
+- `docs/design.md` stays an overview with links; details live in the linked files.
+
 ## Where to look (open a file only when you need it)
 - Overview and roadmap: `docs/design.md`
 - One decision and its reasons: `docs/adr/` (file names say the topic)
