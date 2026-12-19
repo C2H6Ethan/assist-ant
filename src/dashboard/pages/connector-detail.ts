@@ -26,7 +26,7 @@ function statusRow(row: InstallRow, status: CheckResult | undefined, name: strin
   }
 }
 
-export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, status: CheckResult | undefined, keySaved: boolean, result: string | undefined, chrome: Chrome): string {
+export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, status: CheckResult | undefined, keySaved: boolean, result: string | undefined, chrome: Chrome, notes?: string): string {
   const done = result && Object.hasOwn(RESULT_TEXT, result) ? notice("info", RESULT_TEXT[result]!) : "";
   const rows: Row[] = [
     statusRow(row, status, entry.name),
@@ -51,7 +51,8 @@ ${pageHead(entry.name, entry.summary)}
 ${done}
 ${rowList(rows)}
 ${actions}
-${entry.draft ? section("What it can do", "", draftRequests(entry)) : section("What it can do", "", rowList(abilitiesOf(entry.manifest).map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) }))))}`,
+${entry.draft ? section("What it can do", "", draftRequests(entry)) : section("What it can do", "", rowList(abilitiesOf(entry.manifest).map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) }))))}
+${notes ? section("Notes", "Written at night from calls that failed or worked. The assistant reads them before it uses this connector again.", `<p class="notes">${esc(notes)}</p>${postForm("/connectors/delete-notes", chrome.csrf, `<input type="hidden" name="app" value="${esc(entry.id)}">`, { label: "Delete notes", primary: false })}`) : ""}`,
   );
 }
 

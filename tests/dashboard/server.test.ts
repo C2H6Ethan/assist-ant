@@ -1,3 +1,4 @@
+import { createConnectorNotes } from "../../src/connectors/notes.ts";
 import { createDrafts } from "../../src/connectors/drafts.ts";
 import { createTalk } from "../../src/dashboard/talk.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -82,6 +83,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const autoBackup = createAutoBackupSwitch(join(mkdtempSync(join(tmpdir(), "dash-auto-")), "auto.json"));
   const appDir = mkdtempSync(join(tmpdir(), "dash-apps-"));
   const drafts = createDrafts({ dir: join(appDir, "drafts"), taken: [] });
+  const connectorNotes = createConnectorNotes({ file: join(appDir, "notes.json") });
   const installStore = createInstallStore({ file: join(appDir, "connectors.json"), catalogueDir: join(import.meta.dirname, "..", "..", "catalogue"), configured: [], drafts });
   const appSecrets = createFileSecretStore(join(appDir, "secrets"));
   const setup = createConnectorSetup({
@@ -114,7 +116,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const talked: string[] = [];
   const talkState = { busy: false };
   const talk = createTalk({ handle: async (msg) => void talked.push(msg.text), isIdle: () => !talkState.busy, now: () => NOW });
-  const handler = createDashboard({ talk, auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ talk, auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -129,7 +131,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { drafts, talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
+  return { connectorNotes, drafts, talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -1185,5 +1187,20 @@ describe("dashboard: connectors the assistant drafted", () => {
     turnOnDirectly();
     const page = await get("/connectors/detail?app=weather");
     for (const text of ["Written by AssistAnt", "POST /v1/reports", "do it"]) expect(page, text).toContain(text);
+  });
+});
+
+describe("dashboard: notes of a drafted connector", () => {
+  it("shows them on its page and deletes them when asked", async () => {
+    const rig = await start();
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie);
+    rig.drafts.save({ id: "weather", version: 1, title: "Weather", secrets: [], auth: { type: "none" }, reads: [{ id: "today", description: "Today", method: "GET", path: "/v1", params: {}, keep: ["a"], untrusted: [] }] }, "https://api.example.com");
+    rig.installStore.add({ id: "weather", baseUrl: "https://api.example.com", network: "internet", enabled: true });
+    rig.connectorNotes.keep("weather", "Use <city> names.");
+    const page = async () => (await rig.go("/connectors/detail?app=weather", { cookie })).text();
+    expect(await page()).toContain("Use &lt;city&gt; names.");
+    await rig.go("/connectors/delete-notes", { ...rig.form({ csrf, app: "weather" }), cookie });
+    expect(await page()).not.toContain("city");
   });
 });

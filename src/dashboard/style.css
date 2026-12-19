@@ -321,3 +321,4 @@ code { white-space: nowrap; }
 
 .transcript li > span:last-child { white-space: pre-wrap; overflow-wrap: anywhere; }
 .talk .form { margin-top: var(--s6); }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere; }

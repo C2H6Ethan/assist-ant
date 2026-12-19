@@ -121,3 +121,30 @@ describe("connector_read and the night log", () => {
     expect(dayLog.since(0).at(-1)).toMatchObject({ kind: "read_untrusted", text: "notes.get_note (outside text left out)" });
   });
 });
+
+describe("notes on a connector", () => {
+  const calls: unknown[] = [];
+  const read = (result: { ok: boolean }, repairable = true) => {
+    const tool = connectorReadTool({
+      engine: { read: async () => (result.ok ? { ok: true, data: {}, tainted: true, evidence: "r1" } : { ok: false, error: "status 404" }) } as never,
+      session: createSession(),
+      audit: { record: () => {} } as never,
+      repairable: () => repairable,
+      notes: { read: () => "Give station names in full.", called: (...args) => void calls.push(args) },
+    });
+    return tool.handler({ connector: "sbb", op: "next", params: { station: "Bern" } });
+  };
+
+  it("records what was sent and whether it worked, and shows the tips with the answer", async () => {
+    calls.length = 0;
+    expect((await read({ ok: true })).text).toContain("Give station names in full.");
+    expect((await read({ ok: false })).text).toContain("Give station names in full.");
+    expect(calls).toEqual([["sbb", { op: "next", params: { station: "Bern" } }], ["sbb", { op: "next", params: { station: "Bern" }, problem: "status 404" }]]);
+  });
+
+  it("leaves connectors that come with the project alone", async () => {
+    calls.length = 0;
+    expect((await read({ ok: true }, false)).text).not.toContain("station names");
+    expect(calls).toEqual([]);
+  });
+});

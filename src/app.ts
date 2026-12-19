@@ -30,6 +30,8 @@ import { TURN_ON_KIND } from "./confirm/dashboard-changes.ts";
 import { createConnectorSetup, type ConnectorSetup } from "./connectors/setup.ts";
 import { loadInstalls } from "./connectors/installs.ts";
 import { createDayLog } from "./reflect/day-log.ts";
+import { NOTE_CHECKER_PROMPT, NOTE_WRITER_PROMPT, writeConnectorNotes } from "./reflect/connector-notes.ts";
+import { createConnectorNotes, type ConnectorNotes } from "./connectors/notes.ts";
 import { createNightlyJob } from "./reflect/nightly.ts";
 import { createReflection } from "./reflect/reflection.ts";
 import { createWatchTools } from "./agent/watch-tools.ts";
@@ -80,7 +82,7 @@ export interface App {
   backups: BackupStore;
   strict: StrictMode;
   /** What the Dashboard needs to add, check, change and remove apps. */
-  connectors: { store: InstallStore; drafts: Pick<Drafts, "remove">; setup: ConnectorSetup; secrets: Pick<SecretStore, "hint"> };
+  connectors: { store: InstallStore; drafts: Pick<Drafts, "remove">; notes: Pick<ConnectorNotes, "read" | "clear">; setup: ConnectorSetup; secrets: Pick<SecretStore, "hint"> };
   autoBackup: AutoBackupSwitch;
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -168,6 +170,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   let webCheck: AbortController | undefined;
 
   const session = createSession();
+  const connectorNotes = createConnectorNotes({ file: join(dataDir, "connector-notes.json") });
   const installOf = (id: string) => installStore.installs().find((i) => i.manifest.id === id);
   const failures = async (install: Install) => (await tryReads(connectorDeps, install)).map((f) => `${f.description}: ${f.problem}`);
   const proposer = {
@@ -186,7 +189,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
     systemPrompt: () => prompt,
     tools: [
-      connectorReadTool({ engine, session, audit, dayLog, repairable: (id) => installOf(id)?.showRequest === true }),
+      connectorReadTool({ engine, session, audit, dayLog, repairable: (id) => installOf(id)?.showRequest === true, notes: connectorNotes }),
       createShowConnectorTool({ drafts }),
       createDraftTool({
         drafts,
@@ -323,12 +326,36 @@ export async function createApp(options: AppOptions): Promise<App> {
     onUsage: usage.record,
     env: options.claudeEnv,
   });
+  // The two passes over connector tips: models with no tools at all, so a planted line has nothing to act with.
+  const asker = (systemPrompt: string) => {
+    const runner = createClaudeAgentRunner({
+      model: config.models.reflect,
+      maxTurns: 1,
+      maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
+      systemPrompt,
+      tools: [],
+      keepSession: false,
+      audit,
+      workDir: join(dataDir, "agent-notes"),
+      onUsage: usage.record,
+      env: options.claudeEnv,
+    });
+    return async (prompt: string, signal = new AbortController().signal) => {
+      const result = await runner.run({ profile: "reflect", prompt, signal });
+      return result.error ? undefined : result.text;
+    };
+  };
+  const writeNote = asker(NOTE_WRITER_PROMPT);
+  const checkNote = asker(NOTE_CHECKER_PROMPT);
   const nightly = createNightlyJob({
     statePath: join(dataDir, "nightly.json"),
     now: Date.now,
     time: config.schedule.reflectionTime,
     isIdle: () => core.isIdle(),
-    run: async (signal) => void (await reflection.run(reflectRunner, signal)),
+    run: async (signal) => {
+      await reflection.run(reflectRunner, signal);
+      await writeConnectorNotes({ notes: connectorNotes, write: writeNote, check: checkNote, signal });
+    },
   });
 
   const DIGEST_LOOKBACK_MS = 7 * 86_400_000;
@@ -392,7 +419,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     backups,
     strict,
     autoBackup: autoBackupSwitch,
-    connectors: { store: installStore, drafts, setup: createConnectorSetup({ store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
+    connectors: { store: installStore, drafts, notes: connectorNotes, setup: createConnectorSetup({ store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
     views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, backups, confirmation, dataDir, now: Date.now }),
   };
 }

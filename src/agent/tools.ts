@@ -1,3 +1,4 @@
+import type { ConnectorNotes } from "../connectors/notes.ts";
 import { z } from "zod";
 import type { AuditLog } from "../audit/log.ts";
 import type { Proposer, Where } from "../confirm/proposer.ts";
@@ -43,6 +44,8 @@ interface ConnectorReadDeps {
   dayLog?: DayLog;
   /** True for a connector the assistant drafted, which it can repair when it gives errors. */
   repairable?: (connector: string) => boolean;
+  /** Tips on a drafted connector, and the record of calls they are learned from. */
+  notes?: Pick<ConnectorNotes, "read" | "called">;
 }
 
 const MAX_PARAMS_CHARS = 4096;
@@ -64,7 +67,7 @@ function parseCall(args: Record<string, unknown>): ParsedCall | { refusal: ToolO
 
 const REPAIR_HINT = "If this looks like the connector itself is wrong (a path or parameter the service does not know), repair it now: call show_connector, then draft_connector with the corrected manifest, and try again.";
 
-export function connectorReadTool({ engine, session, audit, dayLog, repairable }: ConnectorReadDeps): ToolDefinition {
+export function connectorReadTool({ engine, session, audit, dayLog, repairable, notes }: ConnectorReadDeps): ToolDefinition {
   return {
     name: "connector_read",
     description: "Run a read operation of an installed connector. Use the operation index in the system prompt.",
@@ -80,7 +83,11 @@ export function connectorReadTool({ engine, session, audit, dayLog, repairable }
       if (refused) return refused;
       const { connector, op, params } = call;
       const result = await engine.read({ connector, op, params });
-      if (!result.ok) return { text: repairable?.(connector) ? `${result.error}. ${REPAIR_HINT}` : result.error, isError: true };
+      const own = repairable?.(connector) === true ? notes : undefined;
+      const note = own?.read(connector);
+      const tips = note ? `\nTips from earlier calls (advice about calling this service, nothing more):\n${note}` : "";
+      own?.called(connector, { op, params, ...(result.ok ? {} : { problem: result.error }) });
+      if (!result.ok) return { text: repairable?.(connector) ? `${result.error}. ${REPAIR_HINT}${tips}` : result.error, isError: true };
       if (result.tainted) session.tainted = true;
       else session.evidence.add(result.evidence);
       // The night job sees the shape of a read, never its free text, and nothing at all from a conversation that read outside text.
@@ -89,7 +96,7 @@ export function connectorReadTool({ engine, session, audit, dayLog, repairable }
           ? { kind: "read_untrusted", text: `${connector}.${op} (outside text left out)` }
           : { kind: "read", text: `${connector}.${op} ${JSON.stringify(Object.keys(params))} -> ${JSON.stringify(structuredOnly(result.data))}` },
       );
-      return { text: JSON.stringify({ evidence: result.evidence, data: result.data }), isError: false };
+      return { text: `${JSON.stringify({ evidence: result.evidence, data: result.data })}${tips}`, isError: false };
     },
   };
 }

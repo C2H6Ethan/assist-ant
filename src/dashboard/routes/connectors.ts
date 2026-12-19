@@ -2,6 +2,7 @@ import type { Confirmation } from "../../confirm/confirmation.ts";
 import { CHANGE_ADDRESS_KIND, TURN_ON_KIND } from "../../confirm/dashboard-changes.ts";
 import type { CatalogueEntry, InstallStore } from "../../connectors/install-store.ts";
 import { addressesOf, type ConnectorSetup } from "../../connectors/setup.ts";
+import type { ConnectorNotes } from "../../connectors/notes.ts";
 import type { Drafts } from "../../connectors/drafts.ts";
 import type { SecretStore } from "../../secrets/store.ts";
 import { page, plain, queryValue, redirect } from "../http.ts";
@@ -14,6 +15,7 @@ import { proposeOnDashboard } from "./propose.ts";
 export interface ConnectorsDeps {
   store: InstallStore;
   drafts: Pick<Drafts, "remove">;
+  notes: Pick<ConnectorNotes, "read" | "clear">;
   setup: ConnectorSetup;
   /** Only to ask whether a key is saved. The Dashboard never reads a key. */
   secrets: Pick<SecretStore, "hint">;
@@ -91,7 +93,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     const row = entry && rowOf(entry.id);
     if (!entry || !row) return NOT_FOUND();
     const status = row.enabled ? await setup.status(entry.id) : undefined;
-    return page(200, connectorDetailPage(entry, row, status, keySaved(entry), queryValue(ctx.req, "result"), ctx.chrome!));
+    return page(200, connectorDetailPage(entry, row, status, keySaved(entry), queryValue(ctx.req, "result"), ctx.chrome!, deps.notes.read(entry.id)));
   };
 
   const askTurnOff: Handler = (ctx) => {
@@ -116,6 +118,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     if (!entry) return NOT_FOUND();
     const done = setup.remove(entry.id);
     if (!done.ok) return plain(409, done.error);
+    deps.notes.clear(entry.id);
     record("remove_connector", "ok", { app: entry.id });
     return redirect("/connectors");
   };
@@ -162,6 +165,14 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     return redirect("/needs-your-ok");
   };
 
+  const deleteNotes: Handler = (ctx) => {
+    const entry = fromForm(ctx);
+    if (!entry || !rowOf(entry.id)) return NOT_FOUND();
+    deps.notes.clear(entry.id);
+    record("delete_connector_notes", "ok", { app: entry.id });
+    return redirect(detailLink(entry));
+  };
+
   const deleteDraft: Handler = (ctx) => {
     const entry = fromForm(ctx);
     if (!entry?.draft || rowOf(entry.id)) return NOT_FOUND();
@@ -172,6 +183,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
 
   return {
     "POST /connectors/delete-draft": deleteDraft,
+    "POST /connectors/delete-notes": deleteNotes,
     "GET /connectors": list,
     "GET /connectors/add": add,
     "GET /connectors/setup": showSetup,
