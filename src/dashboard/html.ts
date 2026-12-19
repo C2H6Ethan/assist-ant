@@ -27,7 +27,7 @@ export const NAV: NavItem[][] = [
   ],
   [
     { href: "/backup", label: "Backup" },
-    { href: "/account", label: "Login" },
+    { href: "/account", label: "Password" },
   ],
 ];
 

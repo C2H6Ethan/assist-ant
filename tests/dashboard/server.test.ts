@@ -882,10 +882,15 @@ describe("dashboard: restore", () => {
 describe("dashboard: login settings", () => {
   const NEW = "another long password";
 
-  it("shows change password and strict mode, with the state in words", async () => {
+  it("keeps the password page to the password, and puts strict mode with the approvals", async () => {
     const { go, signUp } = await start();
-    const html = await (await go("/account", { cookie: await signUp() })).text();
-    for (const text of ["Change password", "Strict mode", "Off", "Turn on", "Needs your OK"]) expect(html, text).toContain(text);
+    const cookie = await signUp();
+    const password = await (await go("/account", { cookie })).text();
+    expect(password).toContain("Change password");
+    expect(password).not.toContain("Strict mode");
+    expect(password).toMatch(/href="\/account"[^>]*><span>Password</);
+    const approvals = await (await go("/needs-your-ok", { cookie })).text();
+    for (const text of ["Strict mode", "Off", "Turn on"]) expect(approvals, text).toContain(text);
   });
 
   it("changes the password, ends every session, and audits it", async () => {
@@ -922,11 +927,11 @@ describe("dashboard: login settings", () => {
   it("turns strict mode on at once, and the page then offers Turn off", async () => {
     const { go, form, signUp, csrfOf, strict, audited } = await start();
     const cookie = await signUp();
-    const r = await go("/account/strict-on", { ...form({ csrf: await csrfOf(cookie, "/account") }), cookie });
-    expect(r.headers.get("location")).toBe("/account");
+    const r = await go("/needs-your-ok/strict-on", { ...form({ csrf: await csrfOf(cookie, "/account") }), cookie });
+    expect(r.headers.get("location")).toBe("/needs-your-ok");
     expect(strict.isOn()).toBe(true);
     expect(audited.map((e) => (e as { op: string }).op)).toContain("strict_mode_on");
-    const html = await (await go("/account", { cookie })).text();
+    const html = await (await go("/needs-your-ok", { cookie })).text();
     expect(html).toContain("Turn off");
     expect(html).not.toContain("Turn on");
   });
@@ -935,7 +940,7 @@ describe("dashboard: login settings", () => {
     const { go, form, signUp, csrfOf, strict, proposals } = await start();
     const cookie = await signUp();
     strict.set(true);
-    const r = await go("/account/strict-off", { ...form({ csrf: await csrfOf(cookie, "/account") }), cookie });
+    const r = await go("/needs-your-ok/strict-off", { ...form({ csrf: await csrfOf(cookie, "/account") }), cookie });
     expect(r.headers.get("location")).toBe("/needs-your-ok");
     expect(strict.isOn()).toBe(true);
     expect(proposals).toEqual([{ kind: "settings:strict_off", params: {}, summary: expect.stringContaining("turn off strict mode"), baseTier: 3, origin: "dashboard", tainted: false }]);
@@ -946,7 +951,7 @@ describe("dashboard: login settings", () => {
     const cookie = await signUp();
     strict.set(true);
     setBusy(true);
-    const r = await go("/account/strict-off", { ...form({ csrf: await csrfOf(cookie, "/account") }), cookie });
+    const r = await go("/needs-your-ok/strict-off", { ...form({ csrf: await csrfOf(cookie, "/account") }), cookie });
     expect(r.status).toBe(409);
     expect(await r.text()).toContain("Another change is waiting");
   });

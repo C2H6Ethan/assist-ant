@@ -1,6 +1,6 @@
 import { appPage, esc, postForm, type Chrome } from "../html.ts";
 import type { Waiting } from "../overview.ts";
-import { notice, pageHead, section } from "./layout.ts";
+import { notice, pageHead, rowList, section } from "./layout.ts";
 
 /** What the owner is told after pressing a button, by the short word in the address. Fixed text only. */
 export const RESULT_TEXT: Record<string, string> = {
@@ -13,7 +13,27 @@ export const RESULT_TEXT: Record<string, string> = {
 const minutes = (ms: number): number => Math.max(0, Math.round(ms / 60_000));
 const where = (w: Waiting): string => (w.where === "voice" ? (w.room ? `You asked in the ${w.room}` : "You asked by voice") : w.where === "dashboard" ? "You asked on this page" : "You asked by typing");
 
-export function needsYourOkPage(waiting: Waiting | undefined, result: string | undefined, now: number, chrome: Chrome, turnedOn?: string): string {
+export interface NeedsYourOkView {
+  waiting: Waiting | undefined;
+  result: string | undefined;
+  /** The connector that was just turned on. */
+  turnedOn: string | undefined;
+  strictMode: boolean;
+  /** Set when turning strict mode off could not be asked for. */
+  strictProblem: string | undefined;
+}
+
+/** How changes get confirmed. */
+const strictSection = ({ strictMode, strictProblem }: NeedsYourOkView, csrf: string): string =>
+  section(
+    "Strict mode",
+    "Normally you confirm changes by voice or in chat. With strict mode on, a change that asks for a phrase is confirmed with a click on this page instead, so a guest or the TV cannot confirm it.",
+    `${strictProblem ? notice("error", strictProblem) : ""}${rowList([{ label: "Strict mode", state: strictMode ? "On" : "Off", hint: strictMode ? "Turning it off needs your approval here." : "Turning it on takes effect at once." }])}
+${strictMode ? postForm("/needs-your-ok/strict-off", csrf, "", { label: "Turn off", primary: false }) : postForm("/needs-your-ok/strict-on", csrf, "", { label: "Turn on" })}`,
+  );
+
+export function needsYourOkPage(view: NeedsYourOkView, now: number, chrome: Chrome): string {
+  const { waiting, result, turnedOn } = view;
   const word = result && Object.hasOwn(RESULT_TEXT, result) ? RESULT_TEXT[result]! : undefined;
   const text = result === "approved" && turnedOn ? `${turnedOn} is on. Try it: ask AssistAnt what it can do with ${turnedOn}.` : word;
   const done = text ? notice("info", text) : "";
@@ -33,6 +53,7 @@ ${postForm("/needs-your-ok/deny", chrome.csrf, `<input type="hidden" name="id" v
     `${pageHead("Needs your OK", "A few changes need a click here, not only your voice, because a guest or the TV could say “yes”. These are: turning on or changing a connector, restoring a backup, updating, and changing the login.")}
 ${done}
 ${section("Waiting", waiting ? "This change is waiting for you." : "", body)}
+${strictSection(view, chrome.csrf)}
 <p><a href="/history">See everything AssistAnt did in History</a></p>`,
   );
 }

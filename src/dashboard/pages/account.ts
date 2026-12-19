@@ -1,15 +1,7 @@
 import { appPage, field, postForm, type Chrome } from "../html.ts";
-import { notice, pageHead, rowList, section } from "./layout.ts";
+import { pageHead, section } from "./layout.ts";
 
-export interface AccountView {
-  strictMode: boolean;
-  /** Set when a form was refused: the text, and which form it belongs to. */
-  problem?: { form: "password" | "strict"; text: string } | undefined;
-}
-
-export function accountPage(view: AccountView, chrome: Chrome): string {
-  const passwordProblem = view.problem?.form === "password" ? view.problem.text : undefined;
-  const strictProblem = view.problem?.form === "strict" ? notice("error", view.problem.text) : "";
+export function accountPage(passwordProblem: string | undefined, chrome: Chrome): string {
   const password = postForm(
     "/account/password",
     chrome.csrf,
@@ -20,18 +12,11 @@ export function accountPage(view: AccountView, chrome: Chrome): string {
     ].join("\n"),
     { label: "Change password" },
   );
-  const strict = view.strictMode
-    ? postForm("/account/strict-off", chrome.csrf, "", { label: "Turn off", primary: false })
-    : postForm("/account/strict-on", chrome.csrf, "", { label: "Turn on" });
   return appPage(
-    "Login",
+    "Password",
     "/account",
     chrome,
-    `${pageHead("Login", "Your Dashboard password, and how careful AssistAnt is with changes.")}
-${section("Change password", "You will be logged out everywhere and log in again with the new password.", password)}
-${section("Strict mode", "Normally you confirm changes by voice or in chat. With strict mode on, a change that asks for a phrase is confirmed with a click on the Needs your OK page instead, so a guest or the TV cannot confirm it.", `${strictProblem}${rowList([
-  { label: "Strict mode", state: view.strictMode ? "On" : "Off", hint: view.strictMode ? "Turning it off needs your approval on the Needs your OK page." : "Turning it on takes effect at once." },
-])}
-${strict}`)}`,
+    `${pageHead("Password", "The password you log in to this Dashboard with.")}
+${section("Change password", "You will be logged out everywhere and log in again with the new password.", password)}`,
   );
 }
