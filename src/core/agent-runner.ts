@@ -12,6 +12,8 @@ export interface AgentResult {
   text: string;
   sessionId: string;
   error?: string;
+  /** With a usage limit: when it resets, in seconds since 1970. */
+  resetsAt?: number;
 }
 
 export interface AgentRunner {

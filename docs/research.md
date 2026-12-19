@@ -480,3 +480,7 @@ Own judgement and the owner's answers of 2026-12-19, no external source. A model
 ## Showing replies
 
 Own judgement, no external source. The Talk page renders paragraphs, lists, headings, bold and code with a short function that escapes first; links stay text. Rejected: a markdown library (more than is needed, and its HTML output would need sanitising) and telling the model to write plain text (lists read badly).
+
+## Saying why an answer failed
+
+Claude gives each failure an error code, an HTTP status and, for a limit, a reset time (`SDKAssistantMessageError`, `SDKRateLimitInfo` in the Claude Agent SDK types, `@anthropic-ai/claude-agent-sdk/sdk.d.ts`). AssistAnt goes by these and tells the owner which it was; matching the wording is only the fallback. Rejected: wording alone, which missed "You've hit your 5-hour limit". The audit log keeps the codes, never the text.

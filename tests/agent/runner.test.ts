@@ -67,6 +67,15 @@ describe("ClaudeAgentRunner (real SDK, fake Messages API)", () => {
     expect(used).toEqual(["first-key-1111", "second-key-2222"]);
   }, 60_000);
 
+  it("says when a subscription limit resets, and writes down what kind of failure it was", async () => {
+    const reset = Math.floor(Date.now() / 1000) + 3600;
+    const headers = { "anthropic-ratelimit-unified-status": "rejected", "anthropic-ratelimit-unified-reset": String(reset), "anthropic-ratelimit-unified-representative-claim": "five_hour" };
+    const { run, auditPath } = await build([{ refuse: { status: 429, type: "rate_limit_error", headers } }], undefined, () => ({ CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-test" }));
+    const result = await run("hi");
+    expect(result).toMatchObject({ error: "usage_limit", resetsAt: reset });
+    expect(readFileSync(auditPath, "utf8")).toContain('"outcome":"usage_limit"');
+  }, 60_000);
+
   it("runs connector_read through the engine and gives the result back to the model", async () => {
     const { run, kit, session, api: fake } = await build([
       { toolUse: { name: "mcp__nas__connector_read", input: { connector: "notes", op: "get_note", params: { id: 7 } } } },

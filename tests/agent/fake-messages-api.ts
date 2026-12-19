@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 
 export type Turn =
   | { text: string }
+  | { refuse: { status: number; type: string; headers?: Record<string, string> } }
   | { toolUse: { name: string; input: Record<string, unknown> } };
 
 export type RecordedRequest = {
@@ -42,7 +43,9 @@ function messageShell(model: string, id: string) {
   };
 }
 
-function streamTurn(res: ServerResponse, turn: Turn, model: string, n: number): void {
+type Answer = Exclude<Turn, { refuse: unknown }>;
+
+function streamTurn(res: ServerResponse, turn: Answer, model: string, n: number): void {
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
   sse(res, "message_start", { type: "message_start", message: messageShell(model, `msg_fake_${n}`) });
   if ("text" in turn) {
@@ -136,6 +139,11 @@ export async function startFakeMessagesApi(script: Turn[]): Promise<FakeMessages
         if (isTurn) {
           const turn = script[next] ?? { text: "(fake api: script exhausted)" };
           next += 1;
+          if ("refuse" in turn) {
+            res.writeHead(turn.refuse.status, { "content-type": "application/json", "x-should-retry": "false", ...turn.refuse.headers });
+            res.end(JSON.stringify({ type: "error", error: { type: turn.refuse.type, message: "refused" } }));
+            return;
+          }
           streamTurn(res, turn, model, next);
           return;
         }

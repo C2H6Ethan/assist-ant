@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { classifyFailure } from "./failure.ts";
+import { classifyFailure, type FailureSignals } from "./failure.ts";
 import { join } from "node:path";
 import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
 import type { AuditLog } from "../audit/log.ts";
@@ -63,6 +63,19 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
       let text = "";
       let sessionId = req.sessionId ?? "";
       let error: string | undefined;
+      // What Claude says about a failure, kept until we know the run really failed.
+      let code: string | undefined;
+      let resetsAt: number | undefined;
+      // The audit line has codes only, never the text of the failure.
+      const failed = (signals: FailureSignals): string => {
+        const kind = classifyFailure({ ...signals, code });
+        try {
+          options.audit.record({ kind: "agent", op: req.profile, outcome: kind, detail: { code, status: signals.status, subtype: signals.subtype } });
+        } catch {
+          // The owner still has to be told what happened.
+        }
+        return kind;
+      };
       try {
         for await (const msg of query({
           prompt: req.prompt,
@@ -116,6 +129,8 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
             },
           },
         })) {
+          if (msg.type === "assistant" && msg.error) code = msg.error;
+          if (msg.type === "rate_limit_event" && msg.rate_limit_info.status === "rejected") resetsAt = msg.rate_limit_info.resetsAt;
           if (msg.type === "result") {
             sessionId = msg.session_id;
             try {
@@ -124,14 +139,19 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
               // Keeping the usage figures is not worth losing the answer.
             }
             if (msg.subtype === "success" && !msg.is_error) text = msg.result;
-            else error = classifyFailure("result" in msg && typeof msg.result === "string" ? msg.result : "errors" in msg && Array.isArray(msg.errors) ? msg.errors.join(" ") : undefined); // only the class is kept, never the text
+            else
+              error = failed({
+                subtype: msg.subtype,
+                status: "api_error_status" in msg ? msg.api_error_status : undefined,
+                text: "result" in msg ? msg.result : msg.errors.join(" "),
+              });
           }
         }
       } catch (e) {
         // Only the kind of failure is kept: the message could carry a credential.
-        error = classifyFailure(e instanceof Error ? e.message : undefined);
+        error ??= failed({ text: e instanceof Error ? e.message : undefined }); // a throw after an error result says less than the result did
       }
-      return { text, sessionId, ...(error ? { error } : {}) };
+      return { text, sessionId, ...(error ? { error } : {}), ...(error === "usage_limit" && resetsAt !== undefined ? { resetsAt } : {}) };
     },
   };
 }

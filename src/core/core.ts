@@ -1,7 +1,7 @@
 import { dayIn } from "../text/day.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
 import { failureMessage } from "../agent/failure.ts";
-import type { AgentRunner } from "./agent-runner.ts";
+import type { AgentResult, AgentRunner } from "./agent-runner.ts";
 import { originOf, type Inbound, type Outbound } from "./channel.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
 
@@ -103,6 +103,8 @@ export function createCore(deps: CoreDeps): Core {
     }
   };
 
+  const explain = (result: AgentResult): string => failureMessage(result.error ?? "", { resetsAt: result.resetsAt, now: (deps.now ?? Date.now)(), timeZone: deps.timeZone ?? "UTC" });
+
   /** Runs a web task in its own fresh conversation. Only the instruction goes in; the answer goes straight to the owner (design: web tasks). */
   const runWebTask = async (instruction: string, scope: Scope): Promise<void> => {
     const timeout = AbortSignal.timeout(deps.webTimeoutMs ?? 120_000);
@@ -110,7 +112,7 @@ export function createCore(deps: CoreDeps): Core {
     try {
       const result = await deps.runner.run({ profile: "web", prompt: instruction, signal: AbortSignal.any([scope.signal, timeout]) });
       if (timeout.aborted) message = WEB_TOO_SLOW;
-      else if (result.error === "usage_limit" || result.error === "not_connected") message = failureMessage(result.error);
+      else if (result.error && result.error !== "other") message = explain(result);
       else if (result.error || result.text.trim() === "") message = WEB_FAILED;
       else message = `${WEB_LABEL}\n${cut(result.text)}`;
     } catch {
@@ -134,7 +136,7 @@ export function createCore(deps: CoreDeps): Core {
           deps.confirmation.cancel("stale request"); // a proposal from a request that was stopped or replaced
         } else if (result.error || result.text.trim() === "") {
           // A proposal made before the failure still gets its confirmationText, or it would wait unseen.
-          if (!(await sendConfirmationTextIfNew(channel))) await reply(failureMessage(result.error ?? ""));
+          if (!(await sendConfirmationTextIfNew(channel))) await reply(explain(result));
         } else {
           sessionId = result.sessionId;
           // When the agent proposed something, the confirmationText replaces its own closing text (design: one voice).
