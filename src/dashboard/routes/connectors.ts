@@ -54,7 +54,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     const entry = fromQuery(ctx);
     if (!entry) return NOT_FOUND();
     const row = rowOf(entry.id);
-    return row?.enabled ? redirect(detailLink(entry)) : page(200, setupConnectorPage(entry, row ? { address: row.baseUrl } : {}, ctx.chrome!));
+    return row?.enabled ? redirect(detailLink(entry)) : page(200, setupConnectorPage(entry, row ? { address: row.baseUrl, asked: row.values ?? {}, keySaved: keySaved(entry) } : {}, ctx.chrome!));
   };
 
   const runSetup: Handler = async (ctx) => {

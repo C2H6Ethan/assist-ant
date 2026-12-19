@@ -11,7 +11,7 @@ const back = (entry: CatalogueEntry): string => `<a class="back" href="/connecto
 const hidden = (entry: CatalogueEntry): string => `<input type="hidden" name="app" value="${esc(entry.id)}">`;
 
 function statusRow(row: InstallRow, status: CheckResult | undefined, name: string): Row {
-  if (!row.enabled) return { label: "Status", state: "Off", hint: "Turned off by you. The address and key stay saved." };
+  if (!row.enabled) return { label: "Status", state: "Off", hint: "Not in use. What you entered stays saved." };
   if (!status) return { label: "Status", state: "On" };
   if (status.ok) return { label: "Status", state: "Working", hint: "Checked just now." };
   switch (status.reason) {
@@ -26,6 +26,14 @@ function statusRow(row: InstallRow, status: CheckResult | undefined, name: strin
   }
 }
 
+/** An app that is off turns on with what is saved: the check runs again, then the owner sees what it may do. */
+function offActions(entry: CatalogueEntry, row: InstallRow, csrf: string): string {
+  const kept = [["app", entry.id], ["address", row.baseUrl], ...Object.entries(row.values ?? {}).map(([name, value]) => [`v_${name}`, value])];
+  const fields = kept.map(([name, value]) => `<input type="hidden" name="${esc(name!)}" value="${esc(value!)}">`).join("");
+  return `${postForm("/connectors/setup", csrf, fields, { label: "Turn on" })}
+<a class="btn" href="${esc(link("/connectors/setup", entry))}">Change address${entry.manifest.auth.type === "none" ? "" : " or key"}</a>`;
+}
+
 export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, status: CheckResult | undefined, keySaved: boolean, result: string | undefined, chrome: Chrome, notes?: string): string {
   const done = result && Object.hasOwn(RESULT_TEXT, result) ? notice("info", RESULT_TEXT[result]!) : "";
   const rows: Row[] = [
@@ -37,9 +45,13 @@ export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, stat
   const actions = row.fixed
     ? ""
     : `<div class="decide">
-<a class="btn" href="${esc(link("/connectors/address", entry))}">Change address</a>
+${
+  row.enabled
+    ? `<a class="btn" href="${esc(link("/connectors/address", entry))}">Change address</a>
 ${entry.manifest.auth.type === "none" ? "" : `<a class="btn" href="${esc(link("/connectors/key", entry))}">${keySaved ? "Replace key" : "Enter key"}</a>`}
-${row.enabled ? `<a class="btn" href="${esc(link("/connectors/turn-off", entry))}">Turn off</a>` : `<a class="btn" href="${esc(link("/connectors/setup", entry))}">Turn on again</a>`}
+<a class="btn" href="${esc(link("/connectors/turn-off", entry))}">Turn off</a>`
+    : offActions(entry, row, chrome.csrf)
+}
 <a class="btn" href="${esc(link("/connectors/remove", entry))}">Remove</a>
 </div>`;
   return appPage(

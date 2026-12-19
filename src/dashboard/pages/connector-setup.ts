@@ -10,6 +10,8 @@ export interface SetupValues {
   address?: string;
   /** What was typed for the asked values. */
   asked?: Record<string, string>;
+  /** A key is saved for this app, so the field may stay empty. */
+  keySaved?: boolean;
   /** Which field the problem belongs to. */
   problem?: { field: SetupField; text: string };
 }
@@ -21,7 +23,7 @@ export function setupConnectorPage(entry: CatalogueEntry, values: SetupValues, c
   const needsKey = entry.manifest.auth.type !== "none";
   const fields = [
     field({ name: "address", label: "Address", hint: entry.draft ? "AssistAnt filled this in. Check it, and change it if it is wrong." : `What you type in the browser to open ${entry.name}, for example ${entry.exampleAddress}`, value: values.address ?? entry.draft?.baseUrl ?? "", ...(values.problem?.field === "address" ? { error: values.problem.text } : {}) }, "address"),
-    needsKey ? field({ name: "key", label: "Key", hint: entry.keyHelp, type: "password", ...(values.problem?.field === "key" ? { error: values.problem.text } : {}) }, "key") : "",
+    needsKey ? field({ name: "key", label: "Key", hint: values.keySaved ? "A key is saved. Leave this empty to keep it, if the address stays the same." : entry.keyHelp, type: "password", ...(values.problem?.field === "key" ? { error: values.problem.text } : {}) }, "key") : "",
     ...(entry.manifest.asked ?? []).map((a) =>
       field({ name: `v_${a.name}`, label: a.label, hint: a.help, value: values.asked?.[a.name] ?? "", ...(values.problem?.field === `v_${a.name}` ? { error: values.problem.text } : {}) }, `v_${a.name}`),
     ),
@@ -33,7 +35,7 @@ export function setupConnectorPage(entry: CatalogueEntry, values: SetupValues, c
     "/connectors",
     chrome,
     `${back}
-${pageHead(`Set up ${entry.name}`, "AssistAnt checks both before anything is turned on.")}
+${pageHead(`Set up ${entry.name}`, entry.manifest.auth.type === "none" ? "AssistAnt checks it before anything is turned on." : "AssistAnt checks both before anything is turned on.")}
 ${other}
 ${entry.draft ? draftWarning(entry, entry.draft.baseUrl) : ""}
 ${postForm("/connectors/setup", chrome.csrf, fields, { label: "Check and continue" })}
@@ -57,7 +59,7 @@ ${failed.length ? `<p class="notice error" role="alert">These did not work when 
 ${rowList(abilities.map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) })))}
 ${to ? `<p class="hint">Set to ${esc(to)}.</p>` : ""}
 ${request ? `<p class="hint">Messages are sent with ${esc(request)}.</p>` : ""}
-<p class="hint">AssistAnt will use ${esc(entry.name)} at ${esc(address)}${allowedAddresses ? `, and only at ${esc(allowedAddresses.join(", "))}` : ""}. ${entry.manifest.auth.type === "none" ? "" : "The key you entered is saved and sent only there."}</p>
+<p class="hint">AssistAnt will use ${esc(entry.name)} at ${esc(address)}${allowedAddresses ? `, and only at ${esc(allowedAddresses.join(", "))}` : ""}. ${entry.manifest.auth.type === "none" ? "" : "The key you entered is saved and sent only there."} It is saved as off, so you can also turn it on later.</p>
 <p class="hint">Turning it on needs your approval on the Needs your OK page. You can turn it off later on ${esc(entry.name)}’s page.</p>
 ${postForm("/connectors/turn-on", chrome.csrf, `<input type="hidden" name="app" value="${esc(entry.id)}">`, { label: `Turn on ${entry.name}` })}
 <p class="after"><a href="/connectors/add">Cancel</a></p>`,

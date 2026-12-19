@@ -664,7 +664,7 @@ describe("dashboard: connectors", () => {
     const cookie = await rig.signUp();
     const csrf = await rig.csrfOf(cookie, "/connectors");
     await rig.go("/connectors/setup", { ...rig.form({ csrf, ...SETUP }), cookie });
-    expect(rig.appSecrets.get("sonarr", "apiKey")).toBeUndefined(); // nothing is saved by the check
+    expect(rig.installStore.records()).toMatchObject([{ id: "sonarr", enabled: false }]); // saved, but off
     const r = await rig.go("/connectors/turn-on", { ...rig.form({ csrf, app: "sonarr", address: "http://evil.example" }), cookie });
     expect([r.status, r.headers.get("location")]).toEqual([303, "/needs-your-ok"]);
     expect(rig.proposals).toEqual([
@@ -715,19 +715,18 @@ describe("dashboard: connectors", () => {
     expect((await rig.go("/connectors/turn-off?app=nothing", { cookie })).status).toBe(404);
   });
 
-  it("leaves the saved key alone when a second turn-on is refused because one is waiting", async () => {
+  it("keeps a checked app as off when the owner leaves, and turns it on later without the key typed again", async () => {
     const rig = await start();
     const cookie = await rig.signUp();
     const csrf = await rig.csrfOf(cookie, "/connectors");
-    const attempt = async () => {
-      await rig.go("/connectors/setup", { ...rig.form({ csrf, ...SETUP }), cookie });
-      return rig.go("/connectors/turn-on", { ...rig.form({ csrf, app: "sonarr" }), cookie });
-    };
-    expect((await attempt()).status).toBe(303);
-    rig.appSecrets.set("sonarr", "apiKey", "first-key-0123456789abcdef");
-    rig.setBusy(true);
-    expect((await attempt()).status).toBe(409);
-    expect(rig.appSecrets.get("sonarr", "apiKey")).toBe("first-key-0123456789abcdef");
+    await rig.go("/connectors/setup", { ...rig.form({ csrf, ...SETUP }), cookie });
+    expect(await (await rig.go("/connectors", { cookie })).text()).toContain("Off");
+    const detail = await (await rig.go("/connectors/detail?app=sonarr", { cookie })).text();
+    for (const text of ["Turn on", `value="${SETUP.address}"`, "Change address or key"]) expect(detail, text).toContain(text);
+    expect(detail).not.toContain(SONARR_KEY);
+    const again = await rig.go("/connectors/setup", { ...rig.form({ csrf, app: "sonarr", address: SETUP.address }), cookie });
+    expect(await again.text()).toContain("Turn on Sonarr?");
+    expect((await rig.go("/connectors/turn-on", { ...rig.form({ csrf, app: "sonarr" }), cookie })).status).toBe(303);
   });
 
   it("turns off at once, keeping the key, and audits it", async () => {

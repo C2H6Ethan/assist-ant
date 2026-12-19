@@ -22,31 +22,32 @@ const rig = (respond: (req: HttpRequest) => HttpResponse = (req) => (req.headers
 const URL_OK = "http://sonarr.lan:8989";
 
 describe("setting up an app", () => {
-  it("checks the address and the key and says what it found, saving nothing yet", async () => {
+  it("saves an app that passed the check, turned off, so leaving the page loses nothing", async () => {
     const { setup, secrets, store } = rig();
     const result = await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY });
     expect(result).toEqual({ ok: true, network: "lan", allowedAddresses: ["192.168.1.20"] });
-    expect(secrets.get("sonarr", "apiKey")).toBeUndefined();
+    expect(secrets.get("sonarr", "apiKey")).toBe(KEY);
+    expect(store.records()).toMatchObject([{ id: "sonarr", baseUrl: URL_OK, enabled: false }]);
     expect(store.installs()).toEqual([]);
+    expect(setup.stage("sonarr")).toMatchObject({ ok: true, baseUrl: URL_OK, network: "lan", allowedAddresses: ["192.168.1.20"] });
   });
 
-  it("staging returns the address that was checked, and saves the key only when told to keep it", async () => {
-    const { setup, secrets } = rig();
+  it("takes the saved key again only for the saved address", async () => {
+    const seen: string[] = [];
+    const { setup } = rig((req) => (seen.push(req.url.host), json([])));
     await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY });
-    const staged = setup.stage("sonarr");
-    expect(staged).toMatchObject({ ok: true, baseUrl: URL_OK, network: "lan", allowedAddresses: ["192.168.1.20"] });
-    expect(secrets.get("sonarr", "apiKey")).toBeUndefined();
-    if (staged.ok) staged.keep();
-    expect(secrets.get("sonarr", "apiKey")).toBe(KEY);
+    expect(await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: "" })).toMatchObject({ ok: true });
+    seen.length = 0;
+    expect(await setup.prepare({ id: "sonarr", baseUrl: "http://down.lan:8989", key: "" })).toMatchObject({ ok: false, field: "key" });
+    expect(seen).toEqual([]);
   });
 
   it("staging needs a check first, and the check expires after ten minutes", async () => {
-    const { setup, secrets, clock } = rig();
+    const { setup, clock } = rig();
     expect(setup.stage("sonarr")).toMatchObject({ ok: false });
     await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY });
     clock.now += 11 * 60_000;
     expect(setup.stage("sonarr")).toMatchObject({ ok: false, error: expect.stringContaining("again") });
-    expect(secrets.get("sonarr", "apiKey")).toBeUndefined();
   });
 
   it("a failed check drops an earlier one for the same app", async () => {

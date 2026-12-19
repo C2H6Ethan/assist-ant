@@ -101,7 +101,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
   };
 
   return {
-    async prepare({ id, baseUrl, key, values = {} }) {
+    async prepare({ id, baseUrl, key: typed, values = {} }) {
       pending.delete(id);
       const entry = store.catalogue().find((c) => c.id === id);
       if (!entry) return { ok: false, field: "app", problem: "That app is not in the catalogue." };
@@ -109,6 +109,10 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const manifest = entry.manifest;
       if (manifest.secrets.length > 1) return { ok: false, field: "app", problem: `${entry.name} needs more than one key, which is not supported yet.` };
       const needsKey = manifest.auth.type !== "none";
+      const secretName = manifest.auth.type === "none" ? undefined : manifest.auth.secret;
+      // Nothing typed: the saved key is used again, but only at the address it was saved for.
+      const saved = store.records().some((r) => r.id === id && r.baseUrl === baseUrl.trim()) && secretName ? secrets.get(id, secretName) : undefined;
+      const key = typed || (saved ?? "");
       if (needsKey && !keyShape(manifest.auth).test(key)) return { ok: false, field: "key", problem: KEY_TEXT };
       const asked: Record<string, string> = {};
       for (const { name, label } of manifest.asked ?? []) {
@@ -121,13 +125,17 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const where = await locate(baseUrl.trim(), deps.resolve);
       if (!where.ok) return { ok: false, field: "address", problem: where.error };
       const install: Install = { manifest, baseUrl: baseUrl.trim(), network: where.network, ...addressesOf(where), ...owned };
-      const secretName = manifest.auth.type === "none" ? undefined : manifest.auth.secret;
       const reader = secretName ? candidate(id, secretName, key) : secrets;
       const checked = await check(reader, install);
       if (!checked.ok) return { ok: false, ...refusal(checked.reason, entry.name) };
       pending.set(id, { manifest: JSON.stringify(manifest), baseUrl: baseUrl.trim(), key: secretName ? key : undefined, values: owned.values, network: where.network, allowedAddresses: addressesOf(where).allowedAddresses, at: now() });
       // A connector nobody reviewed has every look-up tried, so a broken one shows before it is turned on.
       const failed = entry.draft ? await tryReads({ secrets: reader, http: deps.http, resolve: deps.resolve }, install) : [];
+      // What passed is kept, turned off, so leaving the page loses nothing. Turning it on is still the owner's own approval.
+      if (!failed.length) {
+        const added = store.add({ id, baseUrl: baseUrl.trim(), network: where.network, ...addressesOf(where), ...owned, enabled: false });
+        if (added.ok && secretName) secrets.set(id, secretName, key);
+      }
       return { ok: true, network: where.network, ...addressesOf(where), ...(failed.length ? { failed } : {}) };
     },
 
