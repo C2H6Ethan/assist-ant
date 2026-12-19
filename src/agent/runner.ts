@@ -30,7 +30,7 @@ export interface ClaudeAgentRunnerOptions {
   /** Tool names (without the server prefix) the deny hook lets through. Default: all of `tools`. A test uses this to check the hook. */
   gateAllows?: string[];
   /** Extra environment for the agent process: the Claude credential or a test API address. */
-  env: Record<string, string>;
+  env: Record<string, string> | (() => Record<string, string>);
 }
 
 /**
@@ -109,7 +109,7 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
               PATH: process.env["PATH"] ?? "",
               HOME: options.workDir,
               CLAUDE_CONFIG_DIR: join(options.workDir, "config"),
-              ...options.env,
+              ...(typeof options.env === "function" ? options.env() : options.env),
             },
           },
         })) {

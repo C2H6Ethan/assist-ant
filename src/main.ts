@@ -1,4 +1,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { createAuth } from "./dashboard/auth.ts";
+import { createClaudeConnection } from "./dashboard/claude-connection.ts";
+import { createDashboard } from "./dashboard/server.ts";
+import { createFileSecretStore } from "./secrets/store.ts";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config/load.ts";
 
@@ -18,19 +24,23 @@ function secretFromFile(variable: string): string | undefined {
   return path ? readFileSync(path, "utf8").trim() : undefined;
 }
 
+const secrets = createFileSecretStore(join(config.paths.dataDir, "secrets"));
+const claude = createClaudeConnection({ store: secrets, ...(process.env["CLAUDE_TOKEN_FILE"] ? { legacyTokenFile: process.env["CLAUDE_TOKEN_FILE"] } : {}) });
+
+// The Dashboard starts first and always: it is where Claude is connected, so it must work before anything else does.
+const dashboard = createServer(
+  createDashboard({ auth: createAuth({ file: join(config.paths.dataDir, "dashboard", "login.json"), now: Date.now }), claude, allowedHosts: config.dashboard.allowedHosts }),
+);
+const bind = process.env["DASHBOARD_BIND"] ?? "127.0.0.1";
+dashboard.listen(config.dashboard.port, bind, () => console.log(`dashboard at http://localhost:${config.dashboard.port}`));
+
 const telegramToken = secretFromFile("TELEGRAM_TOKEN_FILE");
-const claudeToken = secretFromFile("CLAUDE_TOKEN_FILE");
-if (telegramToken && claudeToken) {
-  const app = await createApp({
-    config,
-    telegramToken,
-    claudeEnv: { CLAUDE_CODE_OAUTH_TOKEN: claudeToken },
-  });
+if (telegramToken) {
+  const app = await createApp({ config, telegramToken, claudeEnv: () => claude.env() });
   await app.start();
   console.log("telegram channel started");
   process.on("SIGTERM", () => void app.stop().then(() => process.exit(0)));
 } else {
-  // Without a channel the assistant would sit there looking healthy and do nothing.
-  console.error("TELEGRAM_TOKEN_FILE and CLAUDE_TOKEN_FILE must both be set");
-  process.exit(1);
+  // Without a channel the assistant has nothing to listen to, but the Dashboard still runs.
+  console.error("TELEGRAM_TOKEN_FILE is not set: the Dashboard runs, but no chat channel is started");
 }

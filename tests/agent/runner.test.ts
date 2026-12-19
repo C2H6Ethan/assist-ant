@@ -21,7 +21,7 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function build(script: Turn[], respond = () => json({ id: 7, title: "Groceries" })) {
+async function build(script: Turn[], respond = () => json({ id: 7, title: "Groceries" }), credential?: () => Record<string, string>) {
   api = await startFakeMessagesApi(script);
   const kit = setup({ respond });
   const session = createSession();
@@ -35,7 +35,9 @@ async function build(script: Turn[], respond = () => json({ id: 7, title: "Groce
     tools: [connectorReadTool({ engine: kit.engine, session, audit })],
     audit,
     workDir: join(dir, "work"),
-    env: { ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "test-key", DISABLE_TELEMETRY: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1" },
+    env: credential
+      ? () => ({ ANTHROPIC_BASE_URL: api!.url, DISABLE_TELEMETRY: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1", ...credential() })
+      : { ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "test-key", DISABLE_TELEMETRY: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1" },
   });
   const run = (prompt: string, sessionId?: string) =>
     runner.run({ profile: "home", prompt, ...(sessionId ? { sessionId } : {}), signal: new AbortController().signal });
@@ -53,6 +55,16 @@ describe("ClaudeAgentRunner (real SDK, fake Messages API)", () => {
     const first = fake.turnRequests()[0];
     expect(toolNames(first)).toEqual(["mcp__nas__connector_read"]);
     expect(JSON.stringify(first?.["system"])).toContain("notes.get_note(id: integer, required)");
+  }, 60_000);
+
+  it("reads the credential again for every request, so a key saved in the Dashboard works at once", async () => {
+    let key = "first-key-1111";
+    const { run, api: fake } = await build([{ text: "one" }, { text: "two" }], undefined, () => ({ ANTHROPIC_API_KEY: key }));
+    await run("hi");
+    key = "second-key-2222";
+    await run("hi again");
+    const used = fake.requests.filter((r) => r.scripted).map((r) => r.apiKey);
+    expect(used).toEqual(["first-key-1111", "second-key-2222"]);
   }, 60_000);
 
   it("runs connector_read through the engine and gives the result back to the model", async () => {

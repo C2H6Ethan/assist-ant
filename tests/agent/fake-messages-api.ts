@@ -9,6 +9,8 @@ export type Turn =
 export type RecordedRequest = {
   path: string;
   body: Record<string, unknown>;
+  /** The API key the caller sent, so tests can see which credential was used. */
+  apiKey?: string | undefined;
   /** True when this request was answered from the script (a real conversation turn). */
   scripted: boolean;
 };
@@ -130,7 +132,7 @@ export async function startFakeMessagesApi(script: Turn[]): Promise<FakeMessages
         const model = typeof body["model"] === "string" ? body["model"] : "fake";
         const hasTools = Array.isArray(body["tools"]) && body["tools"].length > 0;
         const isTurn = body["stream"] === true && hasTools;
-        requests.push({ path, body, scripted: isTurn });
+        requests.push({ path, body, scripted: isTurn, apiKey: req.headers["x-api-key"] as string | undefined });
         if (isTurn) {
           const turn = script[next] ?? { text: "(fake api: script exhausted)" };
           next += 1;

@@ -1,0 +1,73 @@
+/** Escapes text for HTML. Every piece of text that is not written by us goes through this. */
+export const esc = (text: string): string =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+export interface NavItem {
+  href: string;
+  label: string;
+}
+
+/** The pages that exist. A page is added here when it is built, so the menu never leads nowhere. */
+export const NAV: NavItem[][] = [[{ href: "/claude", label: "Claude" }]];
+
+const shell = (title: string, body: string): string => `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} · AssistAnt</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+${body}
+</body>
+</html>
+`;
+
+/** A page for someone who is not logged in: no menu, one centred column. */
+export const authPage = (title: string, inner: string): string => shell(title, `<main class="auth">\n<span class="brand">AssistAnt</span>\n${inner}\n</main>`);
+
+/** A page inside the Dashboard, with the menu. `csrf` is the form token for the Log out button. */
+export function appPage(title: string, current: string, csrf: string, inner: string): string {
+  const groups = NAV.map((group) =>
+    group.map((item) => `<li><a href="${esc(item.href)}"${item.href === current ? ' aria-current="page"' : ""}><span>${esc(item.label)}</span></a></li>`).join("\n"),
+  ).join('\n<li class="nav-sep" role="separator"></li>\n');
+  return shell(
+    title,
+    `<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="/">AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Dashboard">
+<a class="brand" href="/">AssistAnt</a>
+<ul class="nav">
+${groups}
+<li class="nav-sep" role="separator"></li>
+<li><form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="link-btn" type="submit">Log out</button></form></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
+${inner}
+</div></main>
+</div>`,
+  );
+}
+
+export interface Field {
+  name: string;
+  label: string;
+  hint?: string;
+  type?: "text" | "password";
+  autocomplete?: string;
+  /** Kept when the page is shown again after a mistake. Never used for passwords or keys. */
+  value?: string;
+  error?: string;
+}
+
+export function field(f: Field, id: string): string {
+  const describe = [f.hint ? `${id}h` : "", f.error ? `${id}e` : ""].filter(Boolean).join(" ");
+  return `<div class="field${f.error ? " has-error" : ""}"><label for="${id}">${esc(f.label)}</label>${f.hint ? `<p class="hint" id="${id}h">${esc(f.hint)}</p>` : ""}${
+    f.error ? `<p class="error-msg" id="${id}e">${esc(f.error)}</p>` : ""
+  }<input id="${id}" name="${esc(f.name)}" type="${f.type ?? "text"}" autocomplete="${esc(f.autocomplete ?? "off")}"${f.value !== undefined ? ` value="${esc(f.value)}"` : ""}${
+    f.error ? ' aria-invalid="true"' : ""
+  }${describe ? ` aria-describedby="${describe}"` : ""}></div>`;
+}

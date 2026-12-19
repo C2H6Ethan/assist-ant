@@ -11,6 +11,6 @@ export function classifyFailure(text: string | undefined): FailureClass {
 /** What the owner is told, in plain words, for each class. */
 export function failureMessage(kind: FailureClass | string): string {
   if (kind === "usage_limit") return "Your Claude usage limit is reached for now. Try again later; it resets by itself.";
-  if (kind === "not_connected") return "I am not connected to Claude. Open the settings, go to Connect Claude and add your token.";
+  if (kind === "not_connected") return "I am not connected to Claude. Open the Dashboard, go to Claude and connect your account.";
   return "Something went wrong while answering. Please try again.";
 }

@@ -60,3 +60,9 @@ A small web control Dashboard in its own container, built in its own slice after
 
 ## Sources
 docs/research.md, D17 and D19.
+
+## Amendment 2026-12-19 (first build, S7 part 1)
+- **In the core process for now.** The Dashboard runs in the core's process, on its own port, behind one seam: it asks `ClaudeConnection` (and later other small interfaces) and never reads a secret back. Splitting it into its own container with a bearer API stays possible behind the same seam; it was not done first because one process is simpler to test and uses less memory. The port is published on `127.0.0.1` only.
+- **Built so far:** create the login (first visitor, 12 characters or more), log in and out, five wrong tries lock the login for a minute, sessions in memory for 7 days, a form token on every POST, host-name check against DNS rebinding, origin check, 16 KB form limit, strict headers with no scripts, Connect Claude (subscription key or API key, wrong shape refused, stored in the secret store, read fresh by the agent on every request, so no restart).
+- **Not yet:** the other pages of the mockups, a command to reset the password, the real check that a saved key works, HTTPS cookies (the page is plain http on localhost; behind Tailscale Serve the cookie should become `Secure`).
+

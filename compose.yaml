@@ -20,8 +20,11 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 768m # measured (S1): agent about 230 MB plus the core about 90 MB; the browser runs elsewhere
-    # No ports: the core only makes outbound connections.
+    # The Dashboard port is published on this computer only (127.0.0.1). Reach it from other devices through Tailscale Serve, never a LAN port.
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8787}:8787"
     environment:
+      DASHBOARD_BIND: 0.0.0.0 # inside the container; the published port above is what limits who can reach it
       CONFIG_PATH: /config/config.json
       TELEGRAM_TOKEN_FILE: /run/secrets/telegram_token
       CLAUDE_TOKEN_FILE: /run/secrets/claude_credential

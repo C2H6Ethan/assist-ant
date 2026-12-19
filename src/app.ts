@@ -42,7 +42,7 @@ export interface AppOptions {
   /** Only for tests: a fake Telegram address. */
   telegramApiRoot?: string;
   /** Environment for the agent process: the Claude credential, or a test API address. */
-  claudeEnv: Record<string, string>;
+  claudeEnv: Record<string, string> | (() => Record<string, string>);
   /** Secrets to store at start: connector id, then secret name. The dashboard replaces this later. */
   secrets?: Record<string, Record<string, string>>;
   log?: (line: string) => void;

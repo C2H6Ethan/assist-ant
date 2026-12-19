@@ -54,6 +54,8 @@ export const configSchema = z.strictObject({
     .default([]),
   /** The browser server for web tasks. Leave it out and web tasks are off. */
   web: z.strictObject({ browserUrl: url, /** Addresses of your own router, NAS or LAN devices the browser must not reach. The self-test tries each one. */ lanTargets: z.array(z.string().min(1)).max(20).optional() }).optional(),
+  /** The setup Dashboard. `allowedHosts` are extra names it answers to, for example the Tailscale name. */
+  dashboard: z.strictObject({ port: z.number().int().min(1024).max(65535).default(8787), allowedHosts: z.array(z.string().min(1)).max(10).default([]) }).default({ port: 8787, allowedHosts: [] }),
   timeZone: z.string().min(1),
   claudeTokenIssued: z.iso.date().nullable(),
 });
