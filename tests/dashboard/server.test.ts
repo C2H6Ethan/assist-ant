@@ -1,9 +1,10 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createBackupStore } from "../../src/backup/store.ts";
 import { createAuth } from "../../src/dashboard/auth.ts";
 import type { History, Knowledge, Overview, Waiting } from "../../src/dashboard/overview.ts";
 import { createDashboard, type ClaudeConnection } from "../../src/dashboard/server.ts";
@@ -61,13 +62,16 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
     },
   };
   const auth = createAuth({ file: join(mkdtempSync(join(tmpdir(), "dash-")), "login.json"), now: Date.now });
+  const dataDir = mkdtempSync(join(tmpdir(), "dash-data-"));
+  writeFileSync(join(dataDir, "facts.md"), "- delivery_area | sensitive | 2026-12-01 | Kreis 4\n");
+  const backups = createBackupStore({ dataDir, now: () => NOW, timeZone: "Europe/Zurich" });
   const decisions: string[] = [];
   const actions = {
     approveOnDashboard: async (id: string) => (decisions.push(`approve ${id}`), id === "a1b2" ? { handled: true as const, reply: "Done." } : { handled: false as const }),
     denyOnDashboard: async (id: string) => (decisions.push(`deny ${id}`), { handled: true as const, reply: "Cancelled." }),
   };
   const audited: unknown[] = [];
-  const handler = createDashboard({ auth, claude, actions, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ auth, claude, actions, backups, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -82,7 +86,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { base, go, form, signUp, csrfOf, saved, audited, decisions };
+  return { base, go, form, signUp, csrfOf, saved, audited, decisions, backups };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -345,6 +349,63 @@ describe("dashboard: needs your OK", () => {
     const html = await (await go("/needs-your-ok", { cookie: await signUp() })).text();
     expect(html).not.toContain("<img src=x");
     expect(html).not.toContain("<script>x");
+  });
+});
+
+describe("dashboard: backup", () => {
+  it("says there is no backup yet, what a backup holds and where it is saved", async () => {
+    const { go, signUp, backups } = await start();
+    const html = await (await go("/backup", { cookie: await signUp() })).text();
+    for (const text of ["No backup yet", "What it remembers, skills, watches and history", "No passwords or keys", backups.folder]) expect(html, text).toContain(text);
+  });
+
+  it("makes a backup on Back up now, shows it with a Download link, and audits it", async () => {
+    const { go, form, signUp, csrfOf, backups, audited } = await start();
+    const cookie = await signUp();
+    const r = await go("/backup/create", { ...form({ csrf: await csrfOf(cookie, "/backup") }), cookie });
+    expect([r.status, r.headers.get("location")]).toEqual([303, "/backup?result=made"]);
+    expect(backups.list()).toHaveLength(1);
+    const html = await (await go("/backup?result=made", { cookie })).text();
+    expect(html).toContain("Backup finished");
+    expect(html).toContain("assistant-2026-12-19.backup");
+    expect(html).toContain("/backup/download?name=assistant-2026-12-19.backup");
+    expect(audited.map((e) => (e as { op: string }).op)).toContain("create_backup");
+  });
+
+  it("downloads a listed backup as a file, and refuses any other name", async () => {
+    const { go, signUp, backups } = await start();
+    const cookie = await signUp();
+    const { name } = backups.create();
+    const r = await go(`/backup/download?name=${name}`, { cookie });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("application/octet-stream");
+    expect(r.headers.get("content-disposition")).toBe(`attachment; filename="${name}"`);
+    expect((await r.arrayBuffer()).byteLength).toBeGreaterThan(20);
+    for (const bad of ["../facts.md", "facts.md", "%2e%2e%2ffacts.md"]) expect((await go(`/backup/download?name=${bad}`, { cookie })).status, bad).toBe(404);
+  });
+
+  it("does not download without logging in", async () => {
+    const { go, signUp, backups } = await start();
+    await signUp();
+    const { name } = backups.create();
+    expect((await go(`/backup/download?name=${name}`)).headers.get("location")).toBe("/login");
+  });
+
+  it("does not make a backup without the form token", async () => {
+    const { go, form, signUp, backups } = await start();
+    const cookie = await signUp();
+    expect((await go("/backup/create", { ...form({ csrf: "forged" }), cookie })).status).toBe(403);
+    expect(backups.list()).toEqual([]);
+  });
+
+  it("says in plain words when it cannot make another backup", async () => {
+    const { go, form, signUp, csrfOf } = await start();
+    const cookie = await signUp();
+    const csrf = await csrfOf(cookie, "/backup");
+    for (let i = 0; i < 60; i++) await go("/backup/create", { ...form({ csrf }), cookie });
+    const r = await go("/backup/create", { ...form({ csrf }), cookie });
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain("already 60 backups");
   });
 });
 

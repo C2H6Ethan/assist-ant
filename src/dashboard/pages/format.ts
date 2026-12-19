@@ -13,3 +13,16 @@ export function whenLabel(at: number, now: number, timeZone: string): string {
   if (day(at) === day(now - 86_400_000)) return `Yesterday ${time}`;
   return `${new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone })}, ${time}`;
 }
+
+/** "Today", "Yesterday" or "12 days ago", by calendar day in the owner's time zone. */
+export function daysAgo(at: number, now: number, timeZone: string): string {
+  const day = (ms: number): number => Date.parse(`${new Date(ms).toLocaleDateString("sv", { timeZone })}T00:00:00Z`);
+  const days = Math.round((day(now) - day(at)) / 86_400_000);
+  return days <= 0 ? "Today" : days === 1 ? "Yesterday" : `${days} days ago`;
+}
+
+export function sizeLabel(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}

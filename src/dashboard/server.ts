@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuditLog } from "../audit/log.ts";
+import type { BackupStore } from "../backup/store.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
 import type { Auth } from "./auth.ts";
 import type { Chrome } from "./html.ts";
-import { cookie, hostName, isSecure, page, plain, readCookie, readForm, redirect, send, sentFromThisPage, type Form, type Reply } from "./http.ts";
+import { cookie, hostName, isSecure, page, plain, queryValue, readCookie, readForm, redirect, send, sentFromThisPage, type Form, type Reply } from "./http.ts";
 import type { Views } from "./snapshots.ts";
 import { loginPage, setupPage } from "./pages/auth.ts";
+import { backupPage } from "./pages/backup.ts";
 import { claudePage, KEY_START, type ClaudeKind, type ClaudeStatus } from "./pages/claude.ts";
 import { connectorsPage } from "./pages/connectors.ts";
 import { historyPage } from "./pages/history.ts";
@@ -25,6 +27,7 @@ export interface ClaudeConnection {
 export interface DashboardDeps {
   auth: Auth;
   claude: ClaudeConnection;
+  backups: BackupStore;
   /** Answers to the one waiting change. The Dashboard may only approve or refuse it, by its id. */
   actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard">;
   /** Fresh snapshots of the running assistant, asked for when a page is opened. */
@@ -111,7 +114,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     return redirect("/claude");
   };
 
-  const showNeedsYourOk: Handler = (ctx) => page(200, needsYourOkPage(deps.views.waiting(), new URL(ctx.req.url ?? "/", "http://x").searchParams.get("result") ?? undefined, deps.now(), ctx.chrome!));
+  const showNeedsYourOk: Handler = (ctx) => page(200, needsYourOkPage(deps.views.waiting(), queryValue(ctx.req, "result"), deps.now(), ctx.chrome!));
   const decide = (verb: "approve" | "deny"): Handler => async (ctx) => {
     const id = ctx.form["id"] ?? "";
     record(`${verb}_action`, "ok", { id });
@@ -119,14 +122,36 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     return redirect(`/needs-your-ok?result=${outcome.handled ? (verb === "approve" ? "approved" : "denied") : "gone"}`);
   };
 
+  const backupView = (ctx: Context, extra: { result?: string; problem?: string } = {}) => ({ backups: deps.backups.list(), folder: deps.backups.folder, now: deps.now(), timeZone: deps.timeZone, result: queryValue(ctx.req, "result"), ...extra });
+  const showBackup: Handler = (ctx) => page(200, backupPage(backupView(ctx), ctx.chrome!));
+  const createBackup: Handler = (ctx) => {
+    try {
+      const made = deps.backups.create();
+      record("create_backup", "ok", { name: made.name });
+    } catch (error) {
+      return page(400, backupPage(backupView(ctx, { problem: error instanceof Error ? error.message : "The backup could not be made." }), ctx.chrome!));
+    }
+    return redirect("/backup?result=made");
+  };
+  const downloadBackup: Handler = (ctx) => {
+    const name = queryValue(ctx.req, "name") ?? "";
+    const path = deps.backups.pathOf(name);
+    if (!path) return plain(404, "There is no such backup.");
+    record("download_backup", "ok", { name });
+    return { status: 200, file: { path, name } };
+  };
+
   const open: Record<string, Handler> = { "GET /setup": showSetup, "POST /setup": createLogin, "GET /login": showLogin, "POST /login": logIn };
   const owner: Record<string, Handler> = {
     "POST /logout": logOut,
     "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), ctx.chrome!)),
-    "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), new URL(ctx.req.url ?? "/", "http://x").searchParams.get("all") === "1", ctx.chrome!)),
+    "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
     "GET /needs-your-ok": showNeedsYourOk,
     "POST /needs-your-ok/approve": decide("approve"),
     "POST /needs-your-ok/deny": decide("deny"),
+    "GET /backup": showBackup,
+    "POST /backup/create": createBackup,
+    "GET /backup/download": downloadBackup,
     "GET /history": (ctx) => page(200, historyPage(deps.views.history(), deps.now(), deps.timeZone, ctx.chrome!)),
     "GET /connectors": (ctx) => page(200, connectorsPage(deps.views.overview(), ctx.chrome!)),
     "GET /claude": showClaude,

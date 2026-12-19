@@ -10,7 +10,7 @@ const dataDir = loadConfig().paths.dataDir;
 
 if (command === "create") {
   const stamp = new Date().toISOString().slice(0, 10);
-  const out = file ?? join(dataDir, "backups", `backup-${stamp}.nasbackup`);
+  const out = file ?? join(dataDir, "backups", `assistant-${stamp}.backup`);
   const { files } = createBackup(dataDir, out);
   console.log(`wrote ${out} (${files.length} files; secrets are not included)`);
 } else if (command === "restore" && file) {

@@ -1,3 +1,4 @@
+import { createReadStream, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 export interface Reply {
@@ -6,6 +7,8 @@ export interface Reply {
   type?: string;
   location?: string;
   cookies?: string[];
+  /** A file to send instead of a body. The caller has already checked that the name is one it may give out. */
+  file?: { path: string; name: string };
 }
 
 export const page = (status: number, body: string): Reply => ({ status, body, type: "text/html; charset=utf-8" });
@@ -20,6 +23,16 @@ const SECURITY_HEADERS: Record<string, string> = {
 };
 
 export function send(res: ServerResponse, reply: Reply): void {
+  if (reply.file) {
+    res.writeHead(reply.status, {
+      ...SECURITY_HEADERS,
+      "content-type": "application/octet-stream",
+      "content-disposition": `attachment; filename="${reply.file.name}"`,
+      "content-length": String(statSync(reply.file.path).size),
+    });
+    createReadStream(reply.file.path).pipe(res);
+    return;
+  }
   res.writeHead(reply.status, {
     ...SECURITY_HEADERS,
     ...(reply.type ? { "content-type": reply.type } : {}),
@@ -90,3 +103,6 @@ export async function readForm(req: IncomingMessage): Promise<FormResult> {
   if (tooBig) return { ok: false, status: 413 };
   return { ok: true, form: Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString("utf8"))) };
 }
+
+/** One value from the address's query string, or undefined. */
+export const queryValue = (req: IncomingMessage, name: string): string | undefined => new URL(req.url ?? "/", "http://dashboard").searchParams.get(name) ?? undefined;
