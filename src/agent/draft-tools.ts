@@ -4,18 +4,11 @@ import type { Manifest } from "../connectors/manifest.ts";
 import { NEW_VERSION_KIND } from "../confirm/dashboard-changes.ts";
 import type { Proposer, Where } from "../confirm/proposer.ts";
 import type { Drafts } from "../connectors/drafts.ts";
+import { MANIFEST_FORMAT } from "./manifest-format.ts";
+import type { ManifestWriter } from "./manifest-writer.ts";
 import { quoteIsFromOwner } from "./owner-quote.ts";
 import { ok, recordOrRefuse, refuse } from "./tool-output.ts";
 import type { Session, ToolDefinition } from "./tools.ts";
-
-/** The manifest format, as the model needs to know it. The code checks everything again. */
-const FORMAT = `The manifest is one JSON object:
-{"id":"lowercase_id","version":1,"title":"Name","name":"Name","summary":"One plain sentence.","keyHelp":"Where the owner finds the key.",
-"secrets":["token"],"auth":{"type":"bearer","secret":"token"},
-"reads":[{"id":"list_things","description":"...","method":"GET","path":"/api/things/{id}","params":{"id":{"type":"integer","in":"path","required":true}},"keep":["items[].name"],"untrusted":[]}],
-"writes":[{"id":"add_thing","description":"...","method":"POST","path":"/api/things","params":{"name":{"type":"string","in":"body","required":true}},"confirmationText":"add the thing {name}","risk":2,"phraseKind":"generic"}]}
-auth is {"type":"none"} with "secrets":[], {"type":"bearer","secret":s} or {"type":"header","name":"X-Api-Key","secret":s}. Param types: integer, string, boolean; in: path, query, body (writes only).
-keep lists the response fields you need, "[]" walks a list. A DELETE also needs "destructive":true. Every parameter of a write must appear in its confirmationText. Every read is tried when the owner turns it on. Give each read that needs values an "example" with harmless ones, such as "example":{"id":1}.`;
 
 export interface DraftToolDeps {
   drafts: Drafts;
@@ -24,6 +17,10 @@ export interface DraftToolDeps {
   /** Tries the look-ups of a public service that needs no key; returns what failed. */
   tryOut?: (manifest: Manifest, address: string) => Promise<string[]>;
   /** For a new version of a connector that is already on. */
+  /** Writes a manifest from the service's documentation, when the model leaves it out. */
+  write?: ManifestWriter;
+  /** True when a text holds something personal, which may not go into a web search. */
+  holdsPersonalData?: (text: string) => boolean;
   repair?: {
     isOn: (id: string) => boolean;
     /** Tries the look-ups with the saved key; returns what failed. */
@@ -63,7 +60,16 @@ export function createShowConnectorTool({ drafts }: { drafts: Drafts }): ToolDef
 }
 
 /** `draft_connector`: the assistant writes a description of an app or web service at the owner's request. It turns nothing on. */
-export function createDraftTool({ drafts, session, audit, tryOut, repair }: DraftToolDeps): ToolDefinition {
+export function createDraftTool({ drafts, session, audit, tryOut, repair, write, holdsPersonalData }: DraftToolDeps): ToolDefinition {
+  const current = (id: string) => drafts.list().find((d) => d.manifest.id === id)?.manifest;
+  const fromDocs = async (args: Record<string, unknown>): Promise<{ manifest: unknown } | { refusal: string }> => {
+    const [service, need, id] = ["service", "need", "id"].map((key) => String(args[key] ?? "").trim()) as [string, string, string];
+    if (!write || !service || !need) return { refusal: "Give a manifest, or the service and what is needed so it can be written from the documentation." };
+    if (holdsPersonalData?.(`${service} ${need}`)) return { refusal: "service and need are searched on the web, so they may not hold anything personal. Say them without it." };
+    const existing = id ? current(id) : undefined;
+    const manifest = await write({ service, need, ...(existing ? { current: existing, problem: need } : {}) });
+    return manifest === undefined ? { refusal: "The documentation could not be turned into a connector. Say so." } : { manifest };
+  };
   /** A connector that is on keeps its address. Code decides whether the new version applies or waits for the owner. */
   const repaired = async (manifest: unknown, how: NonNullable<DraftToolDeps["repair"]>) => {
     const result = drafts.repair(manifest, { ask: session.tainted });
@@ -84,25 +90,35 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair }: Draf
     description:
       "Draft a connector for an app or web service with an HTTP JSON API that the owner asked you to connect. " +
       "It only saves a draft: the owner checks it on the Dashboard, enters the key there and turns it on. Never ask for a key in chat. " +
-      "Write only what you know about that API; if you do not know it, say so. For a public service you may fill in its address; for something in the owner's home, ask for it. " +
-      "If a connector you drafted gives errors, repair it: read it with show_connector and send the whole corrected manifest here, keeping its id (the address stays).\n" +
-      FORMAT,
+      "Leave manifest out and give service and need: a helper reads the service's documentation and writes it. For a public service you may fill in its address; for something in the owner's home, ask for it. " +
+      "If a connector you drafted gives errors, repair it: call this with its id, the service, and as need what you wanted and the error (the address stays). " +
+      "If the helper cannot, write the manifest yourself.\n" +
+      MANIFEST_FORMAT,
     inputShape: {
       address: z.string().describe("Where it runs, such as http://192.168.1.20:9000 or https://api.example.com. Do not guess a home address"),
-      manifest: z.string().describe("The connector manifest as JSON"),
+      manifest: z.string().optional().describe("The connector manifest as JSON; leave out to have it written from the documentation"),
+      service: z.string().optional().describe("The name of the app or web service, such as SBB timetables"),
+      need: z.string().optional().describe("What the owner wants from it, and for a repair the error. Nothing personal"),
+      id: z.string().optional().describe("For a repair: the id of the connector"),
       ownerQuote: z.string().describe("The owner's exact words from their current message asking to connect it"),
     },
     async handler(args) {
+      const own = args["manifest"] === undefined ? undefined : parsed(args["manifest"]);
+      if (args["manifest"] !== undefined && own === undefined) return refuse("manifest is not valid JSON.");
       const repairing = (json: unknown) => {
         const id = (json as { id?: unknown } | null)?.id;
         return repair !== undefined && typeof id === "string" && repair.isOn(id);
       };
-      if (session.tainted && !repairing(parsed(args["manifest"]))) return refuse("This conversation has read text from outside, so no connector can be drafted now. Ask the owner to say it again after /new.");
+      if (session.tainted && !repairing(own ?? { id: args["id"] })) return refuse("This conversation has read text from outside, so no connector can be drafted now. Ask the owner to say it again after /new.");
       if (!quoteIsFromOwner(String(args["ownerQuote"] ?? ""), session.ownerMessage)) return refuse("ownerQuote must be the owner's own words, copied from the message they just sent.");
-      const manifest = parsed(args["manifest"]);
-      if (manifest === undefined) return refuse("manifest is not valid JSON.");
       const stopped = recordOrRefuse(audit as AuditLog, { kind: "tool_call", tool: "draft_connector" }, "The audit log cannot be written, so nothing was done.");
       if (stopped) return stopped;
+      let manifest = own;
+      if (manifest === undefined) {
+        const written = await fromDocs(args);
+        if ("refusal" in written) return refuse(written.refusal);
+        manifest = written.manifest;
+      }
       if (repairing(manifest)) return repaired(manifest, repair!);
       const saved = drafts.save(manifest, String(args["address"] ?? "").trim());
       if (!saved.ok) return refuse(`The draft was not saved: ${saved.errors.slice(0, 8).join("; ")}`);

@@ -25,6 +25,8 @@ export interface ClaudeAgentRunnerOptions {
   keepSession?: boolean;
   /** The web profile: an HTTP address of the browser server, and the built-in tools the model also gets (such as WebSearch). */
   browser?: { url: string; builtinTools: string[] };
+  /** Built-in tools without a browser (the documentation helper only searches). */
+  builtinTools?: string[];
   /** A folder the agent process may use for its own session files. */
   workDir: string;
   /** Tool names (without the server prefix) the deny hook lets through. Default: all of `tools`. A test uses this to check the hook. */
@@ -41,7 +43,8 @@ export interface ClaudeAgentRunnerOptions {
 export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): AgentRunner {
   mkdirSync(join(options.workDir, "cwd"), { recursive: true, mode: 0o700 });
   const fullNames = options.tools.map((t) => `mcp__${SERVER_NAME}__${t.name}`);
-  const extraTools = options.browser ? [...browserToolNames(), ...options.browser.builtinTools] : [];
+  const builtins = options.browser?.builtinTools ?? options.builtinTools ?? [];
+  const extraTools = [...(options.browser ? browserToolNames() : []), ...builtins];
   const gate = createToolGate([...(options.gateAllows ?? options.tools.map((t) => t.name)).map((n) => `mcp__${SERVER_NAME}__${n}`), ...extraTools], options.audit, options.browser ? { [`mcp__${BROWSER_SERVER}__browser_navigate`]: onlyWebAddresses } : {});
 
   return {
@@ -66,7 +69,7 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
           options: {
             model: options.model,
             systemPrompt: typeof options.systemPrompt === "function" ? options.systemPrompt() : options.systemPrompt,
-            tools: options.browser?.builtinTools ?? [],
+            tools: builtins,
             settingSources: [],
             strictMcpConfig: true,
             verbatimPrompts: true,

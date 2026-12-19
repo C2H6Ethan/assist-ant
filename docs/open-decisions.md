@@ -35,3 +35,4 @@ Things I picked a default for while you were away. Each says what I chose, why, 
 32. **Login length (defaults I chose).** "Stay logged in" is ticked by default and lasts 7 days; unticked ends when the browser closes, at most 12 hours. Say if you want other times.
 
 - Drafted connectors (2026-12-19): at most 20 look-ups, 10 changes, one key and 30 drafts; nothing is drafted in a conversation that has read outside text; every change needs a set phrase. The owner settled the rest: ADR 0011, amendment.
+- Reading documentation uses Claude's own web search, so it works even with the browser for web tasks off (2026-12-19).

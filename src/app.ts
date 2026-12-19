@@ -24,6 +24,7 @@ import { createInstallStore, type InstallStore } from "./connectors/install-stor
 import { createDrafts, type Drafts } from "./connectors/drafts.ts";
 import type { Install } from "./connectors/request.ts";
 import { tryReads } from "./connectors/check.ts";
+import { createManifestWriter, WRITER_PROMPT } from "./agent/manifest-writer.ts";
 import { createDraftTool, createShowConnectorTool } from "./agent/draft-tools.ts";
 import { TURN_ON_KIND } from "./confirm/dashboard-changes.ts";
 import { createConnectorSetup, type ConnectorSetup } from "./connectors/setup.ts";
@@ -191,6 +192,23 @@ export async function createApp(options: AppOptions): Promise<App> {
         drafts,
         session,
         audit,
+        // A separate helper with nothing but web search: the page text never reaches this conversation.
+        write: createManifestWriter(
+          createClaudeAgentRunner({
+            model: config.models.home,
+            maxTurns: config.limits.maxTurnsWeb,
+            maxBudgetUsd: config.limits.maxBudgetUsdWeb,
+            systemPrompt: WRITER_PROMPT,
+            tools: [],
+            builtinTools: ["WebSearch"],
+            keepSession: false,
+            audit,
+            workDir: join(dataDir, "agent-writer"),
+            onUsage: usage.record,
+            env: options.claudeEnv,
+          }),
+        ),
+        holdsPersonalData: (text) => holdsPersonalData(text, facts),
         repair: {
           isOn: (id) => installOf(id) !== undefined,
           tryOut: async (id) => {

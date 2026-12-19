@@ -125,3 +125,26 @@ describe("repairing a connector that is on", () => {
     expect(drafts.list()[0]!.manifest.reads[0]!.path).toBe("/v1/forecast");
   });
 });
+
+describe("leaving the writing to the documentation helper", () => {
+  const run = async (args: Record<string, unknown>, personal = false) => {
+    const session = createSession();
+    session.ownerMessage = MESSAGE;
+    const asked: unknown[] = [];
+    const tool = createDraftTool({ drafts, session, audit: { record: () => true }, holdsPersonalData: () => personal, write: async (wanted) => (asked.push(wanted), JSON.parse(manifest)) });
+    return { out: await tool.handler({ address: "https://api.example.com", ownerQuote: MESSAGE, ...args }), asked, session };
+  };
+
+  it("saves what the helper wrote, without marking the conversation", async () => {
+    const { out, asked, session } = await run({ service: "Weather", need: "today's weather" });
+    expect(out.isError).toBe(false);
+    expect(asked).toEqual([{ service: "Weather", need: "today's weather" }]);
+    expect(session.tainted).toBe(false);
+    expect(drafts.list().map((d) => d.manifest.id)).toEqual(["weather"]);
+  });
+
+  it("does not search the web for something personal, or for nothing", async () => {
+    expect((await run({ service: "Weather", need: "at my house" }, true)).asked).toEqual([]);
+    expect((await run({ service: "Weather" })).out.isError).toBe(true);
+  });
+});
