@@ -8,7 +8,7 @@ const REFRESH_SECONDS = 2;
 
 export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome: Chrome, problem?: { text: string; typed: string }): string {
   const lines = messages.length
-    ? `<ul class="transcript" aria-label="Conversation">${messages.map((m) => `<li><span class="who">${m.from === "you" ? "You" : "AssistAnt"}</span>${m.from === "you" ? `<span>${esc(m.text)}</span>` : `<div class="reply">${renderReply(m.text)}</div>`}</li>`).join("\n")}</ul>`
+    ? `<ul class="transcript" aria-label="Conversation">${messages.map((m) => `<li><span class="who">${m.from === "you" || m.exact ? "You" : "AssistAnt"}</span>${m.from === "you" ? `<span>${esc(m.text)}</span>` : `<div class="reply">${renderReply(m.text)}</div>`}</li>`).join("\n")}</ul>`
     : `<p class="group-intro">Ask something, or say what you want it to do. Try “what can you do?”.</p>`;
   const state = busy
     ? `<div class="talk-row">${notice("info", "Thinking…")}${postForm("/talk/stop", chrome.csrf, "", { label: "Stop", primary: false })}</div>`

@@ -19,6 +19,15 @@ describe("showing a reply", () => {
     expect(html).toContain("&lt;script&gt;");
   });
 
+  it("keeps the numbering of a list that is interrupted or spaced out", () => {
+    expect(renderReply("1. a\n\n2. b")).toBe("<ol><li>a</li><li>b</li></ol>");
+    expect(renderReply("1. a\n- x\n2. b")).toBe('<ol><li>a</li></ol><ul><li>x</li></ul><ol start="2"><li>b</li></ol>');
+  });
+
+  it("leaves what is in code exactly as written", () => {
+    expect(renderReply("use `**/*.ts` or `**/*.js`")).toBe("<p>use <code>**/*.ts</code> or <code>**/*.js</code></p>");
+  });
+
   it("leaves stars that are not a pair as they are", () => {
     expect(renderReply("2 * 3 ** 4")).toBe("<p>2 * 3 ** 4</p>");
   });

@@ -63,6 +63,18 @@ describe("core", () => {
     expect(resets).toBe(1);
   });
 
+  it("also starts fresh after quiet time when the first request failed, so nothing from it lingers", async () => {
+    let now = 0;
+    let resets = 0;
+    const confirmation = createConfirmation({ now: () => now, newId: () => "a", executor: { run: async () => ({ ok: true, message: "" }) } });
+    const runner = new ScriptedAgentRunner(() => ({ text: "", sessionId: "s1", error: "usage_limit" }));
+    const core = createCore({ runner, send: async () => {}, confirmation, now: () => now, onNewConversation: () => resets++ });
+    await core.handle(msg("one"));
+    now += 30 * 60_000;
+    await core.handle(msg("two"));
+    expect(resets).toBe(1);
+  });
+
   it("tells the rest of the app when a new conversation starts", async () => {
     const sent: Outbound[] = [];
     let resets = 0;

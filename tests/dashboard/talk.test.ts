@@ -46,6 +46,8 @@ describe("typing on the Dashboard", () => {
 
   it("keeps only the last hundred messages", () => {
     const { talk } = rig();
+    talk.receive({ kind: "confirmationText", text: "delete **/old/**?" });
+    expect(talk.messages().at(-1)).toEqual({ from: "assistant", text: "delete **/old/**?", exact: true });
     for (let i = 0; i < 130; i++) talk.receive({ kind: "status", text: `n${i}` });
     expect(talk.messages()).toHaveLength(100);
     expect(talk.messages().at(-1)!.text).toBe("n129");

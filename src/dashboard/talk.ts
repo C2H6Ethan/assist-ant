@@ -4,6 +4,8 @@ import { looksLikeSecret } from "../secrets/guard.ts";
 export interface TalkMessage {
   from: "you" | "assistant";
   text: string;
+  /** Shown letter for letter: the owner approves what a confirmation says. */
+  exact?: true;
 }
 
 /** The typed conversation on the Dashboard. It is kept in memory only: a restart starts it empty. */
@@ -39,7 +41,7 @@ export function createTalk(deps: { handle: (msg: Inbound) => Promise<void>; isId
         .finally(() => (outstanding -= 1));
       return true;
     },
-    receive: (message) => add({ from: "assistant", text: message.text }),
+    receive: (message) => add({ from: "assistant", text: message.text, ...(message.kind === "confirmationText" ? { exact: true as const } : {}) }),
     messages: () => messages,
     busy: () => outstanding > 0 || !deps.isIdle(),
   };

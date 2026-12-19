@@ -49,7 +49,7 @@ const IDLE_RESET_MS = 30 * 60_000;
 /** The core loop (design.md, Core): commands, secret guard, then a queue of one running request. */
 export function createCore(deps: CoreDeps): Core {
   let sessionId: string | undefined;
-  let lastRequestEnded = 0;
+  let lastRequestEnded: number | undefined;
   /** The next request starts from nothing: no earlier messages, and the facts and skills are read again. */
   const forgetConversation = (): void => {
     sessionId = undefined;
@@ -135,7 +135,7 @@ export function createCore(deps: CoreDeps): Core {
   const runOne = (msg: Inbound, text: string, epoch: number): Promise<void> =>
     inScope(epoch, async (scope) => {
       const channel = msg.channel;
-      if (sessionId !== undefined && (deps.now ?? Date.now)() - lastRequestEnded >= IDLE_RESET_MS) forgetConversation();
+      if (lastRequestEnded !== undefined && (deps.now ?? Date.now)() - lastRequestEnded >= IDLE_RESET_MS) forgetConversation();
       deps.onRequestStart?.({ ...msg, text });
       let answered = false;
       const prompt = answeredChange === undefined || sessionId === undefined ? text : `[From the program, not the owner: the change you proposed was answered and the owner was told: "${answeredChange}"]\n\n${text}`;

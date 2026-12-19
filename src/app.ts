@@ -321,6 +321,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   const reflection = createReflection({ skills, day: dayLog, audit, now: Date.now, maxChanges: MAX_NIGHT_CHANGES, notify: (text) => telegram.send({ kind: "digest", text }) });
   const reflectRunner = createClaudeAgentRunner({
     model: config.models.reflect,
+    effort: config.effort.reflect,
     maxTurns: config.limits.maxTurnsReflect,
     maxBudgetUsd: config.limits.maxBudgetUsdReflect,
     systemPrompt: reflectSystemPrompt(),
@@ -334,6 +335,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   const asker = (systemPrompt: string) => {
     const runner = createClaudeAgentRunner({
       model: config.models.reflect,
+      effort: config.effort.reflect,
       maxTurns: 1,
       maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
       systemPrompt,

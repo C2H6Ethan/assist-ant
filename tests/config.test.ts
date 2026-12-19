@@ -26,7 +26,7 @@ describe("config loader", () => {
     expect(config.models.home).toMatch(/^claude-/);
     // Chat thinks little (it is frequent); writing a connector gets the stronger model (rare, and mistakes annoy).
     expect(config.models.writer).toContain("sonnet");
-    expect(config.effort).toEqual({ home: "low", web: "medium", writer: "medium" });
+    expect(config.effort).toEqual({ home: "low", web: "medium", writer: "medium", reflect: "low" });
     expect(config.limits.dailyRequestCap).toBeGreaterThan(0);
     expect(config.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
   });

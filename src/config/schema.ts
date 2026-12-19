@@ -32,6 +32,7 @@ export const configSchema = z.strictObject({
       home: z.enum(["low", "medium", "high"]).default("low"),
       web: z.enum(["low", "medium", "high"]).default("medium"),
       writer: z.enum(["low", "medium", "high"]).default("medium"),
+      reflect: z.enum(["low", "medium", "high"]).default("low"),
     })
     .prefault({}),
   paths: z.strictObject({ dataDir: z.string().min(1).default("/data") }).prefault({}),
