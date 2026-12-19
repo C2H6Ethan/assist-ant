@@ -593,6 +593,16 @@ describe("dashboard: connectors", () => {
     expect(html).toContain("/connectors/key?app=sonarr");
   });
 
+  it("asks before turning off, and says the address and key stay saved", async () => {
+    const rig = await start({ sonarrOn: true });
+    const cookie = await rig.signUp();
+    const html = await (await rig.go("/connectors/turn-off?app=sonarr", { cookie })).text();
+    expect(html).toContain("Turn off Sonarr?");
+    expect(html).toContain("The address and key stay saved");
+    expect((await (await rig.go("/connectors/detail?app=sonarr", { cookie })).text())).toContain("/connectors/turn-off?app=sonarr");
+    expect((await rig.go("/connectors/turn-off?app=nothing", { cookie })).status).toBe(404);
+  });
+
   it("turns off at once, keeping the key, and audits it", async () => {
     const { r, installStore, appSecrets, audited } = await post("/connectors/turn-off", { app: "sonarr" }, { sonarrOn: true });
     expect(r.headers.get("location")).toBe("/connectors/detail?app=sonarr");

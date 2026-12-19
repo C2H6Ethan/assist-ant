@@ -4,7 +4,7 @@ import type { CatalogueEntry, InstallStore } from "../../connectors/install-stor
 import { addressesOf, type ConnectorSetup } from "../../connectors/setup.ts";
 import type { SecretStore } from "../../secrets/store.ts";
 import { page, plain, queryValue, redirect } from "../http.ts";
-import { addressPage, connectorDetailPage, keyPage, removePage } from "../pages/connector-detail.ts";
+import { addressPage, connectorDetailPage, keyPage, removePage, turnOffPage } from "../pages/connector-detail.ts";
 import { setupConnectorPage, turnOnPage } from "../pages/connector-setup.ts";
 import { addConnectorPage, connectorsPage } from "../pages/connectors.ts";
 import type { Context, Handler, Record, Routes } from "./context.ts";
@@ -90,6 +90,10 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     return page(200, connectorDetailPage(entry, row, status, keySaved(entry), queryValue(ctx.req, "result"), ctx.chrome!));
   };
 
+  const askTurnOff: Handler = (ctx) => {
+    const entry = fromQuery(ctx);
+    return entry && rowOf(entry.id)?.enabled ? page(200, turnOffPage(entry, ctx.chrome!)) : NOT_FOUND();
+  };
   const turnOff: Handler = (ctx) => {
     const entry = fromForm(ctx);
     if (!entry) return NOT_FOUND();
@@ -161,6 +165,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     "POST /connectors/setup": runSetup,
     "POST /connectors/turn-on": turnOn,
     "GET /connectors/detail": detail,
+    "GET /connectors/turn-off": askTurnOff,
     "POST /connectors/turn-off": turnOff,
     "GET /connectors/remove": askRemove,
     "POST /connectors/remove": remove,

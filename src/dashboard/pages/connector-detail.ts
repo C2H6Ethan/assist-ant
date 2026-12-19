@@ -38,7 +38,7 @@ export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, stat
     : `<div class="decide">
 <a class="btn" href="${esc(link("/connectors/address", entry))}">Change address</a>
 ${entry.manifest.auth.type === "none" ? "" : `<a class="btn" href="${esc(link("/connectors/key", entry))}">${keySaved ? "Replace key" : "Enter key"}</a>`}
-${row.enabled ? postForm("/connectors/turn-off", chrome.csrf, hidden(entry), { label: "Turn off", primary: false }) : `<a class="btn" href="${esc(link("/connectors/setup", entry))}">Turn on again</a>`}
+${row.enabled ? `<a class="btn" href="${esc(link("/connectors/turn-off", entry))}">Turn off</a>` : `<a class="btn" href="${esc(link("/connectors/setup", entry))}">Turn on again</a>`}
 <a class="btn" href="${esc(link("/connectors/remove", entry))}">Remove</a>
 </div>`;
   return appPage(
@@ -51,6 +51,18 @@ ${done}
 ${rowList(rows)}
 ${actions}
 ${section("What it can do", "", rowList(abilitiesOf(entry.manifest).map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) }))))}`,
+  );
+}
+
+export function turnOffPage(entry: CatalogueEntry, chrome: Chrome): string {
+  return appPage(
+    `Turn off ${entry.name}`,
+    "/connectors",
+    chrome,
+    `${back(entry)}
+${pageHead(`Turn off ${entry.name}?`, `AssistAnt stops using ${entry.name}. The address and key stay saved, so you can turn it on again later.`)}
+${postForm("/connectors/turn-off", chrome.csrf, hidden(entry), { label: `Turn off ${entry.name}` })}
+<p class="after"><a href="/connectors/detail?app=${encodeURIComponent(entry.id)}">Cancel</a></p>`,
   );
 }
 
