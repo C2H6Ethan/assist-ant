@@ -58,11 +58,14 @@ const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { verdict?: "ok" | "refused" | "unknown"; connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean } = {}) {
+async function start(over: { slowCheck?: Promise<void>; verdict?: "ok" | "refused" | "unknown"; connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
-    check: async () => over.verdict ?? "ok",
+    check: async () => {
+      await over.slowCheck;
+      return over.verdict ?? "ok";
+    },
     status: () => (connected ? { connected: true, kind: "subscription" } : { connected: false }),
     save: (kind, value) => {
       saved.push({ kind, value });
@@ -233,6 +236,22 @@ describe("dashboard: connecting Claude", () => {
     const r = await rig.go("/claude", { ...rig.form({ csrf: await rig.csrfOf(cookie), kind: "subscription", key: SUBSCRIPTION_KEY }), cookie });
     return { ...rig, r, cookie };
   };
+
+  it("checks one key at a time", async () => {
+    let release = () => {};
+    const rig = await start({ slowCheck: new Promise<void>((done) => (release = done)) });
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie);
+    const send = () => rig.go("/claude", { ...rig.form({ csrf, kind: "subscription", key: SUBSCRIPTION_KEY }), cookie });
+    const first = send();
+    await new Promise((done) => setTimeout(done, 50));
+    const second = await send();
+    expect(second.status).toBe(409);
+    expect(await second.text()).toContain("still checking");
+    release();
+    expect((await first).status).toBe(303);
+    expect(rig.saved).toHaveLength(1);
+  });
 
   it("saves a key Claude accepts, and says so", async () => {
     const { r, go, cookie, saved } = await connect("ok");

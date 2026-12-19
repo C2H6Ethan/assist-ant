@@ -22,6 +22,12 @@ describe("checking a Claude key", () => {
     expect(await check(() => ({ [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new Error("fetch failed")) }) }))).toBe("unknown");
   });
 
+  it("does not mistake a length error that mentions tokens for a bad key", async () => {
+    expect(await check(result({ is_error: true, result: "400 prompt is too long: 250000 tokens; max_tokens too high" }))).toBe("unknown");
+    expect(await check(result({ is_error: true, result: "OAuth token has expired" }))).toBe("refused");
+    expect(await check(result({ is_error: true, result: "Invalid bearer token" }))).toBe("refused");
+  });
+
   it("gives up after the time limit", async () => {
     expect(await check(() => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }) }), 20)).toBe("unknown");
   });

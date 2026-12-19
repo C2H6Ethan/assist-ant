@@ -1,4 +1,5 @@
 import { authPage, field, postForm } from "../html.ts";
+import { notice } from "./layout.ts";
 
 export interface SetupValues {
   username?: string;
@@ -31,7 +32,7 @@ export const loginPage = ({ username = "", error, stay = true, loggedOut = false
     "Log in",
     `<h1>Log in</h1>
 <p class="intro">Log in to the AssistAnt Dashboard.</p>
-${loggedOut ? `<div class="notice" role="status"><p class="t">You are logged out</p><p>The assistant keeps working. You only need to log in to change the setup.</p></div>` : ""}
+${loggedOut ? notice("info", "The assistant keeps working. You only need to log in to change the setup.", "You are logged out") : ""}
 ${postForm(
   "/login",
   undefined,

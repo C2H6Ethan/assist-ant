@@ -26,5 +26,7 @@ export const section = (title: string, intro: string, inner: string): string => 
 export const rowList = (rows: Row[]): string => `<div class="group">\n${rows.map(rowHtml).join("\n")}\n</div>`;
 
 /** A short message at the top of a page: what just happened, or what went wrong. */
-export const notice = (kind: "info" | "error", text: string): string =>
-  kind === "error" ? `<p class="notice error" role="alert">${esc(text)}</p>` : `<p class="notice" role="status">${esc(text)}</p>`;
+export const notice = (kind: "info" | "error", text: string, title?: string): string => {
+  const attributes = kind === "error" ? `class="notice error" role="alert"` : `class="notice" role="status"`;
+  return title === undefined ? `<p ${attributes}>${esc(text)}</p>` : `<div ${attributes}><p class="t">${esc(title)}</p><p>${esc(text)}</p></div>`;
+};

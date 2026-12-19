@@ -1,6 +1,6 @@
-import type { CredentialVerdict } from "../agent/check-credential.ts";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { CredentialVerdict } from "../agent/check-credential.ts";
 import type { AuditLog } from "../audit/log.ts";
 import type { AutoBackupSwitch } from "../backup/auto-backup.ts";
 import type { BackupStore } from "../backup/store.ts";
@@ -104,6 +104,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     return redirect("/login?out=1", [cookie("sid", "", { secure: ctx.secure, maxAgeSeconds: 0 })]);
   };
   const showClaude: Handler = (ctx) => page(200, claudePage(deps.claude.status(), ctx.chrome!, undefined, queryValue(ctx.req, "result")));
+  let checkingKey = false; // each check starts a Claude process, so only one runs at a time
   const saveClaudeKey: Handler = async (ctx) => {
     const kind: ClaudeKind = ctx.form["kind"] === "api" ? "api" : "subscription";
     const key = (ctx.form["key"] ?? "").trim();
@@ -111,7 +112,14 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
       const text = `That doesn't look like the right key. It should start with ${KEY_START[kind]}. Copy the whole key and try again.`;
       return page(400, claudePage(deps.claude.status(), ctx.chrome!, { kind, text }));
     }
-    const verdict = await deps.claude.check(kind, key);
+    if (checkingKey) return page(409, claudePage(deps.claude.status(), ctx.chrome!, { kind, text: "AssistAnt is still checking a key. Wait a few seconds and try again." }));
+    checkingKey = true;
+    let verdict;
+    try {
+      verdict = await deps.claude.check(kind, key);
+    } finally {
+      checkingKey = false;
+    }
     if (verdict === "refused") {
       record("save_claude_key", "refused", { kind });
       return page(400, claudePage(deps.claude.status(), ctx.chrome!, { kind, text: "Claude did not accept this key, so it was not saved. Make a new one and paste all of it." }));

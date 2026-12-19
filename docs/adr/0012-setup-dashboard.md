@@ -81,4 +81,4 @@ docs/research.md, D17 and D19.
 - **Claude key check.** Before saving, one tiny request is made with the new key. Refused: not saved, the old one stays. Could not check (offline, limit, 20 s): saved, and the page says it was not checked.
 - **Logo.** A small ant next to the name and as the tab icon. To show the icon the content security policy allows images from the Dashboard itself only (`img-src 'self'`).
 - **Reset.** `node src/cli/reset-login.ts` sets the login aside (kept as `login.json.old`).
-- **Not yet:** the other pages of the mockups, the old `CLAUDE_TOKEN_FILE` mount (tell the owner to delete it after saving a key in the Dashboard).
+- **Not yet:** the other pages of the mockups, the "Connected, last checked" state and "Checking…" page for Claude (a key is checked once, when saved), the old `CLAUDE_TOKEN_FILE` mount (tell the owner to delete it after saving a key in the Dashboard).

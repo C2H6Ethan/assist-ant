@@ -4,7 +4,7 @@ export type FailureClass = "usage_limit" | "not_connected" | "other";
 export function classifyFailure(text: string | undefined): FailureClass {
   if (!text) return "other";
   if (/usage limit|rate[ _]limit|\b429\b|overloaded|credit balance/i.test(text)) return "usage_limit";
-  if (/api key|authenticat|\b401\b|\blogin\b|oauth|not logged in|token/i.test(text)) return "not_connected";
+  if (/api key|authenticat|\b401\b|\blogin\b|oauth|not logged in|(invalid|expired|revoked)( bearer)? token|token (is |has )?(invalid|expired|revoked)/i.test(text)) return "not_connected";
   return "other";
 }
 
