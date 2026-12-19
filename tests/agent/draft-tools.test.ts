@@ -53,3 +53,23 @@ describe("draft_connector", () => {
     expect((await call()).out.text).toContain("already");
   });
 });
+
+describe("trying a draft that needs no key", () => {
+  const tried: string[] = [];
+  const run = async (address: string) => {
+    const session = createSession();
+    session.ownerMessage = MESSAGE;
+    const tool = createDraftTool({ drafts, session, audit: { record: () => true }, tryOut: async (_manifest, url) => (tried.push(url), ["Today's weather: the service answered with status 400"]) });
+    return tool.handler({ address, manifest, ownerQuote: MESSAGE });
+  };
+
+  it("tells the model what failed, so it can fix it at once", async () => {
+    expect((await run("https://api.example.com")).text).toContain("status 400");
+  });
+
+  it("sends nothing to an address at home before the owner has seen it", async () => {
+    tried.length = 0;
+    for (const address of ["http://192.168.1.20:8080", "http://nas.local", "http://localhost:1", "https://router"]) await run(address);
+    expect(tried).toEqual([]);
+  });
+});

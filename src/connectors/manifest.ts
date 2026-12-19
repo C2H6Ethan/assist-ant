@@ -44,6 +44,8 @@ const readOperation = z.strictObject({
   params: z.record(secretName, param),
   /** Response fields to keep: dot paths, `[]` walks an array. Everything else is dropped. */
   keep: z.array(z.string().min(1)).min(1),
+  /** Harmless values to try this look-up with, when it needs some. */
+  example: z.record(secretName, z.union([z.string(), z.number(), z.boolean()])).optional(),
   /** Kept fields that hold free text from outside. Returning one taints the session. */
   untrusted: z.array(z.string().min(1)),
   /** For an answer that is a list: keep only the entries whose top-level text field starts with one of the prefixes (such as Home Assistant's `light.`). */
@@ -118,8 +120,6 @@ export const manifestSchema = z.strictObject({
   secrets: z.array(secretName),
   auth,
   reads: z.array(readOperation).min(1),
-  /** A harmless request that shows the address and key work, for an API whose reads all need values. */
-  test: z.strictObject({ read: name, params: z.record(secretName, z.union([z.string(), z.number(), z.boolean()])) }).optional(),
   writes: z.array(writeOperation).default([]),
 });
 
@@ -150,14 +150,10 @@ function rulesSchemaCannotSay(m: Manifest): string[] {
     if (seen.has(op.id)) errors.push(`reads.${op.id}: duplicate operation id`);
     seen.add(op.id);
     errors.push(...pathRules(`reads.${op.id}`, op.path, op.params));
+    const example = op.example && validateParams(op.params, op.example);
+    if (example && !example.ok) errors.push(`reads.${op.id}.example: ${example.error}`);
   }
   errors.push(...writeRules(m));
-  if (m.test) {
-    const read = m.reads.find((r) => r.id === m.test?.read);
-    const checked = read && validateParams(read.params, m.test.params);
-    if (!checked) errors.push(`test.read: "${m.test.read}" is not one of the reads`);
-    else if (!checked.ok) errors.push(`test.params: ${checked.error}`);
-  }
   return errors;
 }
 

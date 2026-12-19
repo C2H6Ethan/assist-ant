@@ -36,7 +36,7 @@ ${entry.draft ? deleteDraftForm(entry, chrome) : ""}`,
 }
 
 /** After the check worked: what the app may do, and the button that asks for approval. */
-export function turnOnPage(entry: CatalogueEntry, address: string, allowedAddresses: string[] | undefined, chrome: Chrome): string {
+export function turnOnPage(entry: CatalogueEntry, address: string, allowedAddresses: string[] | undefined, chrome: Chrome, failed: readonly { description: string; problem: string }[] = []): string {
   const abilities = abilitiesOf(entry.manifest);
   return appPage(
     `Turn on ${entry.name}`,
@@ -44,8 +44,9 @@ export function turnOnPage(entry: CatalogueEntry, address: string, allowedAddres
     chrome,
     `${back}
 ${pageHead(`Turn on ${entry.name}?`, `AssistAnt reached ${entry.name}${entry.manifest.auth.type === "none" ? "" : " and the key works"}. Once on, it can do these things:`)}
+${failed.length ? `<p class="notice error" role="alert">These did not work when tried: ${esc(failed.map((f) => `${f.description} (${f.problem})`).join("; "))}. You can still turn it on, or ask AssistAnt to fix the connector first.</p>` : ""}
 ${rowList(abilities.map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) })))}
-<p class="hint">AssistAnt will use ${esc(entry.name)} at ${esc(address)}${allowedAddresses ? `, and only at ${esc(allowedAddresses.join(", "))}` : ""}. The key you entered is saved and sent only there.</p>
+<p class="hint">AssistAnt will use ${esc(entry.name)} at ${esc(address)}${allowedAddresses ? `, and only at ${esc(allowedAddresses.join(", "))}` : ""}. ${entry.manifest.auth.type === "none" ? "" : "The key you entered is saved and sent only there."}</p>
 <p class="hint">Turning it on needs your approval on the Needs your OK page. You can turn it off later on ${esc(entry.name)}’s page.</p>
 ${postForm("/connectors/turn-on", chrome.csrf, `<input type="hidden" name="app" value="${esc(entry.id)}">`, { label: `Turn on ${entry.name}` })}
 <p class="after"><a href="/connectors/add">Cancel</a></p>`,

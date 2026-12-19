@@ -22,6 +22,7 @@ import { createExecutor } from "./executor/index.ts";
 import { forgetUnusedKey } from "./executor/connectors-executor.ts";
 import { createInstallStore, type InstallStore } from "./connectors/install-store.ts";
 import { createDrafts, type Drafts } from "./connectors/drafts.ts";
+import { tryReads } from "./connectors/check.ts";
 import { createDraftTool } from "./agent/draft-tools.ts";
 import { TURN_ON_KIND } from "./confirm/dashboard-changes.ts";
 import { createConnectorSetup, type ConnectorSetup } from "./connectors/setup.ts";
@@ -182,7 +183,13 @@ export async function createApp(options: AppOptions): Promise<App> {
     systemPrompt: () => prompt,
     tools: [
       connectorReadTool({ engine, session, audit, dayLog }),
-      createDraftTool({ drafts, session, audit }),
+      createDraftTool({
+        drafts,
+        session,
+        audit,
+        // As an internet connector with no key: it may only reach public addresses.
+        tryOut: async (manifest, baseUrl) => (await tryReads(connectorDeps, { manifest, baseUrl, network: "internet" })).map((f) => `${f.description}: ${f.problem}`),
+      }),
       connectorProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
       ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context, ...(config.web ? { web: { enabled: () => webHealth.status().enabled, holdsPersonalData: (text: string) => holdsPersonalData(text, facts) } } : {}) }),

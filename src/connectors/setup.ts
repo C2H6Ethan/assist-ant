@@ -1,9 +1,9 @@
 import type { SecretStore } from "../secrets/store.ts";
-import { checkConnection, locate, type CheckResult } from "./check.ts";
+import { checkConnection, locate, tryReads, type CheckResult, type FailedRead } from "./check.ts";
 import type { Done, InstallStore } from "./install-store.ts";
 import type { HttpClient, Install, Resolver, SecretReader } from "./request.ts";
 
-export type PrepareResult = ({ ok: true } & Placement) | { ok: false; field: "address" | "key" | "app"; problem: string };
+export type PrepareResult = ({ ok: true; failed?: FailedRead[] } & Placement) | { ok: false; field: "address" | "key" | "app"; problem: string };
 export type StageResult = ({ ok: true; baseUrl: string; keep(): void } & Placement) | { ok: false; error: string };
 
 /** Where an app lives. Only an app on the home network carries the addresses it may use. */
@@ -111,7 +111,9 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const checked = await check(reader, install);
       if (!checked.ok) return { ok: false, ...refusal(checked.reason, entry.name) };
       pending.set(id, { manifest: JSON.stringify(manifest), baseUrl: baseUrl.trim(), key: secretName ? key : undefined, network: where.network, allowedAddresses: addressesOf(where).allowedAddresses, at: now() });
-      return { ok: true, network: where.network, ...addressesOf(where) };
+      // A connector nobody reviewed has every look-up tried, so a broken one shows before it is turned on.
+      const failed = entry.draft ? await tryReads({ secrets: reader, http: deps.http, resolve: deps.resolve }, install) : [];
+      return { ok: true, network: where.network, ...addressesOf(where), ...(failed.length ? { failed } : {}) };
     },
 
     stage(id) {

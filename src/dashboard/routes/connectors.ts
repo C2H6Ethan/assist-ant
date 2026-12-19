@@ -65,7 +65,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
       return page(400, setupConnectorPage(entry, { address, problem: { field: result.field, text: result.problem } }, ctx.chrome!));
     }
     record("check_connector", "ok", { app: entry.id });
-    return page(200, turnOnPage(entry, address, addressesOf(result).allowedAddresses, ctx.chrome!));
+    return page(200, turnOnPage(entry, address, addressesOf(result).allowedAddresses, ctx.chrome!, result.failed));
   };
 
   const turnOn: Handler = (ctx) => {
