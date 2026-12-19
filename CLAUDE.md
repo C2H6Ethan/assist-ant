@@ -8,7 +8,7 @@ A voice and text assistant harness: the core knows nothing about specific apps; 
 - Never print, log or commit secrets. The Claude token lives in `~/.config/nas-assistant/token`; never read its contents.
 - Hardcode only safety limits. The model works things out from live data.
 - Every design decision goes in `docs/research.md` (with real sources) and, if hard to reverse, in an ADR.
-- Dashboard and Talk page: follow `docs/Dashboard-design-brief.md`; get mockups approved before coding.
+- Dashboard and Talk page: follow `docs/dashboard-design-brief.md (rules) and `docs/mockups/DESIGN-BRIEF.md` (research, latest)`; get mockups approved before coding.
 - Keep answers to the owner short and plain; ask only for important decisions.
 
 ## Keeping docs small
