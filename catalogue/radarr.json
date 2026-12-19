@@ -2,6 +2,8 @@
   "id": "radarr",
   "version": 1,
   "title": "Radarr (movies)",
+  "name": "Radarr",
+  "summary": "Find movies and add them to your library.",
   "secrets": [
     "apiKey"
   ],

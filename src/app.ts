@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { originOf } from "./core/channel.ts";
 import { homeSystemPrompt, reflectSystemPrompt, webSystemPrompt } from "./agent/prompt.ts";
@@ -17,6 +18,7 @@ import { createConfirmation, type Confirmation } from "./confirm/confirmation.ts
 import type { Where } from "./confirm/proposer.ts";
 import { createCore } from "./core/core.ts";
 import { createExecutor } from "./executor/index.ts";
+import { createInstallStore } from "./connectors/install-store.ts";
 import { loadInstalls } from "./connectors/installs.ts";
 import { createDayLog } from "./reflect/day-log.ts";
 import { createNightlyJob } from "./reflect/nightly.ts";
@@ -41,6 +43,9 @@ import { newActionId } from "./executor/action-id.ts";
 import { createConnectorEngine, createConnectorWriter } from "./connectors/engine.ts";
 import { createHttpClient, systemResolver } from "./connectors/net.ts";
 import { createFileSecretStore } from "./secrets/store.ts";
+
+/** The folder of reviewed connector manifests that ships with the app. */
+const CATALOGUE_DIR = fileURLToPath(new URL("../catalogue", import.meta.url));
 
 export interface AppOptions {
   config: Config;
@@ -89,13 +94,14 @@ export async function createApp(options: AppOptions): Promise<App> {
   }
   const audit = createAuditLog(join(dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() });
 
-  const installs = loadInstalls(config.connectors);
+  const installStore = createInstallStore({ file: join(dataDir, "connectors.json"), catalogueDir: CATALOGUE_DIR, configured: loadInstalls(config.connectors) });
+  const installs = installStore.installs;
   const changes = createChangeLog(join(dataDir, "changes.jsonl"));
   const facts = createFactStore(join(dataDir, "facts.md"), { onChange: changes.record, maxFacts: config.limits.maxFacts });
   const skills = createSkillStore({
     learnedDir: join(dataDir, "skills", "learned"),
     authoredDir: join(dataDir, "skills", "authored"),
-    reservedNames: () => installs.map((install) => install.manifest.id),
+    reservedNames: () => installs().map((install) => install.manifest.id),
     onChange: changes.record,
     maxLearned: config.limits.maxLearnedSkills,
   });
@@ -214,7 +220,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
       "/usage": () => describeUsage(usage.days(7), dayIn(Date.now(), config.timeZone), config.limits.dailyRequestCap),
       "/connectors": () =>
-        installs.map((i) => `- ${i.manifest.id}: ${i.manifest.title} (${i.manifest.reads.length} reads, ${i.manifest.writes.length} changes that need your OK)`).join("\n") || "No connectors are installed.",
+        installs().map((i) => `- ${i.manifest.id}: ${i.manifest.title} (${i.manifest.reads.length} reads, ${i.manifest.writes.length} changes that need your OK)`).join("\n") || "No connectors are installed.",
       "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${w.state}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
       "/web": () => (config.web ? (webHealth.status().enabled ? "Web tasks are on." : `Web tasks are off.\n${webHealth.status().problems.join("\n")}`) : "Web tasks are not set up."),
       "/digest": () => digest() || "Nothing changed this week.",

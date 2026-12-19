@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { buildChanges, lastAuditLines } from "../audit/history.ts";
 import type { ChangeLog } from "../digest/changes.ts";
-import type { loadInstalls } from "../connectors/installs.ts";
+import type { Install } from "../connectors/request.ts";
 import type { FactStore } from "../memory/facts.ts";
 import type { SkillStore } from "../skills/store.ts";
 import type { UsageLog } from "../usage/usage.ts";
@@ -20,7 +20,7 @@ export interface Views {
 }
 
 export interface ViewSources {
-  installs: ReturnType<typeof loadInstalls>;
+  installs: () => Install[];
   webConfigured: boolean;
   webHealth: WebHealth;
   usage: UsageLog;
@@ -43,7 +43,7 @@ export function createViews(sources: ViewSources): Views {
     overview() {
       const web = webHealth.status();
       return {
-        connectors: installs.map((i) => ({ id: i.manifest.id, title: i.manifest.title, reads: i.manifest.reads.length, changes: i.manifest.writes.length })),
+        connectors: installs().map((i) => ({ id: i.manifest.id, title: i.manifest.title, reads: i.manifest.reads.length, changes: i.manifest.writes.length })),
         web: { configured: sources.webConfigured, enabled: web.enabled, problems: web.problems },
         requestsToday: { used: usage.today()?.requests ?? 0, limit: sources.dailyRequestCap },
         backup: (() => {

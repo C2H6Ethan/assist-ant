@@ -60,7 +60,7 @@ export interface ConnectorWriter {
 const READBACK_VALUE_LIMIT = 80;
 const RESULT_LIMIT_BYTES = 8192;
 
-const findInstall = (deps: ConnectorEngineDeps, connector: string) => deps.installs.find((i) => i.manifest.id === connector);
+const findInstall = (deps: ConnectorEngineDeps, connector: string) => deps.installs().find((i) => i.manifest.id === connector);
 
 /** A value at a dot path, looking inside the first element when given a list. */
 function valueAt(value: unknown, path: string): unknown {
@@ -115,11 +115,11 @@ export function createConnectorEngine(deps: ConnectorEngineDeps): ConnectorEngin
   return {
     read,
     index: () =>
-      deps.installs.flatMap(({ manifest }) =>
+      deps.installs().flatMap(({ manifest }) =>
         manifest.reads.map((op) => `${manifest.id}.${op.id}(${paramList(op.params)}) - ${op.description}`),
       ),
     writeIndex: () =>
-      deps.installs.flatMap(({ manifest }) =>
+      deps.installs().flatMap(({ manifest }) =>
         manifest.writes.map((op) => `${manifest.id}.${op.id}(${paramList(op.params)}) - ${op.description}`),
       ),
 

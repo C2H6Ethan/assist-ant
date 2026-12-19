@@ -2,6 +2,8 @@
   "id": "sonarr",
   "version": 1,
   "title": "Sonarr (TV shows)",
+  "name": "Sonarr",
+  "summary": "Find shows and add them to your library.",
   "secrets": [
     "apiKey"
   ],

@@ -48,7 +48,8 @@ export type Resolver = (hostname: string) => Promise<string[]>;
 
 /** What both the reading engine and the writer need. */
 export interface ConnectorEngineDeps {
-  installs: Install[];
+  /** The connectors that are on right now. Asked on every call, so turning one on or off needs no restart. */
+  installs: () => Install[];
   secrets: SecretReader;
   http: HttpClient;
   resolve: Resolver;

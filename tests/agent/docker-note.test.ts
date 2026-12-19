@@ -18,7 +18,7 @@ const manifest = (() => {
 function rig() {
   const confirmation = createConfirmation({ now: Date.now, newId: () => "a1", executor: { run: async () => ({ ok: true, message: "" }) } });
   const engine = createConnectorEngine({
-    installs: [{ manifest, baseUrl: "http://172.28.0.2:8080", network: "lan", allowedAddresses: ["172.28.0.2"] }],
+    installs: () => [{ manifest, baseUrl: "http://172.28.0.2:8080", network: "lan", allowedAddresses: ["172.28.0.2"] }],
     secrets: { get: () => "r".repeat(32), allValues: () => ["r".repeat(32)] },
     resolve: async () => ["172.28.0.2"],
     http: async () => ({

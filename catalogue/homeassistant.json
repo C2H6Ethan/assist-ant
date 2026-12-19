@@ -2,6 +2,8 @@
   "id": "homeassistant",
   "version": 1,
   "title": "Home Assistant (lights and switches)",
+  "name": "Home Assistant",
+  "summary": "Turn lights and switches on and off.",
   "secrets": [
     "token"
   ],

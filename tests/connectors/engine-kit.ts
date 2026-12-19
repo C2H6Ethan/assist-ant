@@ -16,7 +16,7 @@ export function setup(opts: SetupOptions = {}) {
   const parsed = parseManifest(structuredClone(notesManifest));
   if (!parsed.ok) throw new Error(parsed.errors.join("; "));
   const deps: ConnectorEngineDeps = {
-    installs: [{ manifest: parsed.manifest, baseUrl: "http://notes.lan:8080", network: "lan", allowedAddresses: ["192.168.1.20"], ...opts.install }],
+    installs: () => [{ manifest: parsed.manifest, baseUrl: "http://notes.lan:8080", network: "lan", allowedAddresses: ["192.168.1.20"], ...opts.install }],
     secrets: {
       get: (connector, name) => (opts.secrets ?? { "notes.apiKey": API_KEY })[`${connector}.${name}`],
       allValues: () => Object.values(opts.secrets ?? { "notes.apiKey": API_KEY }),
