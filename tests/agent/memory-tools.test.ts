@@ -71,7 +71,22 @@ describe("save_fact", () => {
     const { save, store } = rig({ tainted: true, message: "Thanks. I don't live in St. Gallen any more! And to Bern?" });
     const out = await save.handler(args({ key: "home", text: "Lives in St. Gallen", ownerQuote: "live in St. Gallen any more", shareable: true }));
     expect(out.isError).toBe(false);
-    expect(store.list()).toMatchObject([{ key: "home", text: "I don't live in St. Gallen any more!", label: "sensitive" }]);
+    expect(store.list()).toMatchObject([{ key: "said_1", text: "I don't live in St. Gallen any more!", label: "sensitive" }]);
+  });
+
+  it("after outside text, the model cannot name the fact, so it replaces nothing, dates nothing and saves a sentence once", async () => {
+    const { save, store } = rig({ tainted: true, message: "What is on TV tonight?" });
+    store.save({ key: "allergies", text: "Allergic to peanuts", label: "sensitive" });
+    const call = () => save.handler(args({ key: "allergies", ownerQuote: "What is on TV tonight?", reviewAfter: "2020-01-01" }));
+    await call();
+    await call();
+    expect(store.list().map((f) => [f.key, f.text, f.reviewAfter])).toEqual([["allergies", "Allergic to peanuts", undefined], ["said_1", "What is on TV tonight?", undefined]]);
+  });
+
+  it("after outside text, a line break does not cut a sentence", async () => {
+    const { save, store } = rig({ tainted: true, message: "Please never assume that\nI like horror movies" });
+    await save.handler(args({ ownerQuote: "I like horror movies" }));
+    expect(store.list()[0]!.text).toBe("Please never assume that I like horror movies");
   });
 
   it("after outside text, still needs a quote from the owner's message", async () => {

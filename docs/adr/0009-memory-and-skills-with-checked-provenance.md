@@ -32,4 +32,4 @@ The owner wants the assistant to remember facts about them (location, tastes, de
 ## Sources
 docs/research.md, D11, D15 and D18.
 
-**Amendment, 2026-12-19 (owner):** after the conversation has read outside text, `save_fact` still works, but code saves the owner's whole sentence letter for letter and never marks it shareable. Outside text can then only influence which of the owner's sentences is kept, not what it says. Skills, forgetting and undo stay refused. This replaces "a tainted session cannot write owner facts" here and in ADR 0011 and design.md.
+**Amendment, 2026-12-19 (owner):** after the conversation has read outside text, `save_fact` still works, but code saves the owner's whole sentence letter for letter never marks it shareable, gives it a new name of its own (so no other fact is replaced) and no review date. Outside text can then only influence which of the owner's sentences is kept, not what it says. Skills, forgetting and undo stay refused. This replaces "a tainted session cannot write owner facts" here and in ADR 0011 and design.md.

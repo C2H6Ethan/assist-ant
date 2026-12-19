@@ -488,3 +488,7 @@ Claude gives each failure an error code, an HTTP status and, for a limit, a rese
 ## Which model writes connectors
 
 Own comparison, 2026-12-19, two requests each (a currency service, Swiss trains), same app otherwise: Sonnet 5.5 took 24 s and 11 s, Haiku 5.5 50 s and 25 s. Sonnet's train connector had platforms, station names and date and time; Haiku's did not. Choice: Sonnet 5.5 at `medium` effort writes and repairs connectors; chat stays on Haiku 5.5, now really set to `low` effort as decided above (the code had never set it), and the web agent to `medium`. A small sample: Sonnet's currency list kept only three currencies, so drafts can still be wrong. Rejected: Haiku for writing (slower here and thinner), Sonnet for chat (uses the plan's limit faster on every message).
+
+## Remembering after outside text
+
+Own judgement, no external source (owner, 2026-12-19). `save_fact` keeps the owner's sentence letter for letter under a name code picks, never shareable. Rejected: refusing everything (the owner had to start over to say where they live), and letting the model word or name it (planted text could bend the meaning or overwrite another fact). Cost: a correction said after outside text is added beside the old fact, not over it.

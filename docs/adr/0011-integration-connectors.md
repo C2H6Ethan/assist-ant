@@ -27,7 +27,7 @@ The model reaches connectors through two generic tools: one runs a read operatio
 
 **Never:** executable code written by the assistant that runs without a developer's review. `save_draft` stays as the way to suggest code.
 
-**Taint:** any field a manifest declares untrusted taints the session when it is returned. A tainted session cannot write owner facts or skills. The arr overview field is the first such field.
+**Taint:** any field a manifest declares untrusted taints the session when it is returned. A tainted session cannot write skills, and saves a fact only as the owner's own sentence (ADR 0009, amendment). The arr overview field is the first such field.
 
 **Adding a connector:** the owner asks by voice, chat or on the Dashboard (ADR 0012). A spoken or typed install request needs an owner quote, checked like a memory quote, so outside text cannot start one. Install, remove, update, enabling a write operation and widening reads are approval tier 3, confirmed on the Dashboard only (ADR 0013). The rule "new powers only through git" is relaxed to this flow.
 

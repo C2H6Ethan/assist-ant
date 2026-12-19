@@ -15,12 +15,13 @@ export function quoteIsFromOwner(quote: string, message: string | undefined): bo
  * A full stop ends a sentence only before a capital letter that does not follow a short word such as "St.".
  */
 export function sentenceWith(quote: string, message: string): string {
-  const sentences = message.split(/(?<=[!?]|(?<!\b\p{L}{1,3})\.)\s+(?=\p{Lu})|\n+/u);
+  // A line break alone ends nothing: "never assume that" on one line belongs to the next.
+  const sentences = squash(message).split(/(?<=[!?]|(?<!\b\p{L}{1,3})\.)\s+(?=\p{Lu})/u);
   for (let length = 1; length < sentences.length; length++) {
     for (let start = 0; start + length <= sentences.length; start++) {
       const run = sentences.slice(start, start + length).join(" ");
       if (fold(run).includes(fold(quote))) return run.trim();
     }
   }
-  return message.trim();
+  return squash(message);
 }

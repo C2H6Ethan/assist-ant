@@ -44,6 +44,14 @@ export function createMemoryTools(deps: MemoryToolDeps): ToolDefinition[] {
     return result.ok ? ok(WAITING) : refuse(result.error);
   };
 
+  /** A name no fact has yet, so nothing is replaced. */
+  const unusedKey = (): string => {
+    const taken = new Set(store.list().map((f) => f.key));
+    let n = 1;
+    while (taken.has(`said_${n}`)) n++;
+    return `said_${n}`;
+  };
+
   const ownerQuote = z.string().describe("The owner's exact words from their current message");
 
   const save: ToolDefinition = {
@@ -62,18 +70,19 @@ export function createMemoryTools(deps: MemoryToolDeps): ToolDefinition[] {
     },
     async handler(args) {
       const quote = String(args["ownerQuote"] ?? "");
-      // After outside text the model may have been steered, so it chooses neither the words nor who may see them.
+      // After outside text the model may have been steered, so it chooses nothing: not the words, the name, a date or who may see them.
       const exact = session.tainted ? sentenceWith(quote, session.ownerMessage ?? "") : undefined;
       const text = exact ?? String(args["text"] ?? "");
       const refused = gate("save_fact", quote, text, "allowed");
       if (refused) return refused;
       // Contact and address data is never shareable, whatever the model says.
       const label = exact === undefined && args["shareable"] === true && !looksPersonal(text) ? ("shareable" as const) : ("sensitive" as const);
+      if (exact !== undefined && store.list().some((f) => f.text === exact)) return ok();
       const fact = {
-        key: String(args["key"] ?? ""),
+        key: exact === undefined ? String(args["key"] ?? "") : unusedKey(),
         text,
         label,
-        ...(typeof args["reviewAfter"] === "string" ? { reviewAfter: args["reviewAfter"] } : {}),
+        ...(exact === undefined && typeof args["reviewAfter"] === "string" ? { reviewAfter: args["reviewAfter"] } : {}),
       };
       // Everything the store would refuse is refused now, before the owner is asked anything.
       const checked = store.check(fact);
