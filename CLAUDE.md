@@ -22,6 +22,7 @@ A voice and text assistant harness: the core knows nothing about specific apps; 
 - Terms: `GLOSSARY.md`
 - Measurements and sources: `docs/research.md` (long; search it, do not read it whole)
 - Future ideas: `docs/ideas.md`
+- Decisions waiting for the owner: `docs/open-decisions.md` (add a line whenever a default is chosen for them)
 
 ## Commands
 - `npm run check` runs lint, type check and the host-path check; `npm test` runs the tests.
