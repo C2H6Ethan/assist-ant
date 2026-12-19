@@ -1,0 +1,47 @@
+# Alerts to the owner's own channels
+
+Status: **proposal, not decided** (2026-12-19). Asked for: connect Discord and Telegram, say "tell me when this happens", be asked which one, get it on the phone.
+
+## What exists (from the code)
+
+- A watch is checked by code with no model (`src/watch/runner.ts`) and tells the owner only through AssistAnt's own channel.
+- A connector write is confirmed every time (ADR 0003), so it cannot send an alert.
+- Connector keys go in a header or as a bearer token only (`src/connectors/manifest.ts`), not in the address.
+- A drafted connector's look-ups count as outside text, and `watch_create` refuses after outside text. So a watch on a drafted connector is refused when the model reads first, as the tool tells it to.
+
+## How others do it
+
+- Home Assistant: an automation names its notify target; the generic `notify.notify` takes the first one found, and the docs advise naming one [1].
+- OpenClaw: a scheduled job stores a channel and target, else falls back to the last or only one [2].
+- Apprise: one library for many services, each addressed by a URL that carries its token [3]. Telegram's API [4] and Discord webhooks [5] also put the key in the address.
+- Link previews fetch addresses in a message, which leaks data an attacker put there [6][7].
+
+## Proposal
+
+1. **Ways to reach the owner:** the built-in Telegram, plus any connector's send action the owner approves once on the Dashboard, seeing the destination and getting a test message.
+2. A send action has exactly one free text parameter. Everything else, the destination included, is fixed at approval. Code checks this; the model cannot change where it goes.
+3. The model is told which ways exist. With two or more and none named, it asks. The read-back names the way. A default is kept when the owner says "always".
+4. When an alert fires, code sends it. On failure it tries again, then another way. History shows it either way.
+5. Safety: only to the owner; addresses in alert text are broken up so nothing is previewed; a daily limit; approval can be withdrawn.
+
+## Also needed
+
+- A key in the address (`auth: path`), injected by the engine and scrubbed from errors and logs.
+- Watches allowed after outside text, raised to the stricter confirmation like writes.
+- The destination (such as a Telegram chat ID) asked for at set-up.
+
+## Limits
+
+Send only: a "yes" cannot be answered in Discord. Checks run every 15 minutes at most (web pages once a day, and web is off on the NAS), so this is not instant.
+
+Rejected for now: Apprise as a dependency (Python, and a second way to connect services); its server could be connected like any service.
+
+## Sources
+
+1. https://www.home-assistant.io/integrations/notify/
+2. https://docs.openclaw.ai/automation/cron-jobs/delivery
+3. https://github.com/caronc/apprise
+4. https://core.telegram.org/bots/api
+5. https://docs.discord.com/developers/resources/webhook
+6. https://www.promptarmor.com/resources/llm-data-exfiltration-via-url-previews-%28with-openclaw-example-and-test%29
+7. https://simonwillison.net/2024/Aug/21/dangers-of-ai-agents-unfurling
