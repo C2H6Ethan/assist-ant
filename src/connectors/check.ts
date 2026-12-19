@@ -1,4 +1,4 @@
-import { classifyAddress, isLoopback } from "./egress.ts";
+import { classifyAddress, isLoopback, parseAppAddress } from "./egress.ts";
 import { createConnectorEngine } from "./engine.ts";
 import type { Manifest } from "./manifest.ts";
 import type { ConnectorEngineDeps, Install, Resolver } from "./request.ts";
@@ -10,14 +10,9 @@ export type Located = { ok: true; network: "lan"; allowedAddresses: string[] } |
  * public ones need https; loopback, link-local and mixed answers are refused.
  */
 export async function locate(baseUrl: string, resolve: Resolver): Promise<Located> {
-  let url: URL;
-  try {
-    url = new URL(baseUrl);
-  } catch {
-    return { ok: false, error: "That is not a web address. It should start with http:// or https://." };
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return { ok: false, error: "The address must start with http:// or https://." };
-  if (url.username || url.password) return { ok: false, error: "The address must not contain a name or password." };
+  const parsed = parseAppAddress(baseUrl);
+  if (!parsed.ok) return parsed;
+  const { url } = parsed;
   let addresses: string[];
   try {
     addresses = await resolve(url.hostname.replace(/^\[|\]$/g, ""));

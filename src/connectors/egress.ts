@@ -103,3 +103,16 @@ function classifyV6(b: number[]): AddressClass {
   if (((b[0] ?? 0) & 0xfe) === 0xfc) return "private"; // fc00::/7
   return "public";
 }
+
+/** The one rule for what an app's address may look like. Where it leads is judged separately. */
+export function parseAppAddress(text: string): { ok: true; url: URL } | { ok: false; error: string } {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return { ok: false, error: "That is not a web address. It should start with http:// or https://." };
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return { ok: false, error: "The address must start with http:// or https://." };
+  if (url.username || url.password) return { ok: false, error: "The address must not contain a name or password." };
+  return { ok: true, url };
+}

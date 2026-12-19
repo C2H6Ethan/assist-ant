@@ -1,3 +1,4 @@
+import { parseAppAddress } from "./egress.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeAtomic } from "../storage/atomic-file.ts";
@@ -74,15 +75,9 @@ function loadCatalogue(dir: string): CatalogueEntry[] {
 
 /** The reason an address or network choice is not allowed, or undefined when it is fine. */
 function problemWith(record: Pick<InstallRecord, "baseUrl" | "network" | "allowedAddresses">): string | undefined {
-  let url: URL;
-  try {
-    url = new URL(record.baseUrl);
-  } catch {
-    return "That is not a web address. It should start with http:// or https://.";
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return "The address must start with http:// or https://.";
-  if (url.username || url.password) return "Leave the name or password out of the address.";
-  if (record.network === "internet" && url.protocol !== "https:") return "An app on the internet must use https://.";
+  const parsed = parseAppAddress(record.baseUrl);
+  if (!parsed.ok) return parsed.error;
+  if (record.network === "internet" && parsed.url.protocol !== "https:") return "An app on the internet must use https://.";
   if (record.network === "lan" && (record.allowedAddresses?.length ?? 0) === 0) return "A home-network app needs the addresses you confirmed.";
   return undefined;
 }
