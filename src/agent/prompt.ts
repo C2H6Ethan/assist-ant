@@ -5,6 +5,8 @@ export interface PromptInput {
   writeIndex?: string[];
   /** The remembered facts about the owner, one per line (empty when none). */
   facts?: string;
+  /** The ways to reach the owner, by name and id (empty when none). */
+  ways?: string;
   /** One line per skill (name: description), sorted. */
   skills?: string;
   /** True when web tasks are set up. Without it the home agent is not told about them. */
@@ -12,7 +14,7 @@ export interface PromptInput {
 }
 
 /** The home agent's system prompt. Rules in words; the real limits are enforced in code. */
-export function homeSystemPrompt({ operationIndex, writeIndex = [], facts = "", skills = "", web = false }: PromptInput): string {
+export function homeSystemPrompt({ operationIndex, writeIndex = [], facts = "", skills = "", web = false, ways = "" }: PromptInput): string {
   const ops = operationIndex.length > 0 ? operationIndex.map((l) => `- ${l}`).join("\n") : "- (no connectors are installed yet)";
   const writes = writeIndex.length > 0 ? writeIndex.map((l) => `- ${l}`).join("\n") : "- (none)";
   return [
@@ -30,6 +32,7 @@ export function homeSystemPrompt({ operationIndex, writeIndex = [], facts = "", 
     facts === "" ? "- (nothing yet)" : facts,
     "",
     "To keep an eye on something (a price, a stock level, a new episode, a status), first find the value with connector_read, then set it up with watch_create so code checks it on a schedule and tells the owner. A watch only tells; it never changes anything. Use watch_list and watch_delete to show or stop them.",
+    `Ways to send the owner a message: ${ways || "none yet"}. Use them for watches and for send_message. With several and none named, ask which; with none, say so and offer to connect one. The Dashboard is not a way to alert them.`,
     "",
     ...(web
       ? [

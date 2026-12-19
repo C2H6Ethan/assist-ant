@@ -36,3 +36,5 @@ Things I picked a default for while you were away. Each says what I chose, why, 
 
 - Drafted connectors (2026-12-19): at most 20 look-ups, 10 changes, one key and 30 drafts; nothing is drafted in a conversation that has read outside text; every change needs a set phrase. The owner settled the rest: ADR 0011, amendment.
 - Reading documentation uses Claude's own web search, so it works even with the browser for web tasks off (2026-12-19).
+
+- **Messages to you** (2026-12-19): at most 50 a day; an alert with no way connected is only kept on the Talk page; a watch on a connector may be set up after outside text (it changes nothing, and needs the stricter yes), a web watch may not.

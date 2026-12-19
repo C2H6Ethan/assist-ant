@@ -17,6 +17,8 @@ export interface NewWatch {
   path: string;
   condition: Condition;
   everyMinutes: number;
+  /** The way to reach the owner with it. Left out: the usual one. */
+  via?: string;
 }
 export interface Watch extends NewWatch {
   id: string;

@@ -38,7 +38,8 @@ export function createWatchRunner(deps: {
   read: (call: ReadTarget) => Promise<ReadAnswer>;
   /** How web watches are checked. Without it, or while not ready, they wait. */
   web?: { ready(): boolean; value: (instruction: string) => Promise<WebValue> };
-  notify: (text: string) => Promise<void>;
+  /** `via` is the way chosen for the watch. */
+  notify: (text: string, via?: string) => Promise<void>;
   /** Reads allowed per day across all watches (the daily budget). */
   maxReadsPerDay: number;
 }): WatchRunner {
@@ -63,12 +64,12 @@ export function createWatchRunner(deps: {
       const failures = (w.failures ?? 0) + 1;
       const broken = failures >= FAILURES_BEFORE_BROKEN && w.state !== "broken";
       deps.store.update(w.id, { lastRunAt: at, failures, ...(broken ? { state: "broken" as const } : {}) });
-      if (broken) await deps.notify(`Watch "${w.name}" cannot read its source any more. Tell me what to look at, or delete it.`);
+      if (broken) await deps.notify(`Watch "${w.name}" cannot read its source any more. Tell me what to look at, or delete it.`, w.via);
       return;
     }
     const value = extractPath(answer.data, "web" in target ? "value" : w.path);
     if (value === undefined) {
-      if (w.state !== "broken") await deps.notify(`Watch "${w.name}" no longer works: the answer has no ${w.path}. Tell me what to look at, or delete it.`);
+      if (w.state !== "broken") await deps.notify(`Watch "${w.name}" no longer works: the answer has no ${w.path}. Tell me what to look at, or delete it.`, w.via);
       deps.store.update(w.id, { lastRunAt: at, state: "broken", failures: 0 });
       return;
     }
@@ -77,9 +78,9 @@ export function createWatchRunner(deps: {
     const { met } = evaluate(w.condition, comparable, w.lastValue);
     // Said once when the condition turns true, and again each time a 'changed' watch sees a change.
     // The state is saved only after the message went out, so a failed send is tried again next time.
-    if (met && (w.state !== "met" || w.condition.kind === "changed")) await deps.notify(metNotice(w.name, value));
+    if (met && (w.state !== "met" || w.condition.kind === "changed")) await deps.notify(metNotice(w.name, value), w.via);
     // A web watch cannot be tried before it is approved, so its first answer is shown: the owner sees it works.
-    else if ("web" in target && w.lastValue === undefined) await deps.notify(`Watch "${w.name}": first check done, the web page says ${shown(value)}.`);
+    else if ("web" in target && w.lastValue === undefined) await deps.notify(`Watch "${w.name}": first check done, the web page says ${shown(value)}.`, w.via);
     deps.store.update(w.id, { lastRunAt: at, state: met ? "met" : "not_met", lastValue: comparable, failures: 0 });
   };
 

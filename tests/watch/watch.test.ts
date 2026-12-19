@@ -300,3 +300,13 @@ describe("web watch limits", () => {
     expect(store.add(web({ condition: { kind: "eq", value } })).ok).toBe(false);
   });
 });
+
+describe("where an alert goes", () => {
+  it("goes the way chosen for the watch", async () => {
+    const store = createWatchStore(join(mkdtempSync(join(tmpdir(), "via-")), "watches.json"));
+    store.add({ name: "freezer", target: { connector: "shop", op: "get", params: {} }, path: "temp", condition: { kind: "gt", value: 0 }, everyMinutes: 15, via: "discord" });
+    const told: [string, string | undefined][] = [];
+    await createWatchRunner({ store, now: () => Date.now(), maxReadsPerDay: 9, read: async () => ({ ok: true, data: { temp: 5 }, tainted: false }), notify: async (text, via) => void told.push([text, via]) }).tick();
+    expect(told).toEqual([[expect.stringContaining("freezer"), "discord"]]);
+  });
+});

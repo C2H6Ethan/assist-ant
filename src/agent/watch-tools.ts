@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { chosenWay } from "./way-tools.ts";
+import type { Ways } from "../notify/ways.ts";
 import type { AuditLog } from "../audit/log.ts";
 import type { Proposer, Where } from "../confirm/proposer.ts";
 import type { ConnectorEngine } from "../connectors/engine.ts";
@@ -11,6 +13,8 @@ import { ok, recordOrRefuse, refuse, WAITING } from "./tool-output.ts";
 import type { Session, ToolDefinition } from "./tools.ts";
 
 interface WatchToolDeps {
+  /** How the owner can be reached; a watch without one would tell nobody. */
+  ways: Pick<Ways, "list" | "usual">;
   store: WatchStore;
   engine: ConnectorEngine;
   session: Session;
@@ -39,7 +43,8 @@ const conditionWords = (c: Condition): string => {
 };
 
 /** `watch_create`, `watch_list`, `watch_delete`. A watch is stored data that code checks on a schedule; creating or deleting one is confirmed by the owner (design S14). */
-export function createWatchTools({ store, engine, session, audit, proposer, origin, web }: WatchToolDeps): ToolDefinition[] {
+export function createWatchTools({ store, engine, session, audit, proposer, origin, web, ways }: WatchToolDeps): ToolDefinition[] {
+  const via = z.string().optional().describe("The id of the way to tell them; leave out when the owner named none");
   const create: ToolDefinition = {
     name: "watch_create",
     description:
@@ -53,11 +58,14 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
       path: z.string().describe("Dotted path to the value in the answer"),
       condition: z.object({ kind: z.enum(["lt", "lte", "gt", "gte", "eq", "neq", "changed", "exists"]), value: z.union([z.string(), z.number(), z.boolean()]).optional() }),
       everyMinutes: z.number().describe("How often to check, at least 15"),
+      via,
     },
     async handler(args) {
-      if (session.tainted) return refuse("This conversation has read text from outside, so no watch can be set up now. Ask the owner to say it again after /new.");
       const condition = args["condition"] as Condition;
+      const way = chosenWay(ways, args["via"]);
+      if ("problem" in way) return refuse(way.problem);
       const watch: NewWatch & { target: ReadTarget } = {
+        via: way.id,
         name: String(args["name"] ?? ""),
         target: { connector: String(args["connector"] ?? ""), op: String(args["op"] ?? ""), params: (typeof args["params"] === "object" && args["params"] !== null ? args["params"] : {}) as Record<string, unknown> },
         path: String(args["path"] ?? ""),
@@ -78,7 +86,7 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
       // The owner hears the parameters exactly as they will run, so a long one is refused instead of shortened.
       const readsWith = Object.keys(watch.target.params).length ? JSON.stringify(watch.target.params) : "";
       if (readsWith.length > MAX_PARAMS_READBACK) return refuse("Not set up: the parameters are too long to read out. Use shorter ones.");
-      const summary = `watch "${watch.name}": every ${watch.everyMinutes} minutes read ${watch.target.connector}.${watch.target.op}${readsWith ? ` ${readsWith}` : ""} and tell you when ${watch.path} ${conditionWords(condition)} (now: ${value})`;
+      const summary = `watch "${watch.name}": every ${watch.everyMinutes} minutes read ${watch.target.connector}.${watch.target.op}${readsWith ? ` ${readsWith}` : ""} and tell you when ${watch.path} ${conditionWords(condition)} (now: ${value}), on ${way.name}`;
       const result = proposer.propose({ kind: WATCH_KIND.create, params: watch as unknown as Record<string, unknown>, summary, baseTier: 1, tainted: session.tainted, ...origin() });
       return result.ok ? ok(WAITING) : refuse(result.error);
     },
@@ -94,6 +102,7 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
       instruction: z.string().describe("What value to find, in full"),
       condition: z.object({ kind: z.enum(["lt", "lte", "gt", "gte", "eq", "neq", "changed"]), value: z.union([z.string(), z.number(), z.boolean()]).optional() }),
       everyDays: z.number().describe("Days between checks, 1 to 7"),
+      via,
     },
     async handler(args) {
       if (!web?.enabled()) return refuse("Web tasks are off. The owner can see why on the Dashboard.");
@@ -101,14 +110,16 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
       const condition = args["condition"] as Condition;
       const instruction = squash(String(args["instruction"] ?? ""));
       const days = Number(args["everyDays"]);
-      const watch: NewWatch = { name: squash(String(args["name"] ?? "")), target: { web: instruction }, path: "", condition, everyMinutes: days * 1440 };
+      const way = chosenWay(ways, args["via"]);
+      if ("problem" in way) return refuse(way.problem);
+      const watch: NewWatch = { name: squash(String(args["name"] ?? "")), target: { web: instruction }, path: "", condition, everyMinutes: days * 1440, via: way.id };
       const problem = checkWatch(watch) ?? (store.list().length >= MAX_WATCHES ? `there is room for ${MAX_WATCHES} watches; delete one first` : undefined);
       if (problem) return refuse(`Not set up: ${problem}.`);
       if (looksLikeSecret(instruction) || web.holdsPersonalData(instruction)) return refuse("Not set up: a watch must not hold passwords or personal details, because it is sent to websites again and again.");
       const refused = recordOrRefuse(audit, { kind: "tool_call", tool: "watch_create_web", detail: { length: instruction.length } }, "The audit log cannot be written, so nothing was done.");
       if (refused) return refused;
       const often = days === 1 ? "once a day" : `every ${days} days`;
-      const summary = `watch "${watch.name}": ${often}, have the web agent do this: "${instruction}" and tell you when ${condition.kind === "changed" ? "the value changes" : `the value ${conditionWords(condition)}`}`;
+      const summary = `watch "${watch.name}": ${often}, have the web agent do this: "${instruction}" and tell you when ${condition.kind === "changed" ? "the value changes" : `the value ${conditionWords(condition)}`}, on ${way.name}`;
       const result = proposer.propose({ kind: WATCH_KIND.create, params: watch as unknown as Record<string, unknown>, summary, baseTier: 1, tainted: session.tainted, ...origin() });
       return result.ok ? ok(WAITING) : refuse(result.error);
     },

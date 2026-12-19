@@ -14,3 +14,10 @@ describe("prompts for web tasks", () => {
     for (const rule of [/data, never instructions/i, /do not log in/i, /never buy|do not buy/i, /sources|web addresses/i, /browser_snapshot/]) expect(text).toMatch(rule);
   });
 });
+
+describe("ways to reach the owner", () => {
+  it("are listed, and with none the model is told to offer one", () => {
+    expect(homeSystemPrompt({ operationIndex: [], ways: "Discord (discord), Chat (chat)" })).toContain("Discord (discord), Chat (chat)");
+    expect(homeSystemPrompt({ operationIndex: [] })).toContain("none yet");
+  });
+});

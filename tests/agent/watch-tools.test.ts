@@ -10,7 +10,9 @@ import type { ConnectorEngine, ReadResult } from "../../src/connectors/engine.ts
 import { createWatchStore } from "../../src/watch/store.ts";
 import { createExecutor } from "../../src/executor/index.ts";
 
-function rig(read: ReadResult = { ok: true, data: { item: { price: 19.5 } }, tainted: false, evidence: "r1" }, over: { tainted?: boolean } = {}) {
+const oneWay = [{ id: "chat", name: "Chat" }];
+
+function rig(read: ReadResult = { ok: true, data: { item: { price: 19.5 } }, tainted: false, evidence: "r1" }, over: { tainted?: boolean; ways?: { id: string; name: string }[]; usual?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "wt-"));
   const store = createWatchStore(join(dir, "watches.json"));
   const session = createSession();
@@ -19,6 +21,7 @@ function rig(read: ReadResult = { ok: true, data: { item: { price: 19.5 } }, tai
   const reads: unknown[] = [];
   const engine = { read: async (call: unknown) => (reads.push(call), read) } as unknown as ConnectorEngine;
   const [create, list, del] = createWatchTools({
+    ways: { list: () => over.ways ?? oneWay, usual: () => over.usual },
     store,
     engine,
     session,
@@ -46,7 +49,7 @@ describe("watch_create", () => {
     expect(reads).toHaveLength(1);
     expect(proposals).toHaveLength(1);
     expect(proposals[0]?.kind).toBe("watch:create");
-    expect(proposals[0]?.summary).toBe('watch "price of Foo": every 60 minutes read shop.get_item {"id":7} and tell you when item.price is below 20 (now: 19.5)');
+    expect(proposals[0]?.summary).toBe('watch "price of Foo": every 60 minutes read shop.get_item {"id":7} and tell you when item.price is below 20 (now: 19.5), on Chat');
     expect(store.list()).toEqual([]);
   });
 
@@ -67,11 +70,27 @@ describe("watch_create", () => {
     expect(proposals).toEqual([]);
   });
 
-  it("refuses in a tainted session, and a read with outside text taints it", async () => {
-    expect((await rig(undefined, { tainted: true }).create.handler(args())).isError).toBe(true);
-    const t = rig({ ok: true, data: { item: { price: 5 } }, tainted: true, evidence: "r1" });
-    await t.create.handler(args());
-    expect(t.session.tainted).toBe(true);
+  it("works after outside text too, and the proposal says so, so it needs the stricter yes", async () => {
+    const { create, proposals, session } = rig({ ok: true, data: { item: { price: 5 } }, tainted: true, evidence: "r1" });
+    expect((await create.handler(args())).isError).toBe(false);
+    expect(session.tainted).toBe(true);
+    expect(proposals[0]!.tainted).toBe(true);
+  });
+
+  it("needs a way to reach the owner, asks which when there are two, and names it in what is confirmed", async () => {
+    const two = [{ id: "chat", name: "Chat" }, { id: "discord", name: "Discord" }];
+    const none = await rig(undefined, { ways: [] }).create.handler(args());
+    expect(none).toMatchObject({ isError: true });
+    expect(none.text).toContain("connect");
+    const which = await rig(undefined, { ways: two }).create.handler(args());
+    expect(which.text).toContain("Discord");
+    expect(which.text).toContain("Ask");
+    const picked = rig(undefined, { ways: two });
+    await picked.create.handler(args({ via: "discord" }));
+    expect(picked.proposals[0]).toMatchObject({ summary: expect.stringContaining("on Discord"), params: { via: "discord" } });
+    const usual = rig(undefined, { ways: two, usual: "chat" });
+    await usual.create.handler(args());
+    expect(usual.proposals[0]!.summary).toContain("on Chat");
   });
 
   it("refuses parameters too long to read out, instead of shortening them", async () => {
@@ -120,6 +139,7 @@ describe("watch_create_web", () => {
     session.tainted = over.tainted ?? false;
     const proposals: ProposalInput[] = [];
     const tools = createWatchTools({
+      ways: { list: () => oneWay, usual: () => undefined },
       store,
       engine: {} as ConnectorEngine,
       session,
@@ -135,7 +155,7 @@ describe("watch_create_web", () => {
   it("reads the whole instruction back and waits for a yes", async () => {
     const { create, proposals, store } = webRig();
     expect((await create.handler(webArgs())).isError).toBe(false);
-    expect(proposals[0]!.summary).toBe('watch "Foo price": once a day, have the web agent do this: "Find the price of Foo on shop.example" and tell you when the value is below 20');
+    expect(proposals[0]!.summary).toBe('watch "Foo price": once a day, have the web agent do this: "Find the price of Foo on shop.example" and tell you when the value is below 20, on Chat');
     expect(store.list()).toEqual([]);
   });
 

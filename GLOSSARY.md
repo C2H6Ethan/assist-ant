@@ -108,6 +108,8 @@
 
 **AssistAnt**: the name of the project. The web page for setup is the AssistAnt Dashboard.
 
+**Way**: a means of reaching the owner outside the Dashboard: a connector that can send a message to a destination set by the owner, or the built-in chat. A watch names one.
+
 **Watch**: a standing check of one value in a connector's answer, run on a schedule by code with no model call. When its condition is met the owner gets a message. Created only after the owner approves.
 
 **Setup login**: the username and password the owner creates the first time the Dashboard is opened, like Sonarr and Radarr.

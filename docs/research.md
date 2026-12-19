@@ -498,3 +498,7 @@ The first tips for a connector come from the documentation helper, checked like 
 ## A connector the helper got wrong
 
 Own judgement, no external source. Format errors go back to the documentation helper once. Seen in a real test: without this the weaker chat model rewrote the whole connector and the first tips were lost.
+
+## Alerts to the owner's own channels
+
+Research, choice and sources: `design-notes/alerts.md`.

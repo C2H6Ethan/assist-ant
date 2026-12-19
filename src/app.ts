@@ -35,6 +35,8 @@ import { createConnectorNotes, type ConnectorNotes } from "./connectors/notes.ts
 import { createNightlyJob } from "./reflect/nightly.ts";
 import { createReflection } from "./reflect/reflection.ts";
 import { createWatchTools } from "./agent/watch-tools.ts";
+import { createWayTools, wayNames } from "./agent/way-tools.ts";
+import { createWays } from "./notify/ways.ts";
 import { createWebTools, holdsPersonalData } from "./agent/web-tools.ts";
 import { createWebTaskQueue } from "./web/queue.ts";
 import { createWebHealth } from "./web/health.ts";
@@ -91,6 +93,8 @@ export interface App {
 /** Puts the parts together: Telegram, the core, the agent, the connector engine, secrets and the audit log. */
 /** The night job may change at most this many skills a night (a safety cap). */
 const MAX_NIGHT_CHANGES = 5;
+/** Most messages sent to the owner in a day, so nothing can flood them. */
+const MAX_MESSAGES_PER_DAY = 50;
 /** All watches together may read this often in a day (the daily budget; reads cost no model tokens). */
 const MAX_WATCH_READS_PER_DAY = 400;
 /** A public page that must load in the browser self-test. */
@@ -180,8 +184,18 @@ export async function createApp(options: AppOptions): Promise<App> {
       return result;
     },
   };
+  const ways = createWays({
+    file: join(dataDir, "ways.json"),
+    installs,
+    writer: createConnectorWriter(connectorDeps),
+    ...(options.telegramToken ? { builtIn: (text: string) => channel!.send({ kind: "status", text }) } : {}),
+    now: Date.now,
+    timeZone: config.timeZone,
+    perDay: MAX_MESSAGES_PER_DAY,
+    audit,
+  });
   // The prompt, with the facts, is fixed for a whole conversation and rebuilt on /new, so the cached start of every request stays the same (ADR 0009).
-  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled });
+  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled, ways: wayNames(ways) });
   let prompt = buildPrompt();
   // Models with no tools at all, so a planted line has nothing to act with: they write and check connector tips and check facts.
   const asker = (systemPrompt: string) => {
@@ -254,7 +268,8 @@ export async function createApp(options: AppOptions): Promise<App> {
       }),
       connectorProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast, check: checkFact }),
-      ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context, ...(config.web ? { web: { enabled: () => webHealth.status().enabled, holdsPersonalData: (text: string) => holdsPersonalData(text, facts) } } : {}) }),
+      ...createWayTools({ ways, session, audit }),
+      ...createWatchTools({ ways, store: watches, engine, session, audit, proposer, origin: () => context, ...(config.web ? { web: { enabled: () => webHealth.status().enabled, holdsPersonalData: (text: string) => holdsPersonalData(text, facts) } } : {}) }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
       // Without the browser there is no web task, so the assistant is not offered one.
       ...(config.web ? createWebTools({ queue: webTasks, facts, session, audit, proposer, origin: () => context, enabled: () => webHealth.status().enabled, waiting: () => confirmation.current() !== undefined }) : []),
@@ -380,7 +395,14 @@ export async function createApp(options: AppOptions): Promise<App> {
     now: Date.now,
     read: (call) => engine.read(call),
     ...(webRunner ? { web: { ready: () => webHealth.status().enabled && core.isIdle(), value: createWebValue(webRunner, () => (webCheck = new AbortController()).signal) } } : {}),
-    notify: (text) => telegram.send({ kind: "status", text }),
+    // An alert goes to the owner's phone or chat app; the Talk page only keeps a copy. With none set up it is at least kept there.
+    notify: async (text, via) => {
+      if (ways.list().length > 0) {
+        const sent = await ways.send(text, { via, outside: true });
+        if (!sent.ok) throw new Error(sent.error); // tried again at the next check
+      }
+      talk.receive({ kind: "status", text });
+    },
     maxReadsPerDay: MAX_WATCH_READS_PER_DAY,
   });
   const digestSender = createDigestSender({

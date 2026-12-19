@@ -1,6 +1,6 @@
 # Alerts to the owner's own channels
 
-Status: **proposal, not decided** (2026-12-19). Asked for: connect Discord and Telegram, say "tell me when this happens", be asked which one, get it on the phone.
+Status: **built** (2026-12-19; the owner agreed to all four questions and to "turning on is the approval"). Asked for: connect Discord and Telegram, say "tell me when this happens", be asked which one, get it on the phone.
 
 ## What exists (from the code)
 
@@ -18,11 +18,11 @@ Status: **proposal, not decided** (2026-12-19). Asked for: connect Discord and T
 
 ## Proposal
 
-1. **Ways to reach the owner:** the built-in Telegram, plus any connector's send action the owner approves once on the Dashboard, seeing the destination and getting a test message.
-2. A send action has exactly one free text parameter. Everything else, the destination included, is fixed at approval. Code checks this; the model cannot change where it goes.
+1. **Ways to reach the owner:** the built-in Telegram, plus every connector that is on and has a send action. Turning it on is the approval, and the page says it sends there without asking.
+2. A send action has exactly one free text parameter. Everything else, the destination included, is typed or fixed at set-up. Code checks this; the model cannot change where it goes.
 3. The model is told which ways exist. With two or more and none named, it asks. The read-back names the way. A default is kept when the owner says "always".
 4. When an alert fires, code sends it. On failure it tries again, then another way. History shows it either way.
-5. Safety: only to the owner; addresses in alert text are broken up so nothing is previewed; a daily limit; approval can be withdrawn.
+5. Safety: only to the owner; addresses in alert text are broken up so nothing is previewed; a limit of 50 messages a day; turning the connector off withdraws it.
 
 ## Also needed
 
