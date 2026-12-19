@@ -1,0 +1,27 @@
+{
+  "id": "docker",
+  "version": 1,
+  "title": "Docker host control (containers and stacks)",
+  "secrets": ["runnerSecret"],
+  "auth": { "type": "bearer", "secret": "runnerSecret" },
+  "reads": [
+    {
+      "id": "list_containers",
+      "description": "Every container: name, image, state, status, the stack it belongs to, and whether it is the assistant itself",
+      "method": "GET",
+      "path": "/containers",
+      "params": {},
+      "keep": ["name", "image", "state", "status", "stack", "assistant"],
+      "untrusted": []
+    },
+    {
+      "id": "list_stacks",
+      "description": "Every stack (compose folder): name, how many containers run of how many, and whether it is the assistant's own",
+      "method": "GET",
+      "path": "/stacks",
+      "params": {},
+      "keep": ["name", "running", "total", "assistant"],
+      "untrusted": []
+    }
+  ]
+}

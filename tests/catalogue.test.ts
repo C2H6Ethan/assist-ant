@@ -17,8 +17,8 @@ const DENIED = [/\/config\/host/, /\/indexer/, /\/downloadclient/, /\/notificati
 describe("catalogue packs", () => {
   const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
 
-  it("has the Sonarr and Radarr packs", () => {
-    expect(files.sort()).toEqual(["radarr.json", "sonarr.json"]);
+  it("has the Docker, Sonarr and Radarr packs", () => {
+    expect(files.sort()).toEqual(["docker.json", "radarr.json", "sonarr.json"]);
   });
 
   it.each(files)("%s passes the manifest schema and reads only allowed endpoints", (file) => {
@@ -82,7 +82,7 @@ describe("catalogue packs", () => {
       return { engine: createPackEngine(deps), writer: createPackWriter(deps), requests };
     };
 
-    it.each(files)("%s: every remove is destructive, needs the delete phrase and fixes the file choice", (file) => {
+    it.each(files.filter((f) => f !== "docker.json"))("%s: every remove is destructive, needs the delete phrase and fixes the file choice", (file) => {
       const removes = load(file).writes.filter((w) => w.method === "DELETE");
       expect(removes).toHaveLength(2);
       for (const w of removes) {

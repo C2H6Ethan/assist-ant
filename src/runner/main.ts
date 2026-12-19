@@ -1,0 +1,31 @@
+import { readFileSync } from "node:fs";
+import { createDockerClient } from "./docker-client.ts";
+import { createRunnerServer } from "./server.ts";
+
+// The Docker host-control runner. Its own container, its own secret, reachable only on the control network.
+const env = (name: string, fallback?: string): string => {
+  const value = process.env[name] ?? fallback;
+  if (value === undefined || value === "") {
+    console.error(`${name} must be set`);
+    process.exit(1);
+  }
+  return value;
+};
+
+const secret = readFileSync(env("RUNNER_SECRET_FILE"), "utf8").trim();
+if (secret.length < 16) {
+  console.error("the runner secret must be at least 16 characters");
+  process.exit(1);
+}
+const docker = createDockerClient(env("DOCKER_SOCKET", "/var/run/docker.sock"));
+
+// The stack this runner belongs to is found from its own container's Compose label, so no setting can go stale.
+// Without it the runner could not tell which stack is the assistant's, so it refuses to start.
+const ownProject = await docker.projectOf(env("HOSTNAME")).catch(() => undefined);
+if (!ownProject) {
+  console.error("could not find the runner's own Compose project; it will not start without it");
+  process.exit(1);
+}
+
+const server = createRunnerServer({ secret, docker, stacksDir: env("STACKS_DIR"), ownProject });
+server.listen(Number(env("PORT", "8080")), "0.0.0.0", () => console.log(`runner listening, own stack "${ownProject}"`));
