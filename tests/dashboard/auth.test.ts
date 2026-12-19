@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -28,6 +28,19 @@ describe("resetting the login while running", () => {
     expect(auth.session(made.sessionId)).toBeUndefined();
     expect(auth.hasLogin()).toBe(false);
     expect((await auth.createLogin("new name", GOOD)).ok).toBe(true);
+  });
+});
+
+describe("a reset while a login is being checked", () => {
+  it("is not undone by a login or password change already in flight", async () => {
+    for (const attempt of ["logIn", "changePassword"] as const) {
+      const { auth, file } = fresh();
+      await auth.createLogin("ethan", GOOD);
+      const pending = attempt === "logIn" ? auth.logIn("ethan", GOOD) : auth.changePassword(GOOD, "a brand new password");
+      renameSync(file, `${file}.old`);
+      expect((await pending).ok, attempt).toBe(false);
+      expect(existsSync(file), attempt).toBe(false);
+    }
   });
 });
 

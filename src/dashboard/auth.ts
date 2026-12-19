@@ -1,5 +1,5 @@
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { writeAtomic } from "../storage/atomic-file.ts";
 
 const MIN_PASSWORD = 12;
@@ -64,6 +64,15 @@ function problemWith(name: string, password: string): { problem: string; field: 
   return undefined;
 }
 
+function isGone(file: string): boolean {
+  try {
+    statSync(file);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
+  }
+}
+
 /** A missing file means no login yet. A file that cannot be read is an error: starting over would let a stranger create the login. */
 function load(file: string): Stored | undefined {
   if (!existsSync(file)) return undefined;
@@ -87,16 +96,23 @@ export function createAuth({ file, now }: AuthDeps): Auth {
 
   /** The reset command removes the file while the program runs: forget the login and every session then, not at the next start. */
   const noticeReset = (): void => {
-    if (!stored || creating || existsSync(file)) return;
+    // Only a file that is really gone counts: one that cannot be looked at (wrong permissions) must not reopen "create a login".
+    if (!stored || creating || !isGone(file)) return;
     stored = undefined;
     sessions.clear();
     wrong.clear();
   };
   const persist = (): void => writeAtomic(file, JSON.stringify(stored));
-  const save = async (name: string, password: string, devices: string[]): Promise<void> => {
+  /** Writes a login, unless the one it replaces was reset while the password was being hashed. */
+  const save = async (name: string, password: string, devices: string[]): Promise<boolean> => {
+    const had = stored !== undefined;
     const salt = randomBytes(16);
-    stored = { name, salt: salt.toString("hex"), hash: (await derive(password, salt)).toString("hex"), devices };
+    const hash = (await derive(password, salt)).toString("hex");
+    noticeReset();
+    if (had && !stored) return false;
+    stored = { name, salt: salt.toString("hex"), hash, devices };
     persist();
+    return true;
   };
   const matches = async (password: string): Promise<boolean> => {
     if (!stored) return false;
@@ -143,6 +159,7 @@ export function createAuth({ file, now }: AuthDeps): Auth {
       }
       // The password is always checked, so a wrong name takes as long as a wrong password.
       const passwordRight = await matches(password);
+      noticeReset(); // the login may have been reset while the password was being checked
       const nameRight = stored !== undefined && stored.name.toLowerCase() === name.trim().toLowerCase();
       if (!stored || !passwordRight || !nameRight) {
         if (known) {
@@ -191,7 +208,7 @@ export function createAuth({ file, now }: AuthDeps): Auth {
       wrong.delete(CHANGE_KEY);
       const invalid = problemWith(stored.name, newPassword);
       if (invalid) return { ok: false, problem: invalid.problem };
-      await save(stored.name, newPassword, []); // known devices start again: a stolen device cookie must not outlive the old password
+      if (!(await save(stored.name, newPassword, []))) return { ok: false, problem: "The login was reset. Create a new one." }; // known devices start again: a stolen device cookie must not outlive the old password
       sessions.clear();
       return { ok: true };
     },

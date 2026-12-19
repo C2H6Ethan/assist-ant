@@ -29,5 +29,6 @@ if (!ownProject) {
   process.exit(1);
 }
 
+if (env("STACKS_DIR") === "/var/empty") throw new Error("set STACKS_DIR to the folder that holds your compose stacks (see docs/install.md)");
 const server = createRunnerServer({ secret, docker, stacksDir: env("STACKS_DIR"), ownProject, executor: createCommandExecutor() });
 server.listen(Number(env("PORT", "8080")), "0.0.0.0", () => console.log(`runner listening, own stack "${ownProject}"`));
