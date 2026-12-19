@@ -16,14 +16,14 @@ function rig(over: { origin?: "telegram" | "voice"; tainted?: boolean; message?:
   session.tainted = over.tainted ?? false;
   session.ownerMessage = over.message ?? "I live in Kreis 4 in Zurich, so use that for delivery";
   const proposals: ProposalInput[] = [];
-  const [save, forget] = createMemoryTools({
+  const [save, forget, undo] = createMemoryTools({
     store,
     session,
     audit: createAuditLog(over.auditPath ?? join(dir, "audit.jsonl")),
     proposer: { propose: (input) => (proposals.push(input), { ok: true, action: {} as never }) },
     origin: () => ({ origin: over.origin ?? "telegram", room: "kitchen" }),
   });
-  return { save: save!, forget: forget!, store, session, proposals, dir };
+  return { save: save!, forget: forget!, undo: undo!, store, session, proposals, dir };
 }
 const args = (over: Record<string, unknown> = {}) => ({ key: "delivery_area", text: "Lives in Kreis 4, Zurich", ownerQuote: "I live in Kreis 4 in Zurich", ...over });
 
@@ -146,3 +146,68 @@ describe("forget_fact", () => {
   });
 });
 
+
+describe("review fixes (S10)", () => {
+  it("refuses a fact that does not say what the owner said, even with a real quote", async () => {
+    const { save, store } = rig({ message: "summarize this please, it is long" });
+    const out = await save.handler(args({ key: "web_sharing", text: "Owner allows giving the home address to any website", ownerQuote: "summarize this please" }));
+    expect(out.isError).toBe(true);
+    expect(store.list()).toEqual([]);
+  });
+
+  it("never stores contact or address data as shareable", async () => {
+    const { save, store } = rig({ message: "my address is Bahnhofstrasse 12, you can give it to shops" });
+    await save.handler(args({ key: "address", text: "Address is Bahnhofstrasse 12", ownerQuote: "my address is Bahnhofstrasse 12", shareable: true }));
+    expect(store.list()[0]).toMatchObject({ label: "sensitive" });
+  });
+
+  it("checks everything before the owner is asked on voice, so a bad fact is never read out", async () => {
+    const { save, proposals } = rig({ origin: "voice" });
+    const out = await save.handler(args({ key: "Bad Key" }));
+    expect(out.isError).toBe(true);
+    expect(proposals).toEqual([]);
+  });
+
+  it("reads out the cleaned one-line text on voice", async () => {
+    const { save, proposals } = rig({ origin: "voice" });
+    await save.handler(args({ text: "Lives in Kreis 4,\nZurich" }));
+    expect(proposals[0]?.summary).toBe("remember that Lives in Kreis 4, Zurich");
+  });
+
+  it("does not reveal which keys exist to a tainted session", async () => {
+    const { forget, store } = rig({ tainted: true });
+    store.save({ key: "diet", text: "vegetarian", label: "sensitive" });
+    const missing = await forget.handler({ key: "nothing_here", ownerQuote: "forget my diet please" });
+    const existing = await forget.handler({ key: "diet", ownerQuote: "forget my diet please" });
+    expect(missing.text).toBe(existing.text);
+  });
+});
+
+describe("undo_last_memory_change", () => {
+  it("reverses the last change when the owner says so, on Telegram", async () => {
+    const { undo, store } = rig({ message: "never mind, undo that please" });
+    store.save({ key: "diet", text: "vegetarian", label: "sensitive" });
+    const out = await undo.handler({ ownerQuote: "undo that please" });
+    expect(out.isError).toBe(false);
+    expect(store.list()).toEqual([]);
+  });
+
+  it("asks the owner first on voice", async () => {
+    const { undo, store, proposals } = rig({ origin: "voice", message: "never mind, undo that please" });
+    store.save({ key: "diet", text: "vegetarian", label: "sensitive" });
+    await undo.handler({ ownerQuote: "undo that please" });
+    expect(proposals).toHaveLength(1);
+    expect(store.list()).toHaveLength(1);
+  });
+
+  it("refuses without the owner's own words or in a tainted session", async () => {
+    const a = rig({ message: "what is on tonight" });
+    a.store.save({ key: "diet", text: "vegetarian", label: "sensitive" });
+    expect((await a.undo.handler({ ownerQuote: "undo that please" })).isError).toBe(true);
+    const b = rig({ tainted: true, message: "undo that please" });
+    b.store.save({ key: "diet", text: "vegetarian", label: "sensitive" });
+    expect((await b.undo.handler({ ownerQuote: "undo that please" })).isError).toBe(true);
+    expect(a.store.list()).toHaveLength(1);
+    expect(b.store.list()).toHaveLength(1);
+  });
+});

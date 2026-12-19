@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { AuditLog } from "../audit/log.ts";
-import type { Origin, Proposer } from "../confirm/proposer.ts";
+import type { Proposer, Where } from "../confirm/proposer.ts";
+import { ok, recordOrRefuse, refuse, WAITING } from "./tool-output.ts";
 import type { PackEngine } from "../packs/engine.ts";
 
 /** State shared by all tool calls in one conversation. */
@@ -45,18 +46,8 @@ function parseCall(args: Record<string, unknown>): ParsedCall | { refusal: ToolO
   const pack = String(args["pack"] ?? "");
   const op = String(args["op"] ?? "");
   const params = (typeof args["params"] === "object" && args["params"] !== null ? args["params"] : {}) as Record<string, unknown>;
-  if (JSON.stringify(params).length > MAX_PARAMS_CHARS) return { refusal: { text: "The parameters are too large.", isError: true } };
+  if (JSON.stringify(params).length > MAX_PARAMS_CHARS) return { refusal: refuse("The parameters are too large.") };
   return { pack, op, params };
-}
-
-/** Write the call down before acting. A call that cannot be written down is refused. */
-function recordOrRefuse(audit: AuditLog, tool: string, call: ParsedCall, refusal: string): ToolOutput | undefined {
-  try {
-    audit.record({ kind: "tool_call", tool, pack: call.pack, op: call.op, outcome: "ok", detail: { params: call.params } });
-    return undefined;
-  } catch {
-    return { text: refusal, isError: true };
-  }
 }
 
 export function packReadTool({ engine, session, audit }: PackReadDeps): ToolDefinition {
@@ -71,7 +62,7 @@ export function packReadTool({ engine, session, audit }: PackReadDeps): ToolDefi
     async handler(args) {
       const call = parseCall(args);
       if ("refusal" in call) return call.refusal;
-      const refused = recordOrRefuse(audit, "pack_read", call, "The audit log cannot be written, so nothing was run.");
+      const refused = recordOrRefuse(audit, { kind: "tool_call", tool: "pack_read", pack: call.pack, op: call.op, detail: { params: call.params } }, "The audit log cannot be written, so nothing was run.");
       if (refused) return refused;
       const { pack, op, params } = call;
       const result = await engine.read({ pack, op, params });
@@ -113,7 +104,7 @@ interface PackProposeDeps {
   audit: AuditLog;
   proposer: Proposer;
   /** Where the conversation is happening, so the confirmation uses the right channel rules. */
-  origin(): { origin: Origin; room?: string };
+  origin(): Where;
 }
 
 /** The model may propose a write. It never confirms it, and never picks the tier or the phrase. */
@@ -133,13 +124,13 @@ export function packProposeTool({ engine, session, audit, proposer, origin }: Pa
       const call = parseCall(args);
       if ("refusal" in call) return call.refusal;
       const impactNote = typeof args["impactNote"] === "string" ? args["impactNote"] : undefined;
-      const refused = recordOrRefuse(audit, "pack_propose", call, "The audit log cannot be written, so nothing was done.");
+      const refused = recordOrRefuse(audit, { kind: "tool_call", tool: "pack_propose", pack: call.pack, op: call.op, detail: { params: call.params } }, "The audit log cannot be written, so nothing was done.");
       if (refused) return refused;
       const { pack, op, params } = call;
       const prepared = await engine.prepareWrite({ pack, op, params });
       if (!prepared.ok) {
         if (prepared.tainted) session.tainted = true; // lookup text reached the model even though the proposal failed
-        return { text: prepared.error, isError: true };
+        return refuse(prepared.error);
       }
       if (prepared.prepared.tainted) session.tainted = true;
       const p = prepared.prepared;
@@ -154,8 +145,8 @@ export function packProposeTool({ engine, session, audit, proposer, origin }: Pa
         tainted: session.tainted,
         ...origin(),
       });
-      if (!result.ok) return { text: result.error, isError: true };
-      return { text: "Waiting for the owner. Do not ask again.", isError: false };
+      if (!result.ok) return refuse(result.error);
+      return ok(WAITING);
     },
   };
 }

@@ -1,0 +1,27 @@
+/** Words of four letters or more, lowercased. Short words carry no meaning worth comparing. */
+const contentWords = (text: string): string[] => text.toLowerCase().match(/\p{L}{4,}/gu) ?? [];
+
+/**
+ * Does the text say what the owner's quote said? Most of its content words must start like a word of the quote
+ * (the first four letters, so "lives" matches "live"). A fact that talks about something the owner never said is refused,
+ * which stops a model that was steered by pasted text from saving its own idea next to an innocent quote.
+ */
+export function textFollowsQuote(text: string, quote: string): boolean {
+  const words = contentWords(text);
+  if (words.length === 0) return true;
+  const stems = new Set(contentWords(quote).map((w) => w.slice(0, 4)));
+  const matching = words.filter((w) => stems.has(w.slice(0, 4))).length;
+  return matching / words.length >= 0.7;
+}
+
+const PERSONAL: RegExp[] = [
+  /[\w.+-]+@[\w-]+\.[\w.-]+/, // e-mail address
+  /(?:\+|00)?\d[\d\s().-]{7,}\d/, // phone-like or card-like digit runs
+  /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,}/, // IBAN
+  /\p{L}+(?:strasse|straße|gasse|weg|platz|street|road|avenue|lane|rue)\s*\d+/iu, // street and number in one word
+  /\b\d{1,4}\s+\p{L}+\s+(?:street|st|road|rd|avenue|ave|lane|ln|strasse|straße)\b/iu, // 12 Main Street
+  /\p{L}+\s+(?:street|road|avenue|lane|strasse|straße|gasse|weg|platz)\s+\d+/iu, // Main Street 12
+];
+
+/** Text that looks like contact or address data. Such a fact is never stored as shareable, whatever the model says. */
+export const looksPersonal = (text: string): boolean => PERSONAL.some((pattern) => pattern.test(text));

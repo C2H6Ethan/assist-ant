@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { originOf } from "./core/channel.ts";
 import { homeSystemPrompt } from "./agent/prompt.ts";
@@ -7,14 +6,15 @@ import { createSession, packProposeTool, packReadTool } from "./agent/tools.ts";
 import { createAuditLog } from "./audit/log.ts";
 import { TelegramChannel } from "./channels/telegram/channel.ts";
 import type { Config } from "./config/schema.ts";
-import { createConfirmation, type Origin } from "./confirm/confirmation.ts";
+import { createConfirmation } from "./confirm/confirmation.ts";
+import type { Where } from "./confirm/proposer.ts";
 import { createCore } from "./core/core.ts";
 import { createExecutor } from "./executor/index.ts";
+import { loadInstalls } from "./packs/installs.ts";
 import { createFactStore } from "./memory/facts.ts";
 import { createMemoryTools } from "./agent/memory-tools.ts";
 import { newActionId } from "./executor/action-id.ts";
-import { createPackEngine, createPackWriter, type Install } from "./packs/engine.ts";
-import { parseManifest } from "./packs/manifest.ts";
+import { createPackEngine, createPackWriter } from "./packs/engine.ts";
 import { createHttpClient, systemResolver } from "./packs/net.ts";
 import { createFileSecretStore } from "./secrets/store.ts";
 
@@ -47,25 +47,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   }
   const audit = createAuditLog(join(dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() });
 
-  const installs: Install[] = config.packs.map((entry) => {
-    const parsed = parseManifest(JSON.parse(readFileSync(entry.manifestPath, "utf8")));
-    if (!parsed.ok) throw new Error(`pack ${entry.manifestPath} is invalid: ${parsed.errors.join("; ")}`);
-    return {
-      manifest: parsed.manifest,
-      baseUrl: entry.baseUrl,
-      network: entry.network,
-      ...(entry.allowedAddresses ? { allowedAddresses: entry.allowedAddresses } : {}),
-      ...(entry.timeoutMs ? { timeoutMs: entry.timeoutMs } : {}),
-    };
-  });
-  const ids = new Set<string>();
-  for (const install of installs) {
-    if (ids.has(install.manifest.id)) throw new Error(`pack "${install.manifest.id}" is installed twice`);
-    ids.add(install.manifest.id);
-    if (install.network === "internet" && !install.baseUrl.startsWith("https://")) {
-      throw new Error(`pack "${install.manifest.id}" is on the internet and must use https`);
-    }
-  }
+  const installs = loadInstalls(config.packs);
   const facts = createFactStore(join(dataDir, "facts.md"));
   const packDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
   const engine = createPackEngine(packDeps);
@@ -75,12 +57,12 @@ export async function createApp(options: AppOptions): Promise<App> {
     newId: newActionId,
     executor: createExecutor({ packs: createPackWriter(packDeps), facts }),
   });
-  let context: { origin: Origin; room?: string } = { origin: "telegram" };
+  let context: Where = { origin: "telegram" };
 
   const session = createSession();
   const proposer = { propose: (input: Parameters<typeof confirmation.propose>[0]) => confirmation.propose(input) };
   // The prompt, with the facts, is fixed for a whole conversation and rebuilt on /new, so the cached start of every request stays the same (ADR 0009).
-  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.render() });
+  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt() });
   let prompt = buildPrompt();
   const runner = createClaudeAgentRunner({
     model: config.models.home,
@@ -107,19 +89,19 @@ export async function createApp(options: AppOptions): Promise<App> {
     runner,
     send: (msg) => telegram.send(msg),
     confirmation,
-    onMessage: (msg) => {
+    // The origin and the words belong to the request that is running, not to whatever message arrived last.
+    onRequestStart: (msg) => {
       context = { origin: originOf(msg.channel), ...(msg.room ? { room: msg.room } : {}) };
-    },
-    onRequestStart: (text) => {
-      session.ownerMessage = text;
+      session.ownerMessage = msg.text;
     },
     onNewConversation: () => {
       session.tainted = false;
+      delete session.ownerMessage;
       prompt = buildPrompt();
     },
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
-      "/undo": () => (facts.undo().ok ? "Undone: the last change to what I remember is reversed." : "There is nothing to undo."),
+      "/undo": () => ((result) => (result.ok ? `Undone: ${result.summary}.` : "There is nothing to undo."))(facts.undo()),
     },
   });
 

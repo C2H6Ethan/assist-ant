@@ -7,11 +7,9 @@ export interface CoreDeps {
   runner: AgentRunner;
   send(msg: Outbound): Promise<void>;
   confirmation: Confirmation;
-  /** Called with every message before it is handled, so tools know the channel and room. */
   now?: () => number;
-  onMessage?: (msg: Inbound) => void;
-  /** Called when a request starts running, with the owner's message it answers. */
-  onRequestStart?: (text: string) => void;
+  /** Called when a request starts running, with the message it answers, so tools know its words, channel and room. */
+  onRequestStart?: (msg: Inbound) => void;
   /** Extra slash commands answered by code (such as /memory). The reply is sent as is; the agent never sees them. */
   commands?: Record<string, () => string>;
   /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
@@ -46,11 +44,12 @@ export function createCore(deps: CoreDeps): Core {
     return true;
   };
 
-  const runOne = async (text: string, queuedIn: number, channel: Inbound["channel"]): Promise<void> => {
+  const runOne = async (msg: Inbound, text: string, queuedIn: number): Promise<void> => {
+    const channel = msg.channel;
     if (queuedIn !== generation) return; // /stop or /new was sent while this one waited
     const controller = new AbortController();
     running = controller;
-    deps.onRequestStart?.(text);
+    deps.onRequestStart?.({ ...msg, text });
     try {
       const result = await deps.runner.run({
         profile: "home",
@@ -79,7 +78,6 @@ export function createCore(deps: CoreDeps): Core {
 
   return {
     async handle(msg) {
-      deps.onMessage?.(msg);
       const text = msg.text.trim();
       // A waiting action comes first: the owner's reply may be the confirmation (ADR 0003).
       const outcome = await deps.confirmation.respond({
@@ -127,7 +125,7 @@ export function createCore(deps: CoreDeps): Core {
       }
       pending += 1;
       const epoch = generation;
-      const mine = tail.then(() => runOne(text, epoch, msg.channel)).finally(() => {
+      const mine = tail.then(() => runOne(msg, text, epoch)).finally(() => {
         pending -= 1;
       });
       tail = mine.catch(() => {});

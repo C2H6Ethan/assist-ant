@@ -187,7 +187,7 @@ describe("whole app", () => {
       telegram.push(FakeTelegram.message(OWNER, OWNER, "sushi please"));
       await until(() => telegram.sent.length >= 4);
       const lastRequest = JSON.stringify(claude.turnRequests().at(-1));
-      expect(lastRequest).toContain("delivery_area: Lives in Kreis 4, Zurich"); // in the new conversation's prompt
+      expect(lastRequest).toContain('delivery_area: \\"Lives in Kreis 4, Zurich\\"'); // in the new conversation's prompt
 
       telegram.push(FakeTelegram.message(OWNER, OWNER, "/undo"));
       await until(() => telegram.sent.length >= 5);

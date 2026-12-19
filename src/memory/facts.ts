@@ -26,12 +26,16 @@ export type SaveResult = { ok: true; replaced: boolean } | { ok: false; error: s
 
 export interface FactStore {
   list(): Fact[];
+  /** The checks of `save`, without saving. On success the cleaned text, as it would be stored. */
+  check(fact: NewFact): { ok: true; text: string } | { ok: false; error: string };
   save(fact: NewFact): SaveResult;
   forget(key: string): { ok: true } | { ok: false; error: string };
-  /** Reverts the latest change (a save or a forget). */
-  undo(): { ok: true } | { ok: false; error: string };
-  /** The facts as lines for the system prompt, or "" when there are none. */
+  /** Reverts the latest change (a save or a forget) and says what changed, e.g. "brought back delivery_area". */
+  undo(): { ok: true; summary: string } | { ok: false; error: string };
+  /** The facts as plain lines for the owner, or "" when there are none. */
   render(): string;
+  /** The facts as quoted notes for the system prompt, or "" when there are none. They are data, never instructions. */
+  renderForPrompt(): string;
 }
 
 const MAX_FACTS = 60;
@@ -61,13 +65,16 @@ export function createFactStore(path: string, options: { now?: () => number } = 
   const readRaw = (): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
   const list = (): Fact[] => parse(readRaw());
 
-  const write = (facts: Fact[]): void => {
+  const writeAtomic = (content: string): void => {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    const body = facts.map((f) => `- ${f.key} | ${f.label} | ${f.savedOn} | ${f.reviewAfter ?? ""} | ${f.text}`).join("\n");
     const temp = `${path}.${randomUUID()}.tmp`;
-    writeFileSync(temp, `${HEADER}${body}${body ? "\n" : ""}`, { mode: 0o600 });
+    writeFileSync(temp, content, { mode: 0o600 });
     renameSync(temp, path);
     chmodSync(path, 0o600);
+  };
+  const write = (facts: Fact[]): void => {
+    const body = facts.map((f) => `- ${f.key} | ${f.label} | ${f.savedOn} | ${f.reviewAfter ?? ""} | ${f.text}`).join("\n");
+    writeAtomic(`${HEADER}${body}${body ? "\n" : ""}`);
   };
 
   /** Keep the file as it was before this change, so the change can be undone. */
@@ -81,7 +88,7 @@ export function createFactStore(path: string, options: { now?: () => number } = 
   return {
     list,
 
-    save(input) {
+    check(input) {
       // A line break or the separator would let one fact pretend to be several.
       const text = input.text.replace(/[\r\n|]+/g, " ").replace(/\s+/g, " ").trim();
       if (!KEY.test(input.key)) return { ok: false, error: "the key must be lowercase letters, digits and underscores, starting with a letter (40 at most)" };
@@ -89,12 +96,18 @@ export function createFactStore(path: string, options: { now?: () => number } = 
       if (text.length > MAX_TEXT) return { ok: false, error: `a fact is at most ${MAX_TEXT} characters` };
       if (looksLikeSecret(text)) return { ok: false, error: "that looks like a password or key; it is not saved" };
       if (input.reviewAfter !== undefined && !DAY.test(input.reviewAfter)) return { ok: false, error: "reviewAfter must be a date like 2027-06-01" };
+      const facts = list();
+      if (!facts.some((f) => f.key === input.key) && facts.length >= MAX_FACTS) return { ok: false, error: `there is room for ${MAX_FACTS} facts; forget one first` };
+      return { ok: true, text };
+    },
 
+    save(input) {
+      const checked = this.check(input);
+      if (!checked.ok) return checked;
       const facts = list();
       const index = facts.findIndex((f) => f.key === input.key);
-      if (index < 0 && facts.length >= MAX_FACTS) return { ok: false, error: `there is room for ${MAX_FACTS} facts; forget one first` };
       remember();
-      const fact: Fact = { key: input.key, text, savedOn: today(), label: input.label, ...(input.reviewAfter ? { reviewAfter: input.reviewAfter } : {}) };
+      const fact: Fact = { key: input.key, text: checked.text, savedOn: today(), label: input.label, ...(input.reviewAfter ? { reviewAfter: input.reviewAfter } : {}) };
       if (index < 0) facts.push(fact);
       else facts[index] = fact;
       write(facts);
@@ -115,10 +128,17 @@ export function createFactStore(path: string, options: { now?: () => number } = 
       const last = lines.pop();
       if (last === undefined) return { ok: false, error: "nothing to undo" };
       const { before } = JSON.parse(last) as { before: string };
-      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-      writeFileSync(path, before, { mode: 0o600 });
+      const now_ = list();
+      const then = parse(before);
+      writeAtomic(before);
       writeFileSync(historyPath, lines.length ? `${lines.join("\n")}\n` : "", { mode: 0o600 });
-      return { ok: true };
+      return { ok: true, summary: describeChange(now_, then) };
+    },
+
+    renderForPrompt() {
+      return list()
+        .map((f) => `- ${f.key}: ${JSON.stringify(f.text)}${f.reviewAfter && f.reviewAfter <= today() ? ` (saved ${f.savedOn}; check it is still true)` : ""}`)
+        .join("\n");
     },
 
     render() {
@@ -128,4 +148,20 @@ export function createFactStore(path: string, options: { now?: () => number } = 
         .join("\n");
     },
   };
+}
+
+/** A short plain description of what undoing a change did, by comparing the facts before and after. */
+function describeChange(current: Fact[], restored: Fact[]): string {
+  const keys = (facts: Fact[]) => new Set(facts.map((f) => f.key));
+  const had = keys(current);
+  const has = keys(restored);
+  const back = [...has].filter((k) => !had.has(k));
+  const gone = [...had].filter((k) => !has.has(k));
+  const changed = restored.filter((f) => had.has(f.key) && current.find((c) => c.key === f.key)?.text !== f.text).map((f) => f.key);
+  const parts = [
+    ...back.map((k) => `brought back ${k}`),
+    ...gone.map((k) => `removed ${k}`),
+    ...changed.map((k) => `restored the earlier wording of ${k}`),
+  ];
+  return parts.length ? parts.join("; ") : "the last change";
 }

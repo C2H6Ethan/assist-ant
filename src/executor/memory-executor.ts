@@ -1,5 +1,6 @@
 import type { Executor, PendingAction } from "../confirm/confirmation.ts";
 import type { FactStore } from "../memory/facts.ts";
+import { MEMORY_KIND } from "../memory/kinds.ts";
 
 const FAILED = { ok: false, message: "That did not work. Nothing was changed." } as const;
 
@@ -8,11 +9,12 @@ export function createMemoryExecutor(store: FactStore): Executor {
   return {
     async run(action: PendingAction) {
       const { key, text, label, reviewAfter } = action.params as Record<string, unknown>;
+      if (action.kind === MEMORY_KIND.undo) return store.undo().ok ? { ok: true, message: `Done: ${action.summary}.` } : FAILED;
       if (typeof key !== "string") return FAILED;
-      if (action.kind === "memory:forget_fact") {
+      if (action.kind === MEMORY_KIND.forget) {
         return store.forget(key).ok ? { ok: true, message: `Done: ${action.summary}.` } : FAILED;
       }
-      if (action.kind === "memory:save_fact" && typeof text === "string" && (label === "shareable" || label === "sensitive")) {
+      if (action.kind === MEMORY_KIND.save && typeof text === "string" && (label === "shareable" || label === "sensitive")) {
         const saved = store.save({ key, text, label, ...(typeof reviewAfter === "string" ? { reviewAfter } : {}) });
         return saved.ok ? { ok: true, message: `Done: ${action.summary}.` } : FAILED;
       }

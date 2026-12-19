@@ -1,6 +1,7 @@
 import type { Executor } from "../confirm/confirmation.ts";
 import type { PackWriter } from "../packs/engine.ts";
 import type { FactStore } from "../memory/facts.ts";
+import { isMemoryKind } from "../memory/kinds.ts";
 import { createMemoryExecutor } from "./memory-executor.ts";
 import { createPackExecutor } from "./pack-executor.ts";
 
@@ -8,5 +9,5 @@ import { createPackExecutor } from "./pack-executor.ts";
 export function createExecutor(parts: { packs: PackWriter; facts: FactStore }): Executor {
   const packs = createPackExecutor(parts.packs);
   const memory = createMemoryExecutor(parts.facts);
-  return { run: (action) => (action.kind.startsWith("memory:") ? memory.run(action) : packs.run(action)) };
+  return { run: (action) => (isMemoryKind(action.kind) ? memory.run(action) : packs.run(action)) };
 }
