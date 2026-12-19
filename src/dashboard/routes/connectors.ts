@@ -78,6 +78,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
       summary: `turn on ${entry.name} at ${staged.baseUrl}. It can look things up without asking${changes ? `, and make ${changes} kind${changes === 1 ? "" : "s"} of change, each only after you confirm it` : ""}`,
     });
     if (!result.ok) return page(409, setupConnectorPage(entry, { address: staged.baseUrl, problem: { field: "app", text: result.text } }, ctx.chrome!));
+    staged.keep(); // only now: nothing can approve it before this request ends
     record("propose_turn_on", "ok", { app: entry.id, address: staged.baseUrl });
     return redirect("/needs-your-ok");
   };

@@ -30,10 +30,13 @@ describe("setting up an app", () => {
     expect(store.installs()).toEqual([]);
   });
 
-  it("staging for turn-on saves the key and returns the address that was checked", async () => {
+  it("staging returns the address that was checked, and saves the key only when told to keep it", async () => {
     const { setup, secrets } = rig();
     await setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY });
-    expect(setup.stage("sonarr")).toEqual({ ok: true, baseUrl: URL_OK, network: "lan", allowedAddresses: ["192.168.1.20"] });
+    const staged = setup.stage("sonarr");
+    expect(staged).toMatchObject({ ok: true, baseUrl: URL_OK, network: "lan", allowedAddresses: ["192.168.1.20"] });
+    expect(secrets.get("sonarr", "apiKey")).toBeUndefined();
+    if (staged.ok) staged.keep();
     expect(secrets.get("sonarr", "apiKey")).toBe(KEY);
   });
 
@@ -92,7 +95,8 @@ describe("an app that is on", () => {
   const turnedOn = async (respond?: Parameters<typeof rig>[0]) => {
     const r = rig(respond);
     await r.setup.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY });
-    r.setup.stage("sonarr");
+    const staged = r.setup.stage("sonarr");
+    if (staged.ok) staged.keep();
     r.store.add({ id: "sonarr", baseUrl: URL_OK, network: "lan", allowedAddresses: ["192.168.1.20"], enabled: true });
     return r;
   };
@@ -116,6 +120,22 @@ describe("an app that is on", () => {
     await setup.status("sonarr");
     expect(secrets.get("sonarr", "apiKey")).toBe(KEY);
     expect(asked - before).toBe(4); // the key check, then a fresh status
+  });
+
+  it("asks again at once when the address has changed", async () => {
+    let asked = 0;
+    const { setup, store } = await turnedOn(() => (asked++, json([])));
+    await setup.status("sonarr");
+    const before = asked;
+    store.update("sonarr", { baseUrl: "http://sonarr.lan:9999", network: "lan", allowedAddresses: ["192.168.1.20"] });
+    await setup.status("sonarr");
+    expect(asked - before).toBe(1);
+  });
+
+  it("gives up on a check of a new app or key that never answers", async () => {
+    const hang = rig();
+    const slow = createConnectorSetup({ store: hang.store, secrets: hang.secrets, deadlineMs: 20, http: () => new Promise(() => {}), resolve: async () => ["192.168.1.20"] });
+    expect(await slow.prepare({ id: "sonarr", baseUrl: URL_OK, key: KEY })).toMatchObject({ ok: false, field: "address" });
   });
 
   it("gives up on an app that never answers", async () => {

@@ -4,7 +4,7 @@ import type { Done, InstallStore } from "./install-store.ts";
 import type { HttpClient, Install, Resolver, SecretReader } from "./request.ts";
 
 export type PrepareResult = ({ ok: true } & Placement) | { ok: false; field: "address" | "key" | "app"; problem: string };
-export type StageResult = ({ ok: true; baseUrl: string } & Placement) | { ok: false; error: string };
+export type StageResult = ({ ok: true; baseUrl: string; keep(): void } & Placement) | { ok: false; error: string };
 
 /** Where an app lives. Only an app on the home network carries the addresses it may use. */
 export interface Placement {
@@ -18,7 +18,7 @@ export const addressesOf = (place: Placement): { allowedAddresses?: string[] } =
 export interface ConnectorSetup {
   /** Checks the address and the key of an app that is not on yet. Nothing is saved and nothing is turned on: the checked address and key wait in memory for `stage`. */
   prepare(input: { id: string; baseUrl: string; key: string }): Promise<PrepareResult>;
-  /** The turn-on step: saves the key that was checked and returns the address it was checked at. Only works for ten minutes after a successful `prepare`. */
+  /** The turn-on step: returns the address that was checked, and `keep`, which saves the checked key. Call `keep` only once the turn-on is really waiting for approval, so a refused attempt cannot replace the key of one that is. Only works for ten minutes after a successful `prepare`. */
   stage(id: string): StageResult;
   /** Works out where a new address of an app that is on leads. Sends nothing to it, so the saved key stays put until the change is approved. */
   checkAddress(id: string, baseUrl: string): Promise<PrepareResult>;
@@ -62,10 +62,19 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
   const { store, secrets } = deps;
   const now = deps.now ?? Date.now;
   const pending = new Map<string, Pending>();
-  const seen = new Map<string, { result: CheckResult; at: number }>();
+  const seen = new Map<string, { result: CheckResult; baseUrl: string; at: number }>();
+  let changes = 0; // counts key changes and removals, so an answer asked for before one is not kept
   const deadline = deps.deadlineMs ?? DEADLINE_MS;
   const isProtected = (id: string): boolean => store.records().some((r) => r.id === id && (r.fixed || r.enabled));
   const candidate = (id: string, name: string, key: string): SecretReader => ({ get: (c, n) => (c === id && n === name ? key : secrets.get(c, n)), allValues: () => [key] });
+  const forget = (id: string): void => {
+    changes += 1;
+    seen.delete(id);
+  };
+  const check = (reader: SecretReader, install: Install): Promise<CheckResult> => {
+    const timeout = new Promise<CheckResult>((done) => setTimeout(() => done({ ok: false, reason: "unreachable" }), deadline).unref());
+    return Promise.race([checkConnection({ secrets: reader, http: deps.http, resolve: deps.resolve }, install), timeout]);
+  };
   const nameOf = (id: string): string => store.catalogue().find((c) => c.id === id)?.name ?? id;
 
   const refusal = (reason: Exclude<CheckResult, { ok: true }>["reason"], app: string): { field: "address" | "key"; problem: string } => {
@@ -97,7 +106,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const install: Install = { manifest, baseUrl: baseUrl.trim(), network: where.network, ...addressesOf(where) };
       const secretName = manifest.auth.type === "none" ? undefined : manifest.auth.secret;
       const reader = secretName ? candidate(id, secretName, key) : secrets;
-      const checked = await checkConnection({ secrets: reader, http: deps.http, resolve: deps.resolve }, install);
+      const checked = await check(reader, install);
       if (!checked.ok) return { ok: false, ...refusal(checked.reason, entry.name) };
       pending.set(id, { baseUrl: baseUrl.trim(), key: secretName ? key : undefined, network: where.network, allowedAddresses: addressesOf(where).allowedAddresses, at: now() });
       return { ok: true, network: where.network, ...addressesOf(where) };
@@ -110,8 +119,10 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const entry = store.catalogue().find((c) => c.id === id);
       if (!entry || isProtected(id)) return { ok: false, error: "That app is already on." };
       const auth = entry.manifest.auth;
-      if (auth.type !== "none" && wait.key !== undefined) secrets.set(id, auth.secret, wait.key);
-      return { ok: true, baseUrl: wait.baseUrl, network: wait.network, ...addressesOf(wait) };
+      const keep = (): void => {
+        if (auth.type !== "none" && wait.key !== undefined) secrets.set(id, auth.secret, wait.key);
+      };
+      return { ok: true, baseUrl: wait.baseUrl, network: wait.network, ...addressesOf(wait), keep };
     },
 
     async checkAddress(id, baseUrl) {
@@ -127,10 +138,10 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const install = store.installs().find((i) => i.manifest.id === id);
       if (!install) return undefined;
       const last = seen.get(id);
-      if (last && now() - last.at < STATUS_MS) return last.result;
-      const timeout = new Promise<CheckResult>((done) => setTimeout(() => done({ ok: false, reason: "unreachable" }), deadline).unref());
-      const result = await Promise.race([checkConnection({ secrets, http: deps.http, resolve: deps.resolve }, install), timeout]);
-      seen.set(id, { result, at: now() });
+      if (last && last.baseUrl === install.baseUrl && now() - last.at < STATUS_MS) return last.result;
+      const before = changes;
+      const result = await check(secrets, install);
+      if (before === changes) seen.set(id, { result, baseUrl: install.baseUrl, at: now() });
       return result;
     },
 
@@ -139,23 +150,23 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const auth = install?.manifest.auth;
       if (!install || !auth || auth.type === "none" || store.records().find((r) => r.id === id)?.fixed) return { ok: false, error: "That app’s key can’t be changed here." };
       if (!KEY_SHAPE.test(key)) return { ok: false, error: KEY_TEXT };
-      const checked = await checkConnection({ secrets: candidate(id, auth.secret, key), http: deps.http, resolve: deps.resolve }, install);
+      const checked = await check(candidate(id, auth.secret, key), install);
       if (!checked.ok) {
         const refused = refusal(checked.reason, nameOf(id));
         return { ok: false, error: checked.reason === "key_refused" ? `${nameOf(id)} did not accept this key either. Copy it again, with nothing before or after it. The old key is still saved.` : refused.problem };
       }
       secrets.set(id, auth.secret, key);
-      seen.delete(id);
+      forget(id);
       return { ok: true };
     },
 
     turnOff(id) {
-      seen.delete(id);
+      forget(id);
       return store.setEnabled(id, false);
     },
 
     remove(id) {
-      seen.delete(id);
+      forget(id);
       const done = store.remove(id);
       if (done.ok) secrets.removeConnector(id);
       return done;

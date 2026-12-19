@@ -619,6 +619,21 @@ describe("dashboard: connectors", () => {
     expect((await rig.go("/connectors/turn-off?app=nothing", { cookie })).status).toBe(404);
   });
 
+  it("leaves the saved key alone when a second turn-on is refused because one is waiting", async () => {
+    const rig = await start();
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie, "/connectors");
+    const attempt = async () => {
+      await rig.go("/connectors/setup", { ...rig.form({ csrf, ...SETUP }), cookie });
+      return rig.go("/connectors/turn-on", { ...rig.form({ csrf, app: "sonarr" }), cookie });
+    };
+    expect((await attempt()).status).toBe(303);
+    rig.appSecrets.set("sonarr", "apiKey", "first-key-0123456789abcdef");
+    rig.setBusy(true);
+    expect((await attempt()).status).toBe(409);
+    expect(rig.appSecrets.get("sonarr", "apiKey")).toBe("first-key-0123456789abcdef");
+  });
+
   it("turns off at once, keeping the key, and audits it", async () => {
     const { r, installStore, appSecrets, audited } = await post("/connectors/turn-off", { app: "sonarr" }, { sonarrOn: true });
     expect(r.headers.get("location")).toBe("/connectors/detail?app=sonarr");

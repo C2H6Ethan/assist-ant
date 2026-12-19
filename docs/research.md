@@ -441,3 +441,13 @@ Setup: MacBook M3, Playwright 1.66.1 with Chromium 161 (headless shell and the n
 - **Real browser through the MCP server:** `https://example.com` loaded; `http://host.docker.internal/`, `http://192.168.65.254/` and `http://localtest.me/` came back as proxy refusals (HTTP 407).
 - **Whole chain with the real Claude (`tests/manual/real-web.manual.ts`):** the home agent queued a web task, the web agent browsed and the answer reached the owner as "From the web: ...". A private address was refused and the agent said so.
 - **Not yet measured:** peak RAM during a web task, the NAS (x86), a Linux host without Docker.
+
+## Connector page choices (S8, 2026-12-19)
+
+Own judgement, no external source.
+
+| Choice | Why | Why not the alternatives |
+|---|---|---|
+| Ask an app for its status only when its page is opened, keep the answer 60 s, give up after 8 s | No background traffic; reloading cannot flood an app; a dead app cannot hang the page | Background polling: traffic nobody looks at. No cache: every view is a request |
+| Turn off and Remove ask on their own page | Works without JavaScript | A pop-up needs JavaScript; tier 3 approval is heavy for only removing power (owner decision) |
+| Save a new key only once its turn-on is waiting; delete it if refused | A refused second attempt cannot replace the key of a waiting one | Saving at check time or before proposing: leaves or swaps keys |
