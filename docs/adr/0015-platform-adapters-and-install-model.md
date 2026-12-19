@@ -26,6 +26,8 @@ The harness (ADR 0014) must run for people with a NAS, a Mac, a Windows PC or a 
 
 **What weakens on a plain PC.** With no container around the core: a bug or a compromised dependency gets the user's whole account (files, other programs' data, the keychain items that the account may read); any local program can reach the loopback panel (the claim code in ADR 0012 limits who becomes owner, not who can send requests); host service restarts need administrator rights. The panel says this once, in plain words, at install.
 
+**Updates.** Never silent; the owner presses the button on the panel (research D27). Docker: an `updater` container in its own stack holds the socket for the assistant's own stack only (the Docker host-control pack refuses it, ADR 0007). It pulls the images pinned by digest in a signed release manifest, backs up the data volume, recreates the stack, and goes back to the previous digests if the health check fails. Native: the tray helper downloads, checks the signature, swaps the app folder and keeps the old one for rollback. After a data migration, rollback means restoring the backup.
+
 ## Alternatives
 - **Docker Desktop on Mac and Windows.** Works, but the memory default, the VM start-up and the need for a user to install Docker first are against "easy for a non-technical person".
 - **A single compiled executable.** One file, but see the context: Stability 1.1, and the SDK binary lookup.

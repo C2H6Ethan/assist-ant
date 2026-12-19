@@ -184,7 +184,7 @@ Mainly for setup (ADR 0012): a plain Connect Claude page (steps for `claude setu
 - **Talk page:** JavaScript for push-to-talk, on its own path or origin with `script-src 'self'`, no secrets, sends text to the core like a channel.
 - **Devices page:** every audio input and output with machine, type and online state; a room picker; a play-test-sound button and live mic level; a calibration button that plays a tone and measures whether and when the chosen microphone hears it; speech engine choice with a plain line on privacy and cost; push-to-talk or wake word.
 
-The setup pages stay plain HTML forms with no JavaScript and no keys of their own, CSP `script-src 'none'` and `frame-ancestors 'none'`. The owner claims the panel with a one-time code shown in the menu bar or tray helper, or in the container log; it works on `localhost`, and Tailscale Serve (checking `Tailscale-User-Login`) is the optional way to reach it from a phone over HTTPS. The core accepts from the panel only: read views, create a proposal, approve or deny by action ID, set a secret, turn strict mode on, make a backup. CSRF token, `Sec-Fetch-Site` and `Origin` checks, escaped text. Native updates start from the tray helper, outside the agent's reach. It must look clean, professional and simple (design brief and mockups first, see S7).
+The setup pages stay plain HTML forms with no JavaScript and no keys of their own, CSP `script-src 'none'` and `frame-ancestors 'none'`. The owner claims the panel with a one-time code shown in the menu bar or tray helper, or in the container log; it works on `localhost`, and Tailscale Serve (checking `Tailscale-User-Login`) is the optional way to reach it from a phone over HTTPS. The core accepts from the panel only: read views, create a proposal, approve or deny by action ID, set a secret, turn strict mode on, make a backup. CSRF token, `Sec-Fetch-Site` and `Origin` checks, escaped text. Updates are a notice and a panel-only tier 3 button: Docker through a separate `updater` container (digest-pinned images, backup, rollback on a failed health check), native from the tray helper, both outside the agent's reach (research D27). It must look clean, professional and simple (design brief and mockups first, see S7).
 
 ### Memory: owner facts
 
@@ -398,7 +398,7 @@ The product is built once, in slices ordered by risk (D20). Each slice leaves a 
 
 ## Open questions for the owner
 
-Answered on 2026-12-18 and struck through, except questions 4, 7 and 8, which are open.
+Answered on 2026-12-18 and struck through, except questions 4 and 7, which are open, and 8, which has a proposed answer.
 
 1. ~~Street address and the web agent.~~ The street address is stored in full, not in git; the web agent gets only the area or postcode unless the owner confirms for one task.
 2. ~~Example packs for S8.~~ Answered: Home Assistant is the only non-media example pack, in S8. No calendar or IMAP pack is planned in the milestones; they come later as packs when the engine supports them. The price watch is not a pack: it is scheduled tasks, a core feature in S14.
@@ -407,4 +407,4 @@ Answered on 2026-12-18 and struck through, except questions 4, 7 and 8, which ar
 5. ~~Writes in a tainted session.~~ Answered: yes, at least tier 2 (ADR 0013).
 6. ~~School OneDrive.~~ Closed: the OneDrive is the owner's personal Microsoft account, so there is nothing to ask a school. See `docs/ideas.md`.
 7. **Backup file and secrets.** Leave secrets out of the backup, or lock the file with a passphrase? Open.
-8. **Native update.** Does the tray helper update by itself with the owner's approval, or only offer a button? Open.
+8. ~~Native update.~~ Proposed answer (research D27), awaiting the owner: a notice and a button on the panel and tray helper, a tier 3 action approved on the panel only, never silent. Docker through a separate `updater` container with digest-pinned images and rollback; native through the tray helper with the old folder kept.

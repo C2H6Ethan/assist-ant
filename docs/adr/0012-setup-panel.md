@@ -55,7 +55,7 @@ A small web control panel in its own container, built in its own slice after the
 - **Devices page.** Lists every audio input and output with machine, type and online state; a room picker; a play-test-sound button and a live mic level; a calibration button that plays a tone and measures whether and when the chosen microphone hears it; speech engine choice with a plain line on privacy and cost; push-to-talk or wake word (ADR 0016). It also shows the sandbox self-test result (ADR 0006).
 - **Pack gallery.** Moves from "later" to required before the sibling uses the product. It still depends on the signed catalogue.
 - **Backup.** A button that makes one file with facts, skills, pack choices and the audit log. Secrets are left out or the file is locked with a passphrase (the choice is open).
-- **Native update.** Updates of a native install start from the tray helper and run outside the agent's reach, so the assistant cannot update or restart itself (ADR 0007).
+- **Update notice and button.** The panel shows "version X is available" with the release notes. Installing is a tier 3 pending action approved on the panel only (also from the tray helper on a native install), never by voice or the model, never silently. Docker installs update through a separate `updater` container that may touch only the assistant's own stack; native installs through the tray helper, outside the agent's reach (ADR 0015, research D27). The old text "the assistant cannot update or restart itself" stays true: it can only tell the owner an update exists.
 - **Risk.** A script-bearing page is a new surface. Its CSP, an origin separate from the setup pages and the "no secrets on it" rule are tested; the S7 slice gets these tests.
 
 ## Sources
