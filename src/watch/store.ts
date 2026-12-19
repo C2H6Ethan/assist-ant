@@ -19,6 +19,8 @@ export interface Watch extends NewWatch {
   createdAt: string;
   lastRunAt?: number;
   lastValue?: string | number | boolean;
+  /** Reads that failed in a row. */
+  failures?: number;
   state: WatchState;
 }
 
@@ -27,7 +29,7 @@ export interface WatchStore {
   add(watch: NewWatch): { ok: true; id: string } | { ok: false; error: string };
   delete(id: string): { ok: true } | { ok: false; error: string };
   /** Used by the runner after a run. */
-  update(id: string, patch: Partial<Pick<Watch, "lastRunAt" | "lastValue" | "state">>): void;
+  update(id: string, patch: Partial<Pick<Watch, "lastRunAt" | "lastValue" | "state" | "failures">>): void;
   /** Reads made today (local day), for the daily cap. */
   readsToday(): number;
   countRead(): void;
@@ -43,11 +45,15 @@ interface FileShape {
   usage: { day: string; reads: number };
 }
 
-const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+/** The local calendar day, so the daily budget restarts at the owner's midnight, like the other jobs. */
+const dayOf = (ms: number): string => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 /** Checks a new watch. Returns an error sentence or undefined. Also used again when a confirmed watch is created. */
 export function checkWatch(w: NewWatch): string | undefined {
-  if (squash(w.name) === "" || w.name.length > 80) return "the name must be 1 to 80 characters";
+  if (squash(w.name) === "" || w.name.length > 60) return "the name must be 1 to 60 characters";
   if (!PATH.test(w.path) || w.path.split(".").some((s) => FORBIDDEN_STEPS.has(s)) || w.path.length > 120) return "the path must be keys and positions joined by dots, such as item.price";
   if (!Number.isInteger(w.everyMinutes) || w.everyMinutes < MIN_INTERVAL_MINUTES) return `a watch checks at most every ${MIN_INTERVAL_MINUTES} minutes`;
   if (w.everyMinutes > MAX_INTERVAL_MINUTES) return "a watch checks at least once a week";

@@ -46,7 +46,7 @@ describe("watch_create", () => {
     expect(reads).toHaveLength(1);
     expect(proposals).toHaveLength(1);
     expect(proposals[0]?.kind).toBe("watch:create");
-    expect(proposals[0]?.summary).toBe('watch "price of Foo": every 60 minutes read shop.get_item (id=7) and tell you when item.price is below 20 (now: 19.5)');
+    expect(proposals[0]?.summary).toBe('watch "price of Foo": every 60 minutes read shop.get_item {"id":7} and tell you when item.price is below 20 (now: 19.5)');
     expect(store.list()).toEqual([]);
   });
 
@@ -72,6 +72,12 @@ describe("watch_create", () => {
     const t = rig({ ok: true, data: { item: { price: 5 } }, tainted: true, evidence: "r1" });
     await t.create.handler(args());
     expect(t.session.tainted).toBe(true);
+  });
+
+  it("refuses parameters too long to read out, instead of shortening them", async () => {
+    const { create, proposals } = rig();
+    expect((await create.handler(args({ params: { q: "x".repeat(300) } }))).isError).toBe(true);
+    expect(proposals).toEqual([]);
   });
 
   it("never shows page text in the readback", async () => {

@@ -61,7 +61,7 @@ export class TelegramChannel implements Channel {
 
   async send(msg: Outbound): Promise<void> {
     for (const part of splitMessage(msg.text)) {
-      await this.bot.api.sendMessage(this.opts.ownerId, part);
+      await this.bot.api.sendMessage(this.opts.ownerId, part, { link_preview_options: { is_disabled: true } });
     }
   }
 }

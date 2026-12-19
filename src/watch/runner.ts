@@ -15,9 +15,22 @@ export interface WatchRunner {
 }
 
 const MAX_SHOWN = 60;
+const MS_PER_MINUTE = 60_000;
+/** After this many failed reads in a row the owner is told once that the watch does not work. */
+const FAILURES_BEFORE_BROKEN = 3;
+const WORD = /^[A-Za-z0-9_.-]{1,24}$/;
+
 /** The value as shown to the owner: one line, short. Page text can be long or hold line breaks, and it is never given to a model. */
 const shown = (value: unknown): string => squash(String(value)).slice(0, MAX_SHOWN);
-const MS_PER_MINUTE = 60_000;
+/** Page text made harmless to read: no clickable link and no mention. */
+const defanged = (text: string): string => text.replace(/\./g, "[.]").replace(/@/g, "(at)").replace(/:\/\//g, "[://]");
+
+/** The notice for a met condition. A number or a short word is shown plainly; anything else is page text and says so. */
+function metNotice(name: string, value: unknown): string {
+  const text = shown(value);
+  const plain = typeof value === "number" || typeof value === "boolean" || (typeof value === "string" && WORD.test(value));
+  return plain ? `Watch "${name}": the condition is met (${text}).` : `Watch "${name}": the condition is met. Page text, not from me: «${defanged(text)}»`;
+}
 
 /**
  * Checks stored watches with plain code: one read, one path, one comparison. The result goes only to the owner, as text built here.
@@ -31,31 +44,49 @@ export function createWatchRunner(deps: {
   /** Reads allowed per day across all watches (the daily budget). */
   maxReadsPerDay: number;
 }): WatchRunner {
-  const due = (w: Watch): boolean => w.lastRunAt === undefined || deps.now() - w.lastRunAt >= w.everyMinutes * MS_PER_MINUTE;
+  const due = (w: Watch, at: number): boolean => w.lastRunAt === undefined || at - w.lastRunAt >= w.everyMinutes * MS_PER_MINUTE;
+  const stillThere = (id: string): boolean => deps.store.list().some((w) => w.id === id);
+  let capNoticeDay: number | undefined;
 
-  const run = async (w: Watch): Promise<void> => {
+  /** `at` is when this tick started: using it, not the time the read ended, keeps a 15-minute watch at 15 minutes. */
+  const run = async (w: Watch, at: number): Promise<void> => {
     deps.store.countRead();
     const answer = await deps.read(w.target);
-    // Marked even on a failed read, so an unreachable service is tried again at the normal interval, not every tick.
-    if (!answer.ok) return deps.store.update(w.id, { lastRunAt: deps.now() });
+    if (!stillThere(w.id)) return; // deleted while the read was running
+    if (!answer.ok) {
+      const failures = (w.failures ?? 0) + 1;
+      const broken = failures >= FAILURES_BEFORE_BROKEN && w.state !== "broken";
+      deps.store.update(w.id, { lastRunAt: at, failures, ...(broken ? { state: "broken" as const } : {}) });
+      if (broken) await deps.notify(`Watch "${w.name}" cannot read its source any more. Tell me what to look at, or delete it.`);
+      return;
+    }
     const value = extractPath(answer.data, w.path);
     if (value === undefined) {
-      deps.store.update(w.id, { lastRunAt: deps.now(), state: "broken" });
       if (w.state !== "broken") await deps.notify(`Watch "${w.name}" no longer works: the answer has no ${w.path}. Tell me what to look at, or delete it.`);
+      deps.store.update(w.id, { lastRunAt: at, state: "broken", failures: 0 });
       return;
     }
     // An object or list is compared by its shortened JSON text, so 'changed' also works on it.
     const comparable = typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? value : shown(JSON.stringify(value));
     const { met } = evaluate(w.condition, comparable, w.lastValue);
-    deps.store.update(w.id, { lastRunAt: deps.now(), state: met ? "met" : "not_met", lastValue: comparable });
     // Said once when the condition turns true, and again each time a 'changed' watch sees a change.
-    if (met && (w.state !== "met" || w.condition.kind === "changed")) await deps.notify(`Watch "${w.name}": the condition is met (${shown(value)}).`);
+    // The state is saved only after the message went out, so a failed send is tried again next time.
+    if (met && (w.state !== "met" || w.condition.kind === "changed")) await deps.notify(metNotice(w.name, value));
+    deps.store.update(w.id, { lastRunAt: at, state: met ? "met" : "not_met", lastValue: comparable, failures: 0 });
   };
 
   const runDue = async (): Promise<void> => {
-    for (const w of deps.store.list().filter(due)) {
-      if (deps.store.readsToday() >= deps.maxReadsPerDay) return;
-      await run(w).catch(() => {});
+    const at = deps.now();
+    for (const w of deps.store.list().filter((x) => due(x, at))) {
+      if (deps.store.readsToday() >= deps.maxReadsPerDay) {
+        const day = new Date(at).getDate();
+        if (capNoticeDay !== day) {
+          capNoticeDay = day;
+          await deps.notify("Watches have used up today's reads, so the rest wait until tomorrow.").catch(() => {});
+        }
+        return;
+      }
+      await run(w, at).catch(() => {});
     }
   };
 

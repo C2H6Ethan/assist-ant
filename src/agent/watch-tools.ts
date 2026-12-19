@@ -18,6 +18,7 @@ interface WatchToolDeps {
   origin(): Where;
 }
 
+const MAX_PARAMS_READBACK = 200;
 const WORD = /^[A-Za-z0-9_-]{1,24}$/;
 const one = (text: string, max: number): string => squash(text).slice(0, max);
 
@@ -71,8 +72,10 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
       const current = extractPath(first.data, watch.path);
       if (current === undefined) return refuse("The answer has no value at that path. Read it with pack_read and choose the path again.");
       const value = typeof current === "number" || typeof current === "boolean" || (typeof current === "string" && WORD.test(current)) ? String(current) : "text";
-      const readsWith = Object.entries(watch.target.params).map(([k, v]) => `${one(k, 20)}=${one(String(v), 30)}`).join(", ");
-      const summary = `watch "${one(watch.name, 60)}": every ${watch.everyMinutes} minutes read ${watch.target.pack}.${watch.target.op}${readsWith ? ` (${readsWith})`: ""} and tell you when ${watch.path} ${conditionWords(condition)} (now: ${value})`;
+      // The owner hears the parameters exactly as they will run, so a long one is refused instead of shortened.
+      const readsWith = Object.keys(watch.target.params).length ? JSON.stringify(watch.target.params) : "";
+      if (readsWith.length > MAX_PARAMS_READBACK) return refuse("Not set up: the parameters are too long to read out. Use shorter ones.");
+      const summary = `watch "${watch.name}": every ${watch.everyMinutes} minutes read ${watch.target.pack}.${watch.target.op}${readsWith ? ` ${readsWith}` : ""} and tell you when ${watch.path} ${conditionWords(condition)} (now: ${value})`;
       const result = proposer.propose({ kind: WATCH_KIND.create, params: watch as unknown as Record<string, unknown>, summary, baseTier: 1, tainted: session.tainted, ...origin() });
       return result.ok ? ok(WAITING) : refuse(result.error);
     },

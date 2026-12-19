@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -74,6 +74,7 @@ describe("store", () => {
     ["an interval under 15 minutes", { everyMinutes: 5 }],
     ["an interval over a week", { everyMinutes: 20_000 }],
     ["an empty name", { name: " " }],
+    ["a name over 60 characters", { name: "n".repeat(61) }],
     ["a path with odd characters", { path: "item.price; drop" }],
     ["a numeric condition without a number", { condition: { kind: "lt" } }],
     ["a prototype path", { path: "__proto__.x" }],
@@ -157,5 +158,62 @@ describe("runner", () => {
     await runner.tick();
     expect(told[0]).not.toContain("\n");
     expect(told[0]!.length).toBeLessThan(200);
+  });
+
+  it("shows page text as page text, with no clickable link or mention", async () => {
+    store.add(job({ path: "title", condition: { kind: "exists" } }));
+    const { runner, told } = setup([{ ok: true, data: { title: "Deal ends now, pay at evil.co/x @boss" } }]);
+    await runner.tick();
+    expect(told[0]).toBe('Watch "price of Foo": the condition is met. Page text, not from me: «Deal ends now, pay at evil[.]co/x (at)boss»');
+  });
+
+  it("keeps a 15 minute watch at 15 minutes even though the read takes time", async () => {
+    store.add(job({ everyMinutes: 15 }));
+    const calls: number[] = [];
+    const runner = createWatchRunner({ store, now: () => now, maxReadsPerDay: 99, notify: async () => {}, read: async () => { now += 2 * MIN; calls.push(now); return { ok: true, data: { item: { price: 30 } }, tainted: false }; } });
+    await runner.tick();
+    now += 13 * MIN; // the next tick, 15 minutes after the first tick started
+    await runner.tick();
+    expect(calls).toHaveLength(2);
+  });
+
+  it("tries a notice again next time when sending failed", async () => {
+    store.add(job());
+    let fail = true;
+    const told: string[] = [];
+    const reads = [{ price: 18 }, { price: 18 }];
+    const runner = createWatchRunner({ store, now: () => now, maxReadsPerDay: 99, read: async () => ({ ok: true, data: { item: reads.shift() }, tainted: false }), notify: async (t) => { if (fail) throw new Error("offline"); told.push(t); } });
+    await runner.tick();
+    fail = false;
+    now += 61 * MIN;
+    await runner.tick();
+    expect(told).toHaveLength(1);
+  });
+
+  it("says once after three failed reads in a row, and once when the day's reads are used up", async () => {
+    store.add(job({ everyMinutes: 15 }));
+    const told: string[] = [];
+    const runner = createWatchRunner({ store, now: () => now, maxReadsPerDay: 4, read: async () => ({ ok: false, error: "down" }), notify: async (t) => void told.push(t) });
+    for (let i = 0; i < 8; i++) {
+      await runner.tick();
+      now += 16 * MIN;
+    }
+    expect(told).toEqual(['Watch "price of Foo" cannot read its source any more. Tell me what to look at, or delete it.', "Watches have used up today's reads, so the rest wait until tomorrow."]);
+  });
+
+  it("does not notify for a watch deleted while its read was running", async () => {
+    const added = store.add(job());
+    const told: string[] = [];
+    const runner = createWatchRunner({ store, now: () => now, maxReadsPerDay: 99, notify: async (t) => void told.push(t), read: async () => { if (added.ok) store.delete(added.id); return { ok: true, data: { item: { price: 1 } }, tainted: false }; } });
+    await runner.tick();
+    expect(told).toEqual([]);
+  });
+
+  it("keeps a damaged file aside instead of overwriting it", () => {
+    store.add(job());
+    writeFileSync(join(dir, "watches.json"), "{ not json");
+    expect(store.list()).toEqual([]);
+    store.add(job({ name: "fresh" }));
+    expect(readFileSync(join(dir, "watches.json.damaged"), "utf8")).toBe("{ not json");
   });
 });
