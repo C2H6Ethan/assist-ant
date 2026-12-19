@@ -4,6 +4,8 @@
   "title": "Home Assistant (lights and switches)",
   "name": "Home Assistant",
   "summary": "Turn lights and switches on and off.",
+  "keyHelp": "In Home Assistant, open your profile, then Security. Under Long-lived access tokens, create one and copy it.",
+  "exampleAddress": "http://192.168.1.20:8123",
   "secrets": [
     "token"
   ],

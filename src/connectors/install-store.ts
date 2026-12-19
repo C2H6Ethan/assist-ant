@@ -21,6 +21,8 @@ export interface CatalogueEntry {
   /** The short name, such as "Sonarr". */
   name: string;
   summary: string;
+  keyHelp: string;
+  exampleAddress: string;
   manifest: Manifest;
 }
 
@@ -63,7 +65,7 @@ function loadCatalogue(dir: string): CatalogueEntry[] {
     .flatMap((name) => {
       try {
         const parsed = parseManifest(JSON.parse(readFileSync(join(dir, name), "utf8")));
-        return parsed.ok && `${parsed.manifest.id}.json` === name ? [{ id: parsed.manifest.id, name: parsed.manifest.name ?? parsed.manifest.title, summary: parsed.manifest.summary ?? "", manifest: parsed.manifest }] : [];
+        return parsed.ok && `${parsed.manifest.id}.json` === name ? [{ id: parsed.manifest.id, name: parsed.manifest.name ?? parsed.manifest.title, summary: parsed.manifest.summary ?? "", keyHelp: parsed.manifest.keyHelp ?? "Copy the key from the app's settings.", exampleAddress: parsed.manifest.exampleAddress ?? "http://192.168.1.20:8080", manifest: parsed.manifest }] : [];
       } catch {
         return [];
       }
@@ -124,10 +126,12 @@ export function createInstallStore(deps: InstallStoreDeps): InstallStore {
 
     add(record) {
       if (!ID.test(record.id) || !known.has(record.id)) return { ok: false, error: "That app is not in the catalogue." };
-      if (pinnedIds.has(record.id) || find(record.id)) return { ok: false, error: "That app is already added." };
+      const existing = find(record.id);
+      // An app that was turned off can be turned on again, with the address the owner checked this time.
+      if (pinnedIds.has(record.id) || (existing && existing.enabled)) return { ok: false, error: "That app is already added." };
       const problem = problemWith(record);
       if (problem) return { ok: false, error: problem };
-      save([...records, { id: record.id, baseUrl: record.baseUrl, network: record.network, ...(record.allowedAddresses ? { allowedAddresses: record.allowedAddresses } : {}), ...(record.timeoutMs ? { timeoutMs: record.timeoutMs } : {}), enabled: record.enabled }]);
+      save([...records.filter((r) => r.id !== record.id), { id: record.id, baseUrl: record.baseUrl, network: record.network, ...(record.allowedAddresses ? { allowedAddresses: record.allowedAddresses } : {}), ...(record.timeoutMs ? { timeoutMs: record.timeoutMs } : {}), enabled: record.enabled }]);
       return { ok: true };
     },
 

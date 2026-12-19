@@ -63,6 +63,16 @@ describe("install store", () => {
     expect(store.installs()).toHaveLength(1);
   });
 
+  it("turning on again after turning off replaces the old record", () => {
+    const { make } = rig();
+    const store = make();
+    store.add(SONARR);
+    store.setEnabled("sonarr", false);
+    expect(store.add({ ...SONARR, baseUrl: "http://192.168.1.22:8989", allowedAddresses: ["192.168.1.22"] })).toEqual({ ok: true });
+    expect(store.records()).toHaveLength(1);
+    expect(store.installs()[0]?.baseUrl).toBe("http://192.168.1.22:8989");
+  });
+
   it("changes the address, and checks it with the same rules", () => {
     const { make } = rig();
     const store = make();

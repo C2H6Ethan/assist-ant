@@ -4,6 +4,8 @@
   "title": "Docker host control (containers and stacks)",
   "name": "Docker",
   "summary": "Restart or update the apps on the AssistAnt computer.",
+  "keyHelp": "This is the runner secret from the AssistAnt install guide.",
+  "exampleAddress": "http://172.28.0.2:8080",
   "secrets": [
     "runnerSecret"
   ],

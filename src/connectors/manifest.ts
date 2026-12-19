@@ -110,6 +110,9 @@ export const manifestSchema = z.strictObject({
   /** The short name and one plain sentence the Dashboard shows when the owner picks an app. */
   name: z.string().min(1).max(30).optional(),
   summary: z.string().min(1).max(120).optional(),
+  /** Where in the app to find the key, and an example of its address: shown on the set-up page. */
+  keyHelp: z.string().min(1).max(200).optional(),
+  exampleAddress: z.string().min(1).max(80).optional(),
   /** Secret names this connector needs. Each is bound to the connector's host only. */
   secrets: z.array(secretName),
   auth,
