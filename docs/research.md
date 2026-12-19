@@ -476,3 +476,7 @@ Own judgement and the owner's answers of 2026-12-19, no external source. Choices
 ### Who writes connector notes
 
 Own judgement and the owner's answers of 2026-12-19, no external source. A model writes short tips from calls (values sent, the failure as code words it, the shape of the answer) and a second model with no tools checks them. Rejected: tips written only by code (learns too little); the writer reading service answers (a planted tip would come back every time, and look-ups run without asking). The check is a help, not a guarantee: tips also count as outside text, so they open no gate.
+
+## Showing replies
+
+Own judgement, no external source. The Talk page renders paragraphs, lists, headings, bold and code with a short function that escapes first; links stay text. Rejected: a markdown library (more than is needed, and its HTML output would need sanitising) and telling the model to write plain text (lists read badly).

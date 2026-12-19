@@ -230,7 +230,8 @@ export async function createApp(options: AppOptions): Promise<App> {
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
       ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context, ...(config.web ? { web: { enabled: () => webHealth.status().enabled, holdsPersonalData: (text: string) => holdsPersonalData(text, facts) } } : {}) }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
-      ...createWebTools({ queue: webTasks, facts, session, audit, proposer, origin: () => context, enabled: () => webHealth.status().enabled, waiting: () => confirmation.current() !== undefined }),
+      // Without the browser there is no web task, so the assistant is not offered one.
+      ...(config.web ? createWebTools({ queue: webTasks, facts, session, audit, proposer, origin: () => context, enabled: () => webHealth.status().enabled, waiting: () => confirmation.current() !== undefined }) : []),
     ],
     audit,
     workDir: join(dataDir, "agent"),
