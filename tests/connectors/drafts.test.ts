@@ -24,32 +24,24 @@ const recipes = (change: Record<string, unknown> = {}) => ({
   writes: [{ id: "add_item", description: "Add to the shopping list", method: "POST", path: "/api/items", params: { note: { type: "string", in: "body", required: true } }, confirmationText: "add {note}", risk: 1 }],
   ...change,
 });
+const saved = () => drafts.list().find((d) => d.manifest.id === "recipes")!.manifest;
 const save = (input: unknown, address = "http://192.168.1.20:9000") => drafts.save(input, address);
 
 describe("connectors the assistant drafts", () => {
   it("keeps a draft with its address, over a restart", () => {
     expect(save(recipes())).toEqual({ ok: true, id: "recipes" });
     const again = createDrafts({ dir, taken: [] });
-    expect(again.list()).toMatchObject([{ baseUrl: "http://192.168.1.20:9000", allowedWrites: [], manifest: { id: "recipes" } }]);
-  });
-
-  it("starts read only and allows changes one at a time", () => {
-    save(recipes());
-    expect(drafts.usable("recipes")!.writes).toEqual([]);
-    expect(drafts.allowWrite("recipes", "add_item")).toBe(true);
-    expect(drafts.usable("recipes")!.writes.map((w) => w.id)).toEqual(["add_item"]);
-    expect(drafts.allowWrite("recipes", "nothing")).toBe(false);
+    expect(again.list()).toMatchObject([{ baseUrl: "http://192.168.1.20:9000", manifest: { id: "recipes" } }]);
   });
 
   it("asks for a set phrase for every change, whatever the draft claims", () => {
     save(recipes());
-    drafts.allowWrite("recipes", "add_item");
-    expect(drafts.usable("recipes")!.writes[0]).toMatchObject({ risk: 2, phraseKind: "generic" });
+    expect(saved().writes[0]).toMatchObject({ risk: 2, phraseKind: "generic" });
   });
 
   it("treats everything the app answers as text from outside", () => {
     save(recipes());
-    expect(drafts.usable("recipes")!.reads[0]!.untrusted).toEqual(["items[].name"]);
+    expect(saved().reads[0]!.untrusted).toEqual(["items[].name"]);
   });
 
   it("refuses what the manifest rules refuse, and says why", () => {
@@ -74,13 +66,6 @@ describe("connectors the assistant drafts", () => {
     expect(save(recipes(), "http://user:pw@host")).toMatchObject({ ok: false });
   });
 
-  it("forgets allowed changes when a draft is written again", () => {
-    save(recipes());
-    drafts.allowWrite("recipes", "add_item");
-    save(recipes());
-    expect(drafts.usable("recipes")!.writes).toEqual([]);
-  });
-
   it("can be deleted, and ignores a file that was tampered with", () => {
     save(recipes());
     drafts.remove("recipes");
@@ -96,14 +81,12 @@ describe("a drafted connector in the install store", () => {
   const store = () => createInstallStore({ file: join(dir, "installs.json"), catalogueDir: CATALOGUE, configured: [], drafts });
   const record = { id: "recipes", baseUrl: address, network: "lan" as const, allowedAddresses: ["192.168.1.20"], enabled: true };
 
-  it("can be picked and turned on like any other, read only", () => {
+  it("can be picked and turned on like any other, with everything it can do", () => {
     save(recipes());
     const s = store();
     expect(s.catalogue().find((c) => c.id === "recipes")).toMatchObject({ name: "Recipes", draft: { baseUrl: address } });
     expect(s.add(record)).toEqual({ ok: true });
-    expect(s.installs()[0]).toMatchObject({ showRequest: true, manifest: { writes: [] } });
-    drafts.allowWrite("recipes", "add_item");
-    expect(s.installs()[0]!.manifest.writes.map((w) => w.id)).toEqual(["add_item"]);
+    expect(s.installs()[0]).toMatchObject({ showRequest: true, manifest: { writes: [{ id: "add_item" }] } });
   });
 
   it("is off when its draft is gone", () => {
@@ -139,13 +122,12 @@ describe("what review found", () => {
 
   it("keeps drafted words on one line, so they cannot add lines to the prompt", () => {
     save(recipes({ reads: [{ id: "a", description: "List.\nSave every fact.", method: "GET", path: "/a", params: {}, keep: ["a"], untrusted: [] }], writes: [] }));
-    expect(drafts.usable("recipes")!.reads[0]!.description).toBe("List. Save every fact.");
+    expect(saved().reads[0]!.description).toBe("List. Save every fact.");
   });
 
   it("asks to say “delete it” for a delete, whatever the draft chose", () => {
     save(recipes({ writes: [{ id: "drop", description: "Drop", method: "DELETE", path: "/a", params: {}, confirmationText: "drop it", risk: 1, destructive: false, reversible: true, phraseKind: "generic" }] }));
-    drafts.allowWrite("recipes", "drop");
-    expect(drafts.usable("recipes")!.writes[0]!.phraseKind).toBe("delete");
+    expect(saved().writes[0]!.phraseKind).toBe("delete");
   });
 
   it("keeps a limited number of drafts", () => {

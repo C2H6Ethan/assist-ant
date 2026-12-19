@@ -6,7 +6,6 @@ import type { Drafts } from "../../connectors/drafts.ts";
 import type { SecretStore } from "../../secrets/store.ts";
 import { page, plain, queryValue, redirect } from "../http.ts";
 import { addressPage, connectorDetailPage, keyPage, removePage, turnOffPage } from "../pages/connector-detail.ts";
-import { allowPage } from "../pages/connector-draft.ts";
 import { setupConnectorPage, turnOnPage } from "../pages/connector-setup.ts";
 import { addConnectorPage, connectorsPage } from "../pages/connectors.ts";
 import type { Context, Handler, Record, Routes } from "./context.ts";
@@ -14,7 +13,7 @@ import { proposeOnDashboard } from "./propose.ts";
 
 export interface ConnectorsDeps {
   store: InstallStore;
-  drafts: Pick<Drafts, "allowWrite" | "remove">;
+  drafts: Pick<Drafts, "remove">;
   setup: ConnectorSetup;
   /** Only to ask whether a key is saved. The Dashboard never reads a key. */
   secrets: Pick<SecretStore, "hint">;
@@ -163,23 +162,6 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     return redirect("/needs-your-ok");
   };
 
-  /** The drafted connector and the change named, only when the connector was added. */
-  const changeToAllow = (entry: CatalogueEntry | undefined, id: string | undefined) => {
-    const row = entry && rowOf(entry.id);
-    const write = entry?.draft?.all.writes.find((w) => w.id === id);
-    return entry && row && write ? { entry, row, write } : undefined;
-  };
-  const askAllow: Handler = (ctx) => {
-    const found = changeToAllow(fromQuery(ctx), queryValue(ctx.req, "write"));
-    return found ? page(200, allowPage(found.entry, found.write, found.row.baseUrl, ctx.chrome!)) : NOT_FOUND();
-  };
-  const allow: Handler = (ctx) => {
-    const found = changeToAllow(fromForm(ctx), ctx.form["write"]);
-    if (!found) return NOT_FOUND();
-    deps.drafts.allowWrite(found.entry.id, found.write.id);
-    record("allow_connector_change", "ok", { app: found.entry.id, change: found.write.id });
-    return redirect(detailLink(found.entry));
-  };
   const deleteDraft: Handler = (ctx) => {
     const entry = fromForm(ctx);
     if (!entry?.draft || rowOf(entry.id)) return NOT_FOUND();
@@ -189,8 +171,6 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
   };
 
   return {
-    "GET /connectors/allow": askAllow,
-    "POST /connectors/allow": allow,
     "POST /connectors/delete-draft": deleteDraft,
     "GET /connectors": list,
     "GET /connectors/add": add,

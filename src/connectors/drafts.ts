@@ -9,17 +9,12 @@ import { parseManifest, type Manifest } from "./manifest.ts";
 export interface Draft {
   manifest: Manifest;
   baseUrl: string;
-  /** The changes the owner has allowed, one at a time. */
-  allowedWrites: string[];
 }
 
 export interface Drafts {
-  /** Saves a draft, replacing one with the same id. Allowed changes start over. */
+  /** Saves a draft, replacing one with the same id. */
   save(manifest: unknown, baseUrl: string): { ok: true; id: string } | { ok: false; errors: string[] };
   list(): Draft[];
-  /** The connector as it may be used: only the changes the owner allowed. */
-  usable(id: string): Manifest | undefined;
-  allowWrite(id: string, write: string): boolean;
   remove(id: string): void;
 }
 
@@ -73,8 +68,7 @@ export function createDrafts(deps: DraftsDeps): Drafts {
       const stored = JSON.parse(readFileSync(join(deps.dir, name), "utf8")) as Partial<Draft>;
       const checked = problems(stored.manifest, String(stored.baseUrl), taken);
       if ("errors" in checked || `${checked.manifest.id}.json` !== name) return [];
-      const allowed = Array.isArray(stored.allowedWrites) ? stored.allowedWrites.filter((w) => checked.manifest.writes.some((x) => x.id === w)) : [];
-      return [{ manifest: checked.manifest, baseUrl: String(stored.baseUrl), allowedWrites: allowed }];
+      return [{ manifest: checked.manifest, baseUrl: String(stored.baseUrl) }];
     } catch {
       return [];
     }
@@ -98,20 +92,10 @@ export function createDrafts(deps: DraftsDeps): Drafts {
       if ("errors" in checked) return { ok: false, errors: checked.errors };
       if (deps.inUse?.(checked.manifest.id)) return { ok: false, errors: [`"${checked.manifest.id}" is already added or waiting for approval. The owner removes it first, on the Dashboard`] };
       if (!drafts.has(checked.manifest.id) && drafts.size >= MAX_DRAFTS) return { ok: false, errors: [`there are already ${MAX_DRAFTS} drafts. The owner deletes one first, on the Dashboard`] };
-      keep({ manifest: checked.manifest, baseUrl, allowedWrites: [] });
+      keep({ manifest: checked.manifest, baseUrl });
       return { ok: true, id: checked.manifest.id };
     },
     list: () => [...drafts.values()],
-    usable(id) {
-      const draft = drafts.get(id);
-      return draft && { ...draft.manifest, writes: draft.manifest.writes.filter((w) => draft.allowedWrites.includes(w.id)) };
-    },
-    allowWrite(id, write) {
-      const draft = drafts.get(id);
-      if (!draft?.manifest.writes.some((w) => w.id === write)) return false;
-      keep({ ...draft, allowedWrites: [...new Set([...draft.allowedWrites, write])] });
-      return true;
-    },
     remove(id) {
       if (!drafts.delete(id)) return;
       rmSync(file(id), { force: true });

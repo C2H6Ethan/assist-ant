@@ -1163,7 +1163,7 @@ describe("dashboard: connectors the assistant drafted", () => {
     const { get } = await open();
     expect(await get("/connectors/add")).toContain("Written by AssistAnt");
     const page = await get("/connectors/setup?app=weather");
-    for (const text of ["It can be wrong", "GET /v1/forecast", "POST /v1/reports", "Off", "https://api.example.com", "Delete draft"]) expect(page, text).toContain(text);
+    for (const text of ["It can be wrong", "GET /v1/forecast", "POST /v1/reports", "do it", "https://api.example.com", "Delete draft"]) expect(page, text).toContain(text);
     expect(page).not.toContain("<b>weather</b>");
   });
 
@@ -1180,21 +1180,10 @@ describe("dashboard: connectors the assistant drafted", () => {
     expect(drafts.list()).toHaveLength(1);
   });
 
-  it("allows one change at a time, after asking", async () => {
-    const { get, post, drafts, turnOnDirectly } = await open();
+  it("shows on its page what it can do, changes included", async () => {
+    const { get, turnOnDirectly } = await open();
     turnOnDirectly();
-    expect(await get("/connectors/detail?app=weather")).toContain("/connectors/allow?app=weather&amp;write=report");
-    expect(await get("/connectors/allow?app=weather&write=report")).toContain("POST /v1/reports");
-    expect(drafts.usable("weather")!.writes).toEqual([]);
-    await post("/connectors/allow", { app: "weather", write: "report" });
-    expect(drafts.usable("weather")!.writes.map((w) => w.id)).toEqual(["report"]);
-  });
-
-  it("has nothing to allow on a connector that comes with the project, or one that is not added", async () => {
-    const { go, post, drafts } = await open();
-    expect((await post("/connectors/allow", { app: "weather", write: "report" })).status).toBe(404);
-    expect((await post("/connectors/allow", { app: "sonarr", write: "x" })).status).toBe(404);
-    expect((await go("/connectors/allow?app=weather&write=report")).status).toBe(303);
-    expect(drafts.usable("weather")!.writes).toEqual([]);
+    const page = await get("/connectors/detail?app=weather");
+    for (const text of ["Written by AssistAnt", "POST /v1/reports", "do it"]) expect(page, text).toContain(text);
   });
 });

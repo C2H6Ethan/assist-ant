@@ -2,7 +2,7 @@ import { abilitiesOf } from "../../connectors/abilities.ts";
 import type { CheckResult } from "../../connectors/check.ts";
 import type { CatalogueEntry, InstallRow } from "../../connectors/install-store.ts";
 import { appPage, esc, field, postForm, type Chrome } from "../html.ts";
-import { allowLinks, draftRequests } from "./connector-draft.ts";
+import { draftRequests } from "./connector-draft.ts";
 import { notice, pageHead, rowList, section, type Row } from "./layout.ts";
 
 const RESULT_TEXT: Record<string, string> = { key_saved: "Key saved. The app is working again." };
@@ -51,7 +51,7 @@ ${pageHead(entry.name, entry.summary)}
 ${done}
 ${rowList(rows)}
 ${actions}
-${entry.draft ? section("What it can do", "", `${draftRequests(entry, entry.draft)}${row.enabled ? allowLinks(entry, entry.draft) : ""}`) : section("What it can do", "", rowList(abilitiesOf(entry.manifest).map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) }))))}`,
+${entry.draft ? section("What it can do", "", draftRequests(entry)) : section("What it can do", "", rowList(abilitiesOf(entry.manifest).map((a) => ({ label: a.text, state: a.how, ...(a.detail ? { hint: a.detail } : {}) }))))}`,
   );
 }
 

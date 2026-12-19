@@ -28,7 +28,7 @@ export function setupConnectorPage(entry: CatalogueEntry, values: SetupValues, c
     `${back}
 ${pageHead(`Set up ${entry.name}`, "AssistAnt checks both before anything is turned on.")}
 ${other}
-${entry.draft ? draftWarning(entry, entry.draft) : ""}
+${entry.draft ? draftWarning(entry, entry.draft.baseUrl) : ""}
 ${postForm("/connectors/setup", chrome.csrf, fields, { label: "Check and continue" })}
 <p class="after"><a href="/connectors/add">Cancel</a></p>
 ${entry.draft ? deleteDraftForm(entry, chrome) : ""}`,

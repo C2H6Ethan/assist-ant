@@ -28,8 +28,8 @@ export interface CatalogueEntry {
   keyHelp: string;
   exampleAddress: string;
   manifest: Manifest;
-  /** Set when the assistant drafted it: the address the owner named, and every change it could be allowed to make. */
-  draft?: { baseUrl: string; all: Manifest; allowedWrites: string[] };
+  /** Set when the assistant drafted it: the address it was drafted for. */
+  draft?: { baseUrl: string };
 }
 
 export interface InstallRow extends InstallRecord {
@@ -103,7 +103,7 @@ function problemWith(record: Pick<InstallRecord, "baseUrl" | "network" | "allowe
 export function createInstallStore(deps: InstallStoreDeps): InstallStore {
   const shipped = loadCatalogue(deps.catalogueDir);
   const drafted = (): CatalogueEntry[] =>
-    (deps.drafts?.list() ?? []).map((d) => ({ ...entryOf(deps.drafts!.usable(d.manifest.id)!), draft: { baseUrl: d.baseUrl, all: d.manifest, allowedWrites: d.allowedWrites } }));
+    (deps.drafts?.list() ?? []).map((d) => ({ ...entryOf(d.manifest), draft: { baseUrl: d.baseUrl } }));
   const catalogue = (): CatalogueEntry[] => [...shipped, ...drafted()];
   const known = (id: string): CatalogueEntry | undefined => catalogue().find((entry) => entry.id === id);
   const pinnedIds = new Set(deps.configured.map((i) => i.manifest.id));

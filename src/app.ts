@@ -77,7 +77,7 @@ export interface App {
   backups: BackupStore;
   strict: StrictMode;
   /** What the Dashboard needs to add, check, change and remove apps. */
-  connectors: { store: InstallStore; drafts: Pick<Drafts, "allowWrite" | "remove">; setup: ConnectorSetup; secrets: Pick<SecretStore, "hint"> };
+  connectors: { store: InstallStore; drafts: Pick<Drafts, "remove">; setup: ConnectorSetup; secrets: Pick<SecretStore, "hint"> };
   autoBackup: AutoBackupSwitch;
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -352,7 +352,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     backups,
     strict,
     autoBackup: autoBackupSwitch,
-    connectors: { store: installStore, drafts: { remove: drafts.remove, allowWrite: (id, write) => { const done = drafts.allowWrite(id, write); prompt = buildPrompt(); return done; } }, setup: createConnectorSetup({ store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
+    connectors: { store: installStore, drafts, setup: createConnectorSetup({ store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
     views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, backups, confirmation, dataDir, now: Date.now }),
   };
 }
