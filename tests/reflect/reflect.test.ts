@@ -98,8 +98,15 @@ describe("reflection tools", () => {
     const s = setup();
     s.reflection.begin(now - 24 * HOUR);
     await s.tools["reflect_save_skill"]!.handler(skill([s.owner]));
-    expect((await s.tools["reflect_delete_skill"]!.handler({ name: "add-show-720p", evidence: [s.read] })).isError).toBe(false);
+    expect((await s.tools["reflect_delete_skill"]!.handler({ name: "add-show-720p", evidence: [s.owner, s.read] })).isError).toBe(false);
     expect(Object.keys(s.tools).sort()).toEqual(["reflect_delete_skill", "reflect_save_skill"]);
+  });
+
+  it("refuses a change that cites only read results, with no owner entry", async () => {
+    const s = setup();
+    s.reflection.begin(now - 24 * HOUR);
+    expect((await s.tools["reflect_save_skill"]!.handler(skill([s.read]))).isError).toBe(true);
+    expect(skills.list()).toEqual([]);
   });
 
   it("refuses outside a run", async () => {
@@ -115,6 +122,27 @@ describe("running a reflection", () => {
       if (hold) await Promise.race([hold, new Promise((r) => req.signal.addEventListener("abort", () => r(undefined)))]);
       return { text: "ok", sessionId: "s" };
     },
+  });
+
+  it("tells the owner by code what changed, and refuses changes once stopped", async () => {
+    const owner = day.record({ kind: "owner", text: "always add shows in 720p" })!;
+    const told: string[] = [];
+    const reflection = createReflection({ skills, day, audit: createAuditLog(join(dir, "a.jsonl")), now: () => now, maxChanges: 5, notify: async (t) => void told.push(t) });
+    const save = reflection.tools[0]!;
+    const controller = new AbortController();
+    const runner: AgentRunner = {
+      async run() {
+        const first = await save.handler({ name: "add-show-720p", description: "Add a show in 720p", body: "Pick 720p.", evidence: [owner] });
+        controller.abort();
+        const second = await save.handler({ name: "other-skill", description: "Other", body: "Other.", evidence: [owner] });
+        expect(first.isError).toBe(false);
+        expect(second.isError).toBe(true);
+        return { text: "ok", sessionId: "s" };
+      },
+    };
+    expect(await reflection.run(runner, controller.signal)).toBe("aborted");
+    expect(told).toEqual(['Overnight I learned add-show-720p. Say "undo that" to take the last one back; /skills lists them.']);
+    expect(skills.list().map((s) => s.name)).toEqual(["add-show-720p"]);
   });
 
   it("skips when the day had nothing to learn from", async () => {

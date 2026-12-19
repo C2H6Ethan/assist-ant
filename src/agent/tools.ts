@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { AuditLog } from "../audit/log.ts";
 import type { Proposer, Where } from "../confirm/proposer.ts";
 import { ok, recordOrRefuse, refuse, WAITING } from "./tool-output.ts";
+import { structuredOnly } from "../reflect/structured.ts";
 import type { DayLog } from "../reflect/day-log.ts";
 import type { PackEngine } from "../packs/engine.ts";
 
@@ -78,10 +79,11 @@ export function packReadTool({ engine, session, audit, dayLog }: PackReadDeps): 
       if (!result.ok) return { text: result.error, isError: true };
       if (result.tainted) session.tainted = true;
       else session.evidence.add(result.evidence);
+      // The night job sees the shape of a read, never its free text, and nothing at all from a conversation that read outside text.
       dayLog?.record(
-        result.tainted
+        result.tainted || session.tainted
           ? { kind: "read_untrusted", text: `${pack}.${op} (outside text left out)` }
-          : { kind: "read", text: `${pack}.${op} ${JSON.stringify(params)} -> ${JSON.stringify(result.data)}` },
+          : { kind: "read", text: `${pack}.${op} ${JSON.stringify(Object.keys(params))} -> ${JSON.stringify(structuredOnly(result.data))}` },
       );
       return { text: JSON.stringify({ evidence: result.evidence, data: result.data }), isError: false };
     },

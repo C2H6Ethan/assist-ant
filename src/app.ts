@@ -45,6 +45,8 @@ export interface App {
 }
 
 /** Puts the parts together: Telegram, the core, the agent, the pack engine, secrets and the audit log. */
+/** The night job may change at most this many skills a night (a safety cap). */
+const MAX_NIGHT_CHANGES = 5;
 const JOB_TICK_MS = 15 * 60_000; // how often the digest and the night job check whether it is their time
 
 export async function createApp(options: AppOptions): Promise<App> {
@@ -114,7 +116,8 @@ export async function createApp(options: AppOptions): Promise<App> {
     // The origin and the words belong to the request that is running, not to whatever message arrived last.
     onRequestStart: (msg) => {
       nightly.abort(); // an owner request always wins over the night job
-      dayLog.record({ kind: "owner", text: msg.text });
+      // Only the owner's typed words count as evidence at night; anything spoken could be a guest or the TV.
+      dayLog.record(msg.channel === "telegram" ? { kind: "owner", text: msg.text } : { kind: "read_untrusted", text: "a spoken request (words left out)" });
       context = { origin: originOf(msg.channel), ...(msg.room ? { room: msg.room } : {}) };
       session.ownerMessage = msg.text;
     },
@@ -135,7 +138,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     },
   });
 
-  const reflection = createReflection({ skills, day: dayLog, audit, now: Date.now, maxChanges: 5 });
+  const reflection = createReflection({ skills, day: dayLog, audit, now: Date.now, maxChanges: MAX_NIGHT_CHANGES, notify: (text) => telegram.send({ kind: "digest", text }) });
   const reflectRunner = createClaudeAgentRunner({
     model: config.models.reflect,
     maxTurns: config.limits.maxTurnsReflect,

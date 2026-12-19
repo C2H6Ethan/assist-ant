@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createAuditLog } from "../../src/audit/log.ts";
 import { createSession, createToolGate, packReadTool } from "../../src/agent/tools.ts";
+import { createDayLog } from "../../src/reflect/day-log.ts";
 import { API_KEY, json, setup } from "../packs/engine-kit.ts";
 
 const auditFile = () => join(mkdtempSync(join(tmpdir(), "audit-")), "audit.jsonl");
@@ -91,5 +92,22 @@ describe("tool gate", () => {
   it("still denies a tool when the audit line cannot be written", async () => {
     const gate = createToolGate(["mcp__nas__pack_read"], createAuditLog(unwritableAuditPath()));
     expect((await gate(input("Bash"))).decision).toBe("deny");
+  });
+});
+
+describe("pack_read and the night log", () => {
+  it("logs the shape of a read without free text, and nothing once the conversation read outside text", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "daylog-"));
+    const dayLog = createDayLog(join(dir, "daylog.jsonl"));
+    const { engine } = setup();
+    const session = createSession();
+    const tool = packReadTool({ engine, session, audit: createAuditLog(join(dir, "audit.jsonl")), dayLog });
+    await tool.handler({ pack: "notes", op: "get_note", params: { id: 7 } });
+    const first = dayLog.since(0).at(-1);
+    expect(first?.kind).toBe("read");
+    expect(first?.text).toBe('notes.get_note ["id"] -> {"id":7,"title":"Groceries"}');
+    session.tainted = true;
+    await tool.handler({ pack: "notes", op: "get_note", params: { id: 7 } });
+    expect(dayLog.since(0).at(-1)).toMatchObject({ kind: "read_untrusted", text: "notes.get_note (outside text left out)" });
   });
 });
