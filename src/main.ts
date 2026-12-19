@@ -10,7 +10,7 @@ function beat(): void {
 }
 beat();
 setInterval(beat, 30_000);
-console.log(`nas-assistant running (time zone ${config.timeZone})`);
+console.log(`assist-ant running (time zone ${config.timeZone})`);
 
 /** Read a secret from a file whose path is in an environment variable. Never printed. */
 function secretFromFile(variable: string): string | undefined {

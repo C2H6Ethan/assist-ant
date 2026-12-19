@@ -11,7 +11,7 @@ const SECRET = "runner-secret-0123456789";
 const containers: ContainerInfo[] = [
   { id: "c1000000000", name: "sonarr", image: "sonarr", state: "running", status: "Up", project: "media-center", service: "sonarr" },
   { id: "c2000000000", name: "media-center-radarr-1", image: "radarr", state: "running", status: "Up", project: "media-center", service: "radarr" },
-  { id: "c3000000000", name: "nas-assistant", image: "me", state: "running", status: "Up", project: "assistant", service: "core" },
+  { id: "c3000000000", name: "assist-ant", image: "me", state: "running", status: "Up", project: "assistant", service: "core" },
   { id: "c4000000000", name: "loner", image: "alpine", state: "running", status: "Up" },
 ];
 
@@ -65,8 +65,8 @@ describe("restart a container", () => {
   });
 
   it("refuses the assistant's own container and stack, without running anything", async () => {
-    expect((await post("/containers/nas-assistant/restart")).status).toBe(403);
-    expect((await post("/containers/nas-assistant/update")).status).toBe(403);
+    expect((await post("/containers/assist-ant/restart")).status).toBe(403);
+    expect((await post("/containers/assist-ant/update")).status).toBe(403);
     expect(calls).toEqual([]);
   });
 

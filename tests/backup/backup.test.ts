@@ -62,7 +62,7 @@ describe("backup", () => {
     ["an unknown file", "run.sh"],
   ])("refuses a backup file holding %s", (_name, rel) => {
     const bad = join(mkdtempSync(join(tmpdir(), "bk-bad-")), "bad.nasbackup");
-    writeFileSync(bad, gzipSync(JSON.stringify({ format: "nas-assistant-backup", version: 1, createdAt: "x", files: { [rel]: Buffer.from("x").toString("base64") } })));
+    writeFileSync(bad, gzipSync(JSON.stringify({ format: "assist-ant-backup", version: 1, createdAt: "x", files: { [rel]: Buffer.from("x").toString("base64") } })));
     const target = mkdtempSync(join(tmpdir(), "bk-restore-"));
     expect(restoreBackup(bad, target).ok).toBe(false);
     expect(readdirSync(target)).toEqual([]);

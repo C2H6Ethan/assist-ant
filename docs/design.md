@@ -1,4 +1,4 @@
-# Design: nas-assistant
+# Design: assist-ant
 
 Status: fourth draft, 2026-12-19. Terms follow `GLOSSARY.md`. Decisions and sources are in `docs/research.md` (D1 to D26) and `docs/adr/` (0001 to 0017). The third draft added packs (ADR 0011), the panel (ADR 0012), confirmation tiers (ADR 0013) and milestones (D20). The fourth draft turns the project into a platform-neutral harness: the core knows nothing about media or Docker (ADR 0014), it installs natively on a Mac, a PC or a Raspberry Pi as well as on a NAS (ADR 0015), and voice is a set of plug-ins that starts with a browser Talk page (ADR 0016). The first install and test machine is still a UGREEN NAS.
 

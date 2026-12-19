@@ -10,7 +10,7 @@ const SECRET = "runner-secret-0123456789";
 const containers: ContainerInfo[] = [
   { id: "c1000000000", name: "sonarr", image: "lscr.io/linuxserver/sonarr:latest", state: "running", status: "Up 3 days", project: "media-center" },
   { id: "c2000000000", name: "radarr", image: "lscr.io/linuxserver/radarr:latest", state: "exited", status: "Exited (0) 2 hours ago", project: "media-center" },
-  { id: "c3000000000", name: "nas-assistant", image: "nas-assistant:1", state: "running", status: "Up 1 hour", project: "assistant" },
+  { id: "c3000000000", name: "assist-ant", image: "assist-ant:1", state: "running", status: "Up 1 hour", project: "assistant" },
   { id: "c4000000000", name: "loner", image: "alpine", state: "running", status: "Up 5 minutes" },
 ];
 
@@ -57,7 +57,7 @@ describe("GET /containers", () => {
     expect(body).toEqual([
       { name: "sonarr", image: "lscr.io/linuxserver/sonarr:latest", state: "running", status: "Up 3 days", stack: "media-center", assistant: false },
       { name: "radarr", image: "lscr.io/linuxserver/radarr:latest", state: "exited", status: "Exited (0) 2 hours ago", stack: "media-center", assistant: false },
-      { name: "nas-assistant", image: "nas-assistant:1", state: "running", status: "Up 1 hour", stack: "assistant", assistant: true },
+      { name: "assist-ant", image: "assist-ant:1", state: "running", status: "Up 1 hour", stack: "assistant", assistant: true },
       { name: "loner", image: "alpine", state: "running", status: "Up 5 minutes", assistant: false },
     ]);
   });

@@ -5,7 +5,7 @@ import { writeAtomic } from "../storage/atomic-file.ts";
 
 /** A backup of notes and skills is small; a bigger one is refused instead of filling the memory. */
 const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
-const FORMAT = "nas-assistant-backup";
+const FORMAT = "assist-ant-backup";
 
 /** What a backup holds: the owner's notes, learned skills, watches and their histories. Never secrets, the audit log or agent sessions. */
 const INCLUDED: RegExp[] = [

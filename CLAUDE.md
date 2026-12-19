@@ -1,4 +1,4 @@
-# nas-assistant
+# assist-ant
 
 A voice and text assistant harness: the core knows nothing about specific apps; apps are packs. Safety is enforced in code, outside the agent loop.
 

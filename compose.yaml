@@ -10,7 +10,7 @@ services:
     build:
       context: .
       target: core
-    image: ${IMAGE:-nas-assistant:dev}
+    image: ${IMAGE:-assist-ant:dev}
     restart: unless-stopped
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     read_only: true
@@ -53,7 +53,7 @@ services:
     build:
       context: .
       target: runner
-    image: ${RUNNER_IMAGE:-nas-assistant-runner:dev}
+    image: ${RUNNER_IMAGE:-assist-ant-runner:dev}
     restart: unless-stopped
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     group_add: ["${DOCKER_GID:?set DOCKER_GID to the group id of /var/run/docker.sock}"]
