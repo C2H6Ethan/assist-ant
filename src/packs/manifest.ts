@@ -90,6 +90,8 @@ const writeOperation = z.strictObject({
   readback: z.string().min(1).max(300),
   risk: z.union([z.literal(1), z.literal(2)]),
   destructive: z.boolean().optional(),
+  /** A DELETE that can be undone (it keeps the data). Without this, a DELETE must be destructive. */
+  reversible: z.boolean().optional(),
   phraseKind: z.enum(phraseKinds).optional(),
 });
 
@@ -176,9 +178,19 @@ function writeRules(m: Manifest): string[] {
     for (const ph of holders) if (!pathParams.includes(ph)) errors.push(`${where}: {${ph}} has no path parameter`);
     for (const key of pathParams) if (!holders.includes(key)) errors.push(`${where}: path parameter "${key}" is not in the path`);
 
+    const paramNames = new Set(Object.keys(w.params).map((k) => k.toLowerCase()));
     for (const [kind, values] of Object.entries(w.fixed)) {
       for (const key of Object.keys(values ?? {})) {
-        if (Object.hasOwn(w.params, key)) errors.push(`${where}: fixed ${kind} value "${key}" is also a parameter the model could set`);
+        if (paramNames.has(key.toLowerCase())) errors.push(`${where}: fixed ${kind} value "${key}" is also a parameter the model could set`);
+      }
+    }
+    if (w.method === "DELETE") {
+      if (Object.values(w.params).some((p) => p.in === "body") || w.fixed.body) errors.push(`${where}: a DELETE sends no body`);
+      if (!w.destructive && !w.reversible) errors.push(`${where}: a DELETE must be destructive, or marked reversible`);
+    }
+    for (const c of w.checks) {
+      if (c.kind === "fill" && c.intoBody && Object.keys(w.fixed.body ?? {}).some((k) => k.toLowerCase() === c.name.toLowerCase())) {
+        errors.push(`${where}: fill "${c.name}" has the same name as a fixed body value`);
       }
     }
 
@@ -204,6 +216,13 @@ function writeRules(m: Manifest): string[] {
         base !== undefined &&
         (suffix === undefined ? Object.hasOwn(w.params, base) || filled.has(base) : suffix === "label" && labelled.has(base));
       if (!known) errors.push(`${where}: readback names {${ph}}, which does not exist`);
+    }
+    // Everything the model can set must be visible in the readback, directly or through a looked-up name.
+    const shownText = w.readback;
+    for (const key of Object.keys(w.params)) {
+      const direct = new RegExp(`\\{${key}(\\.label)?\\}`).test(shownText);
+      const viaFill = w.checks.some((c) => c.kind === "fill" && shownText.includes(`{${c.name}}`) && Object.values(c.readParams ?? {}).some((t) => t.includes(`{${key}}`)));
+      if (!direct && !viaFill) errors.push(`${where}: parameter "${key}" is not shown in the readback`);
     }
     if (w.destructive && (w.risk !== 2 || !w.phraseKind)) errors.push(`${where}: a destructive write must be risk 2 and name a phrase kind`);
     if (w.risk === 2 && !w.phraseKind) errors.push(`${where}: a risk 2 write must name a phrase kind`);

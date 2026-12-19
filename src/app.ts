@@ -80,7 +80,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     systemPrompt: homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex() }),
     tools: [
       packReadTool({ engine, session, audit }),
-      packProposeTool({ engine, session, audit, proposer: confirmation, origin: () => context }),
+      packProposeTool({ engine, session, audit, proposer: { propose: (input) => confirmation.propose(input) }, origin: () => context }),
     ],
     audit,
     workDir: join(dataDir, "agent"),

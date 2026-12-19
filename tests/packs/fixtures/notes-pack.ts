@@ -30,6 +30,7 @@ export const notesManifest = {
       checks: [{ kind: "fill", name: "noteTitle", read: "get_note", readParams: { id: "{id}" }, path: "title" }],
       readback: "delete the note '{noteTitle}' and keep its attachments",
       risk: 1,
+      reversible: true,
     },
     {
       id: "delete_note_purge",

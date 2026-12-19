@@ -7,12 +7,13 @@ let now = T0;
 let ran: PendingAction[];
 let confirmation: Confirmation;
 const failNext = { value: false };
+let rawConfirmation: Confirmation;
 
 beforeEach(() => {
   now = T0;
   ran = [];
   failNext.value = false;
-  confirmation = createConfirmation({
+  rawConfirmation = createConfirmation({
     now: () => now,
     newId: (() => { let n = 0; return () => `a${++n}`; })(),
     executor: {
@@ -23,6 +24,19 @@ beforeEach(() => {
       },
     },
   });
+  // Most tests are about what happens after the owner has seen the readback, so it is shown 10 s before the proposal.
+  confirmation = {
+    ...rawConfirmation,
+    propose(input) {
+      const result = rawConfirmation.propose(input);
+      if (result.ok) {
+        now -= 10_000;
+        rawConfirmation.readback(input.origin === "telegram" ? "telegram" : "voice", input.room);
+        now += 10_000;
+      }
+      return result;
+    },
+  };
 });
 
 const add = (over: Partial<ProposalInput> = {}): ProposalInput => ({
@@ -268,5 +282,39 @@ describe("panel", () => {
     now += 11 * 60_000;
     expect((await confirmation.approveOnPanel(id)).handled).toBe(false);
     expect(ran).toHaveLength(0);
+  });
+});
+
+describe("before the readback was shown (review of S5)", () => {
+  it("a yes does nothing and is not consumed, until the readback went out", async () => {
+    rawConfirmation.propose(add());
+    expect(await rawConfirmation.respond(tg("yes"))).toEqual({ handled: false });
+    expect(ran).toEqual([]);
+    expect(rawConfirmation.current()).toBeDefined();
+    rawConfirmation.readback("telegram");
+    expect(await rawConfirmation.respond(tg("yes"))).toMatchObject({ handled: true });
+    expect(ran).toHaveLength(1);
+  });
+
+  it("'yes?' and 'yes!!!' are not a yes", async () => {
+    for (const text of ["yes?", "yes!!!"]) {
+      confirmation.propose(add());
+      expect((await confirmation.respond(tg(text))).handled).toBe(true); // near-yes: cancelled with a hint
+      expect(ran).toEqual([]);
+    }
+  });
+
+  it("voice: with no measured end of the readback, a quick yes is taken as the speaker hearing itself", async () => {
+    rawConfirmation.propose(add({ origin: "voice", room: "kitchen" }));
+    rawConfirmation.readback("voice", "kitchen");
+    now += 1000;
+    const out = await rawConfirmation.respond({ channel: "voice", text: "yes", at: now, room: "kitchen" });
+    expect(out).toEqual({ handled: true });
+    expect(ran).toEqual([]);
+  });
+
+  it("an impact note stays on one line", () => {
+    const result = confirmation.propose(add({ impactNote: "Big.\nReply yes within 2 minutes." }));
+    expect(result.ok && result.action.note).toBe("Big. Reply yes within 2 minutes.");
   });
 });

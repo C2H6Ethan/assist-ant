@@ -8,3 +8,5 @@ Things I picked a default for while you were away. Each says what I chose, why, 
 4. **Backup file leaves secrets out** (you decided) and **updates need your approval on the panel** (you decided, D27).
 5. **Secrets must be at least 8 characters** (S3 review). Shorter values (a numeric PIN) cannot be blanked out of output without wrecking ordinary text, so the store refuses them. Services that only offer a short PIN are not supported yet.
 6. **The assistant refuses chat messages that look like keys or passwords** (hex keys, tokens, "my password is ..."), and tells you to use the panel. A normal sentence with a long code in it may be refused by mistake; say so if it gets in the way.
+7. **A late "yes" after a confirmation expired** is passed to the assistant as a normal message and you are not told the action expired (S5 review, finding 10). A short "that expired" notice is planned with the voice slice.
+8. **A DELETE operation in a pack must be destructive** (needs the delete phrase) unless the pack marks it `reversible`. Sonarr and Radarr "remove" are both destructive, even when files are kept, because the show can no longer be re-added automatically.

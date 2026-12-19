@@ -121,7 +121,10 @@ export function packProposeTool({ engine, session, audit, proposer, origin }: Pa
         return { text: "The audit log cannot be written, so nothing was done.", isError: true };
       }
       const prepared = await engine.prepareWrite({ pack, op, params });
-      if (!prepared.ok) return { text: prepared.error, isError: true };
+      if (!prepared.ok) {
+        if (prepared.tainted) session.tainted = true; // lookup text reached the model even though the proposal failed
+        return { text: prepared.error, isError: true };
+      }
       if (prepared.prepared.tainted) session.tainted = true;
       const p = prepared.prepared;
       const result = proposer.propose({

@@ -143,21 +143,20 @@ describe("whole app", () => {
     });
     await app.start();
     telegram.push(FakeTelegram.message(OWNER, OWNER, "add a note milk in blue"));
-    await until(() => telegram.sent.length >= 2);
+    await until(() => telegram.sent.length >= 1);
 
     expect(telegram.sent.map((m) => m.text)).toEqual([
-      "I prepared the note.",
       "I will create the note 'Milk' in blue.\nReply yes within 2 minutes.",
     ]);
     expect(seenByNotes.filter((r) => r.method === "POST")).toEqual([]); // nothing changed yet
 
     telegram.push(FakeTelegram.message(999, 999, "yes")); // a stranger
     telegram.push(FakeTelegram.message(OWNER, OWNER, "yes"));
-    await until(() => telegram.sent.length >= 3);
+    await until(() => telegram.sent.length >= 2);
 
     expect(telegram.sent.at(-1)?.text).toBe("Done: create the note 'Milk' in blue.");
     const posts = seenByNotes.filter((r) => r.method === "POST");
     expect(posts).toEqual([{ url: "/api/notes", key: "sk-notes-secret-0001", method: "POST", body: JSON.stringify({ title: "Milk", colorId: 2, source: "assistant" }) }]);
-    expect(claude.turnRequests()).toHaveLength(2); // the "yes" never reached the model
+    expect(claude.turnRequests()).toHaveLength(2); // one turn: the tool call and its final answer; the "yes" never reached the model
   }, 90_000);
 });

@@ -70,7 +70,7 @@ export interface PreparedWrite {
   /** A lookup returned outside text. */
   tainted: boolean;
 }
-export type PrepareResult = { ok: true; prepared: PreparedWrite } | { ok: false; error: string };
+export type PrepareResult = { ok: true; prepared: PreparedWrite } | { ok: false; error: string; tainted?: boolean };
 
 export interface PackEngine {
   read(call: ReadCall): Promise<ReadResult>;
@@ -102,6 +102,7 @@ export interface PackEngineDeps {
   resolve: Resolver;
 }
 
+const READBACK_VALUE_LIMIT = 80;
 const UNTRUSTED_FIELD_LIMIT = 500;
 const RESULT_LIMIT_BYTES = 8192;
 const SECRET_LOOKING_NAME = /key|pass(word|wd|phrase)?$|^pass|pwd|secret|token|credential|authoriz|cookie|session[_-]?(id|key|token)|private|signature/i;
@@ -228,7 +229,7 @@ export function createPackEngine(deps: PackEngineDeps): PackEngine {
           lookupParams[key] = only?.[1] !== undefined ? checked.values[only[1]] : template.replace(/\{([^}]+)\}/g, (_, k: string) => String(checked.values[k]));
         }
         const result = await read({ pack: call.pack, op: check.read, params: lookupParams });
-        if (!result.ok) return { ok: false, error: `could not check ${op.id}: ${result.error}` };
+        if (!result.ok) return { ok: false, error: `could not check ${op.id}: ${result.error}`, tainted };
         if (result.tainted) tainted = true;
         const items = Array.isArray(result.data) ? result.data : [result.data];
         if (check.kind === "oneOf") {
@@ -236,7 +237,7 @@ export function createPackEngine(deps: PackEngineDeps): PackEngine {
           const hit = choices.find((c) => String(c.value) === String(checked.values[check.param]));
           if (!hit) {
             const valid = choices.map((c) => `${String(c.value)} (${String(c.label)})`).join(", ");
-            return { ok: false, error: `${check.param} must be one of: ${valid}` };
+            return { ok: false, error: `${check.param} must be one of: ${valid}`, tainted };
           }
           labels[check.param] = String(hit.label);
         } else {
@@ -246,10 +247,15 @@ export function createPackEngine(deps: PackEngineDeps): PackEngine {
         }
       }
 
+      // Values from the service or the model may not shape the sentence: one line, short, no control characters.
+      const plain = (value: string) => {
+        const line = value.replace(/[\p{C}\s]+/gu, " ").trim();
+        return line.length > READBACK_VALUE_LIMIT ? `${line.slice(0, READBACK_VALUE_LIMIT)}...` : line;
+      };
       const summary = op.readback.replace(/\{([^}]+)\}/g, (_, ph: string) => {
         const [base = "", suffix] = ph.split(".");
-        if (suffix === "label") return labels[base] ?? "";
-        return fills[base] ?? String(checked.values[base] ?? "");
+        if (suffix === "label") return plain(labels[base] ?? "");
+        return plain(fills[base] ?? String(checked.values[base] ?? ""));
       });
       return {
         ok: true,
@@ -283,10 +289,10 @@ export function createPackWriter(deps: PackEngineDeps): PackWriter {
       for (const [key, spec] of Object.entries(op.params)) {
         if (spec.in === "body" && checked.values[key] !== undefined) body[key] = checked.values[key];
       }
-      Object.assign(body, op.fixed.body ?? {});
       for (const check of op.checks) {
         if (check.kind === "fill" && check.intoBody && call.fills?.[check.name] !== undefined) body[check.name] = call.fills[check.name];
       }
+      Object.assign(body, op.fixed.body ?? {}); // fixed values always win
       const hasBody = op.method !== "DELETE";
       const sent = await sendRequest(deps, install, {
         method: op.method,

@@ -89,4 +89,22 @@ describe("parseManifest", () => {
       expect(bad((m) => (m.writes[0].id = "get_note")).ok).toBe(false);
     });
   });
+
+  describe("write rules added after the S5 review", () => {
+    const write = (m: Loose, id: string) => (m["writes"] as Loose[]).find((w) => w["id"] === id) as Loose;
+    it("refuses a parameter the readback does not show", () => {
+      const result = bad((m) => (write(m, "create_note").params.content = { type: "string", in: "body", maxLength: 50 }));
+      expect(result.ok === false && result.errors.join()).toContain('"content" is not shown');
+    });
+    it("refuses a DELETE that is neither destructive nor marked reversible", () => {
+      const result = bad((m) => delete write(m, "delete_note_keep_attachments").reversible);
+      expect(result.ok === false && result.errors.join()).toContain("DELETE must be destructive");
+    });
+    it("refuses a DELETE with a body", () => {
+      expect(bad((m) => (write(m, "delete_note_purge").fixed.body = { x: 1 })).ok).toBe(false);
+    });
+    it("refuses a fixed value that differs from a parameter only in letter case", () => {
+      expect(bad((m) => (write(m, "create_note").fixed.body.TITLE = "x")).ok).toBe(false);
+    });
+  });
 });

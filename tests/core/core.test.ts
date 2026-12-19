@@ -190,7 +190,6 @@ describe("core", () => {
       const kit = build(proposesOnce);
       await kit.core.handle(msg("add a note milk"));
       expect(kit.sent.map((m) => [m.kind, m.text])).toEqual([
-        ["reply", "I have prepared it."],
         ["readback", "I will create the note 'Milk'.\nReply yes within 2 minutes."],
       ]);
     });
@@ -217,6 +216,32 @@ describe("core", () => {
       await kit.core.handle(msg("add a note milk"));
       await kit.core.handle(msg("/stop")); // nothing running; the action keeps waiting
       expect(kit.sent.filter((m) => m.kind === "readback")).toHaveLength(1);
+    });
+
+    it("a stopped request leaves no waiting action behind", async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      const kit = build((c) => new ScriptedAgentRunner(async () => {
+        c.propose(proposal);
+        await gate;
+        return { text: "late", sessionId: "s9" };
+      }));
+      const first = kit.core.handle(msg("add a note"));
+      await new Promise((r) => setTimeout(r, 10));
+      await kit.core.handle(msg("/new"));
+      release();
+      await first;
+      expect(kit.confirmation.current()).toBeUndefined();
+    });
+
+    it("a failed turn still reads out what it proposed", async () => {
+      let first = true;
+      const kit = build((c) => new ScriptedAgentRunner(() => {
+        if (first) { first = false; c.propose(proposal); }
+        return { text: "", error: "max_turns", sessionId: "s1" };
+      }));
+      await kit.core.handle(msg("add a note"));
+      expect(kit.sent.map((m) => m.kind)).toEqual(["readback"]);
     });
 
     it("/new cancels a waiting action", async () => {

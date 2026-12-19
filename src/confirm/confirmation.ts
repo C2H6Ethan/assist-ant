@@ -92,13 +92,17 @@ const PANEL_WINDOW_MS = 10 * 60_000;
 const VOICE_QUIET_GAP_MS = 500;
 const NOTE_LIMIT = 200;
 
-const normalise = (text: string): string => text.trim().toLowerCase().replace(/[.!?\s]+$/, "");
+// Only one trailing "." or "!" is ignored, so "yes?" and "yes!!!" are not a confirmation.
+const normalise = (text: string): string => text.trim().toLowerCase().replace(/[.!]$/, "");
+const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 const isNo = (text: string): boolean => ["no", "cancel", "stop", "never mind", "nevermind", "abort"].includes(normalise(text));
 const isNearYes = (text: string): boolean => /^(y|yeah|yep|yup|ok|okay|sure|yes\b.*)$/.test(normalise(text));
 
 export function createConfirmation(deps: ConfirmationDeps): Confirmation {
   let pending: PendingAction | undefined;
   let strict = false;
+  // When the readback was handed out. A confirmation counts only after the owner could have seen it.
+  let shown: { id: string; at: number } | undefined;
 
   const sweep = (): void => {
     if (pending && deps.now() > pending.expiresAt) pending = undefined;
@@ -121,7 +125,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       sweep();
       if (pending) return { ok: false, error: "Another action is waiting for the owner. Do not ask again." };
 
-      const note = input.impactNote?.trim() ? input.impactNote.trim().slice(0, NOTE_LIMIT) : undefined;
+      const note = oneLine(input.impactNote ?? "") ? oneLine(input.impactNote ?? "").slice(0, NOTE_LIMIT) : undefined;
       // "yes" in the readback would let a stray yes confirm: such an action needs a phrase instead.
       const saysYes = /\byes\b/i.test(input.summary);
       let tier = Math.max(input.baseTier, input.destructive || input.generated || note || input.tainted || saysYes ? 2 : 1) as Tier;
@@ -161,6 +165,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
     readback(channel) {
       sweep();
       if (!pending) return "";
+      if (shown?.id !== pending.id) shown = { id: pending.id, at: deps.now() };
       const lines = [`I will ${pending.summary}.`];
       if (pending.note) lines.push(`Note from the assistant: ${pending.note}`);
       if (panelOnly(pending)) lines.push("Approve it on the panel.");
@@ -175,6 +180,8 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       const action = pending;
       if (!action) return { handled: false };
       const text = normalise(reply.text);
+      // Nothing counts before the readback went out: a "yes" meant for something else must not confirm this.
+      if (shown?.id !== action.id) return { handled: false };
 
       if (isNo(reply.text)) {
         pending = undefined;
@@ -196,7 +203,9 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       } else {
         // Voice: same room, after the readback and a quiet gap, inside the window.
         if (action.origin !== "voice" || reply.room !== action.room) return { handled: true };
-        const ended = reply.readbackEndedAt ?? action.createdAt;
+        // Without a measured end of the readback, assume it takes 3 s from when it was handed out.
+        // An end time from before this readback was handed out belongs to an older readback.
+        const ended = reply.readbackEndedAt !== undefined && reply.readbackEndedAt >= shown.at ? reply.readbackEndedAt : shown.at + 3_000;
         if (reply.at < ended + VOICE_QUIET_GAP_MS) return { handled: true }; // the speaker hearing itself, or too early
         const window = VOICE_WINDOW_MS[action.tier === 1 ? 1 : 2];
         if (reply.at - ended > window) {

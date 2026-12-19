@@ -8,6 +8,7 @@ export interface CoreDeps {
   send(msg: Outbound): Promise<void>;
   confirmation: Confirmation;
   /** Called with every message before it is handled, so tools know the channel and room. */
+  now?: () => number;
   onMessage?: (msg: Inbound) => void;
   /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
   onNewConversation?: () => void;
@@ -34,11 +35,12 @@ export function createCore(deps: CoreDeps): Core {
   let readbackFor: string | undefined; // the action whose readback was already sent
 
   /** If the agent left an action waiting, say what it is, once. */
-  const sendReadbackIfNew = async (channel: Inbound["channel"]): Promise<void> => {
+  const sendReadbackIfNew = async (channel: Inbound["channel"]): Promise<boolean> => {
     const action = deps.confirmation.current();
-    if (!action || action.id === readbackFor) return;
+    if (!action || action.id === readbackFor) return false;
     readbackFor = action.id;
     await deps.send({ kind: "readback", text: deps.confirmation.readback(channel === "telegram" ? "telegram" : "voice", action.room) });
+    return true;
   };
 
   const runOne = async (text: string, myStopEpoch: number, channel: Inbound["channel"]): Promise<void> => {
@@ -53,14 +55,18 @@ export function createCore(deps: CoreDeps): Core {
         ...(sessionId ? { sessionId } : {}),
         signal: controller.signal,
       });
-      if (controller.signal.aborted || myConversation !== conversation) return;
+      if (controller.signal.aborted || myConversation !== conversation) {
+        deps.confirmation.cancel("stale request"); // a proposal from a request that was stopped or replaced
+        return;
+      }
       if (result.error || result.text.trim() === "") {
-        await reply("Something went wrong while answering. Please try again.");
+        // A proposal made before the failure still gets its readback, or it would wait unseen.
+        if (!(await sendReadbackIfNew(channel))) await reply("Something went wrong while answering. Please try again.");
         return;
       }
       sessionId = result.sessionId;
-      await reply(result.text);
-      await sendReadbackIfNew(channel);
+      // When the agent proposed something, the readback replaces its own closing text (design: one voice).
+      if (!(await sendReadbackIfNew(channel))) await reply(result.text);
     } catch {
       if (!controller.signal.aborted && myConversation === conversation) await reply("Something went wrong while answering. Please try again.");
     } finally {
@@ -77,7 +83,7 @@ export function createCore(deps: CoreDeps): Core {
         const outcome = await deps.confirmation.respond({
           channel: msg.channel === "telegram" ? "telegram" : "voice",
           text,
-          at: Date.now(),
+          at: (deps.now ?? Date.now)(),
           ...(msg.room ? { room: msg.room } : {}),
           ...(msg.readbackEndedAt !== undefined ? { readbackEndedAt: msg.readbackEndedAt } : {}),
         });
