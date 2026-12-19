@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { writeAtomic } from "../storage/atomic-file.ts";
-import type { Condition } from "./evaluate.ts";
+import { readJson } from "../storage/json-file.ts";
+import { squash } from "../text/squash.ts";
+import { FORBIDDEN_STEPS, type Condition } from "./evaluate.ts";
 
 export type WatchState = "unknown" | "met" | "not_met" | "broken";
 
@@ -36,7 +37,6 @@ export const MAX_WATCHES = 10;
 export const MIN_INTERVAL_MINUTES = 15;
 export const MAX_INTERVAL_MINUTES = 7 * 24 * 60;
 const PATH = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
-const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
 
 interface FileShape {
   watches: Watch[];
@@ -47,8 +47,8 @@ const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /** Checks a new watch. Returns an error sentence or undefined. Also used again when a confirmed watch is created. */
 export function checkWatch(w: NewWatch): string | undefined {
-  if (w.name.replace(/\s+/g, " ").trim() === "" || w.name.length > 80) return "the name must be 1 to 80 characters";
-  if (!PATH.test(w.path) || w.path.split(".").some((s) => FORBIDDEN.has(s)) || w.path.length > 120) return "the path must be keys and positions joined by dots, such as item.price";
+  if (squash(w.name) === "" || w.name.length > 80) return "the name must be 1 to 80 characters";
+  if (!PATH.test(w.path) || w.path.split(".").some((s) => FORBIDDEN_STEPS.has(s)) || w.path.length > 120) return "the path must be keys and positions joined by dots, such as item.price";
   if (!Number.isInteger(w.everyMinutes) || w.everyMinutes < MIN_INTERVAL_MINUTES) return `a watch checks at most every ${MIN_INTERVAL_MINUTES} minutes`;
   if (w.everyMinutes > MAX_INTERVAL_MINUTES) return "a watch checks at least once a week";
   const c = w.condition;
@@ -62,13 +62,9 @@ export function checkWatch(w: NewWatch): string | undefined {
 export function createWatchStore(path: string, options: { now?: () => number } = {}): WatchStore {
   const now = options.now ?? Date.now;
   const load = (): FileShape => {
-    if (!existsSync(path)) return { watches: [], usage: { day: dayOf(now()), reads: 0 } };
-    try {
-      const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<FileShape>;
-      return { watches: Array.isArray(parsed.watches) ? parsed.watches : [], usage: parsed.usage ?? { day: dayOf(now()), reads: 0 } };
-    } catch {
-      return { watches: [], usage: { day: dayOf(now()), reads: 0 } };
-    }
+    const empty: FileShape = { watches: [], usage: { day: dayOf(now()), reads: 0 } };
+    const parsed = readJson<Partial<FileShape>>(path, empty);
+    return { watches: Array.isArray(parsed.watches) ? parsed.watches : [], usage: parsed.usage ?? empty.usage };
   };
   const save = (file: FileShape): void => writeAtomic(path, JSON.stringify(file, null, 2));
 
@@ -81,7 +77,7 @@ export function createWatchStore(path: string, options: { now?: () => number } =
       const file = load();
       if (file.watches.length >= MAX_WATCHES) return { ok: false, error: `there is room for ${MAX_WATCHES} watches; delete one first` };
       const id = `w${randomBytes(3).toString("hex")}`;
-      file.watches.push({ ...input, name: input.name.replace(/\s+/g, " ").trim(), id, createdAt: new Date(now()).toISOString(), state: "unknown" });
+      file.watches.push({ ...input, name: squash(input.name), id, createdAt: new Date(now()).toISOString(), state: "unknown" });
       save(file);
       return { ok: true, id };
     },

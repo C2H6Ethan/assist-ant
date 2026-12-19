@@ -5,6 +5,7 @@ import type { PackEngine } from "../packs/engine.ts";
 import { extractPath, type Condition } from "../watch/evaluate.ts";
 import { WATCH_KIND } from "../watch/kinds.ts";
 import { checkWatch, MAX_WATCHES, type NewWatch, type WatchStore } from "../watch/store.ts";
+import { squash } from "../text/squash.ts";
 import { ok, recordOrRefuse, refuse, WAITING } from "./tool-output.ts";
 import type { Session, ToolDefinition } from "./tools.ts";
 
@@ -18,7 +19,7 @@ interface WatchToolDeps {
 }
 
 const WORD = /^[A-Za-z0-9_-]{1,24}$/;
-const one = (text: string, max: number): string => text.replace(/\s+/g, " ").trim().slice(0, max);
+const one = (text: string, max: number): string => squash(text).slice(0, max);
 
 const conditionWords = (c: Condition): string => {
   switch (c.kind) {

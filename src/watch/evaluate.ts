@@ -4,13 +4,13 @@ export type Condition =
   | { kind: "changed" }
   | { kind: "exists" };
 
-const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
+export const FORBIDDEN_STEPS = new Set(["__proto__", "constructor", "prototype"]);
 
 /** The value at a dotted path such as `item.price` or `records.0.status`. Undefined when any step is missing. */
 export function extractPath(data: unknown, path: string): unknown {
   let current: unknown = data;
   for (const step of path.split(".")) {
-    if (FORBIDDEN.has(step) || current === null || typeof current !== "object") return undefined;
+    if (FORBIDDEN_STEPS.has(step) || current === null || typeof current !== "object") return undefined;
     if (!Object.hasOwn(current, step)) return undefined;
     current = (current as Record<string, unknown>)[step];
   }

@@ -54,9 +54,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .count { border: 2px solid var(--text); padding: 0 .5rem; min-width: 1.75rem; text-align: center; font-size: .875rem; font-weight: 600; }
 @media (min-width: 900px) {
   .shell { flex-direction: row; align-items: flex-start; }
-  .shell > nav { order: 0; width: 15rem; flex: none; padding: 1.5rem 1rem; border-right: 1px solid var(--border); min-height: 100vh; position: sticky; top: 0; }
+  .shell > nav { order: -1; width: 15rem; flex: none; padding: 1.5rem 1rem; border-right: 1px solid var(--border); min-height: 100vh; position: sticky; top: 0; }
   .shell nav h2 { display: none; }
-  .shell > main { margin-left: 2.5rem; }
+  .shell > main { margin-left: 2.5rem; flex: 1; max-width: 40rem; }
 }
 .wizard { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
 .step { color: var(--muted); font-size: .875rem; margin: 0 0 .5rem; }

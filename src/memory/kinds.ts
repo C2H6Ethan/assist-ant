@@ -5,4 +5,3 @@ export const MEMORY_KIND = {
   undo: "memory:undo",
 } as const;
 
-export const isMemoryKind = (kind: string): boolean => kind.startsWith("memory:");
