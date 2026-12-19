@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, type Stats, mkdirSync, readdirSync, utimesSync } from "node:fs";
+import { existsSync, lstatSync, type Stats, mkdirSync, readdirSync, rmSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { dayIn } from "../text/day.ts";
 import { createBackup, restoreBackup, type RestoreResult } from "./backup.ts";
@@ -6,6 +6,8 @@ import { createBackup, restoreBackup, type RestoreResult } from "./backup.ts";
 export interface BackupInfo {
   name: string;
   bytes: number;
+  /** Made by the weekly job, not by the owner. */
+  auto: boolean;
   /** Milliseconds since the epoch. */
   at: number;
 }
@@ -13,8 +15,8 @@ export interface BackupInfo {
 export interface BackupStore {
   /** Newest first. */
   list(): BackupInfo[];
-  /** Makes a backup now. Throws a plain message when there are already too many. */
-  create(): { name: string; bytes: number };
+  /** Makes a backup now. Throws a plain message when there are already too many. An automatic one also removes the automatic ones beyond the newest 8; the owner's own are never removed. */
+  create(kind?: "manual" | "auto"): { name: string; bytes: number };
   /** Puts a listed backup back. What it replaces is kept aside in the data folder. Only the confirmation machinery may call this. */
   restore(name: string): RestoreResult;
   /** The path of a backup that is in the list, or undefined for any other name. */
@@ -33,7 +35,8 @@ const regularFile = (path: string): Stats | undefined => {
   }
 };
 
-const NAME = /^assistant-\d{4}-\d{2}-\d{2}(-\d+)?\.backup$/;
+const NAME = /^assistant-\d{4}-\d{2}-\d{2}(-auto)?(-\d+)?\.backup$/;
+const KEEP_AUTO = 8;
 const MAX_BACKUPS = 60;
 
 export interface BackupStoreDeps {
@@ -51,7 +54,7 @@ export function createBackupStore({ dataDir, now, timeZone }: BackupStoreDeps): 
       .filter((name) => NAME.test(name))
       .flatMap((name) => {
         const info = regularFile(join(folder, name));
-        return info ? [{ name, bytes: info.size, at: info.mtimeMs }] : [];
+        return info ? [{ name, bytes: info.size, auto: name.includes("-auto"), at: info.mtimeMs }] : [];
       })
       .sort((a, b) => b.at - a.at || b.name.localeCompare(a.name));
   };
@@ -61,14 +64,16 @@ export function createBackupStore({ dataDir, now, timeZone }: BackupStoreDeps): 
   return {
     folder,
     list,
-    create() {
+    create(kind = "manual") {
       if (list().length >= MAX_BACKUPS) throw new Error(`There are already ${MAX_BACKUPS} backups. Delete old ones in the backup folder first.`);
       mkdirSync(folder, { recursive: true, mode: 0o700 });
       const day = dayIn(now(), timeZone);
-      let name = `assistant-${day}.backup`;
-      for (let n = 2; existsSync(join(folder, name)); n++) name = `assistant-${day}-${n}.backup`;
+      const stem = kind === "auto" ? `assistant-${day}-auto` : `assistant-${day}`;
+      let name = `${stem}.backup`;
+      for (let n = 2; existsSync(join(folder, name)); n++) name = `${stem}-${n}.backup`;
       createBackup(dataDir, join(folder, name), { now });
       utimesSync(join(folder, name), now() / 1000, now() / 1000); // the list shows when it was made, by the same clock as everything else
+      if (kind === "auto") for (const old of list().filter((b) => b.auto).slice(KEEP_AUTO)) rmSync(join(folder, old.name), { force: true });
       return { name, bytes: regularFile(join(folder, name))?.size ?? 0 };
     },
     restore(name) {

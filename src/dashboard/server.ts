@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuditLog } from "../audit/log.ts";
+import type { AutoBackupSwitch } from "../backup/auto-backup.ts";
 import type { BackupStore } from "../backup/store.ts";
 import type { StrictMode } from "../settings/strict-mode.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
@@ -30,6 +31,7 @@ export interface DashboardDeps {
   auth: Auth;
   claude: ClaudeConnection;
   backups: BackupStore;
+  autoBackup: AutoBackupSwitch;
   strict: StrictMode;
   /** Answers to the one waiting change (approve or refuse it by id), and the start of a change the owner asks for on a page. */
   actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard" | "propose">;
@@ -114,7 +116,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
     ...approvalRoutes({ actions: deps.actions, views: deps.views, now: deps.now, record }),
     ...accountRoutes({ auth, strict: deps.strict, propose: deps.actions.propose, record }),
-    ...backupRoutes({ backups: deps.backups, propose: deps.actions.propose, now: deps.now, timeZone: deps.timeZone, record }),
+    ...backupRoutes({ backups: deps.backups, autoBackup: deps.autoBackup, propose: deps.actions.propose, now: deps.now, timeZone: deps.timeZone, record }),
     "GET /history": (ctx) => page(200, historyPage(deps.views.history(), deps.now(), deps.timeZone, ctx.chrome!)),
     "GET /connectors": (ctx) => page(200, connectorsPage(deps.views.overview(), ctx.chrome!)),
     "GET /claude": showClaude,

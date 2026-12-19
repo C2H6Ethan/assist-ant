@@ -11,6 +11,7 @@ import { createAuditLog } from "./audit/log.ts";
 import { TelegramChannel } from "./channels/telegram/channel.ts";
 import type { Config } from "./config/schema.ts";
 import { createStrictMode, type StrictMode } from "./settings/strict-mode.ts";
+import { createAutoBackup, createAutoBackupSwitch, type AutoBackupSwitch } from "./backup/auto-backup.ts";
 import { createBackupStore, type BackupStore } from "./backup/store.ts";
 import { createConfirmation, type Confirmation } from "./confirm/confirmation.ts";
 import type { Where } from "./confirm/proposer.ts";
@@ -61,6 +62,7 @@ export interface App {
   actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard" | "propose">;
   backups: BackupStore;
   strict: StrictMode;
+  autoBackup: AutoBackupSwitch;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -108,6 +110,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       prompt = buildPrompt(); // the home agent hears about web tasks only while they work
     },
   });
+  const autoBackupSwitch = createAutoBackupSwitch(join(dataDir, "auto-backup.json"));
   const strict = createStrictMode(join(dataDir, "settings.json"));
   const backups = createBackupStore({ dataDir, now: Date.now, timeZone: config.timeZone });
   const undoLast = createUndoLast([facts, skills]);
@@ -264,6 +267,13 @@ export async function createApp(options: AppOptions): Promise<App> {
     build: digest,
     send: (text) => telegram.send({ kind: "digest", text }),
   });
+  const autoBackup = createAutoBackup({
+    store: backups,
+    isOn: autoBackupSwitch.isOn,
+    statePath: join(dataDir, "auto-backup-state.json"),
+    now: Date.now,
+    onFailure: (message) => audit.record({ kind: "backup", op: "auto_backup", outcome: "failed", detail: { reason: message } }),
+  });
   let digestTimer: NodeJS.Timeout | undefined;
 
   return {
@@ -275,6 +285,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       const tick = () => {
         digestSender.tick().catch(() => log("digest: could not send"));
         nightly.tick().catch(() => log("reflection: could not run"));
+        autoBackup.tick().catch(() => log("backup: could not run the weekly backup"));
         watchRunner.tick().catch(() => log("watches: could not run"));
         if (config.web) webHealth.tick().catch(() => log("web: could not run the browser test"));
       };
@@ -289,6 +300,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     actions: confirmation,
     backups,
     strict,
+    autoBackup: autoBackupSwitch,
     views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, confirmation, dataDir, now: Date.now }),
   };
 }

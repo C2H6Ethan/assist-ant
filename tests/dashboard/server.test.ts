@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createAutoBackupSwitch } from "../../src/backup/auto-backup.ts";
 import { createBackupStore } from "../../src/backup/store.ts";
 import { createStrictMode } from "../../src/settings/strict-mode.ts";
 import { createAuth } from "../../src/dashboard/auth.ts";
@@ -67,6 +68,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
   writeFileSync(join(dataDir, "facts.md"), "- delivery_area | sensitive | 2026-12-01 | Kreis 4\n");
   const backups = createBackupStore({ dataDir, now: () => NOW, timeZone: "Europe/Zurich" });
   const strict = createStrictMode(join(mkdtempSync(join(tmpdir(), "dash-set-")), "settings.json"));
+  const autoBackup = createAutoBackupSwitch(join(mkdtempSync(join(tmpdir(), "dash-auto-")), "auto.json"));
   const proposals: { kind: string; params: unknown; summary: string; baseTier: number; origin: string; tainted: boolean }[] = [];
   let busy = false;
   const decisions: string[] = [];
@@ -80,7 +82,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
     denyOnDashboard: async (id: string) => (decisions.push(`deny ${id}`), { handled: true as const, reply: "Cancelled." }),
   };
   const audited: unknown[] = [];
-  const handler = createDashboard({ auth, claude, actions, backups, strict, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ auth, claude, actions, backups, autoBackup, strict, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -95,7 +97,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { base, go, form, signUp, csrfOf, strict, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
+  return { base, go, form, signUp, csrfOf, strict, autoBackup, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -449,6 +451,40 @@ describe("dashboard: backup", () => {
     expect(r.status).toBe(400);
     expect(await r.text()).toContain("already 60 backups");
     expect(audited.some((e) => (e as { op: string; outcome: string }).op === "create_backup" && (e as { outcome: string }).outcome === "failed")).toBe(true);
+  });
+});
+
+describe("dashboard: weekly backup switch", () => {
+  it("shows that backups are made every week, with Turn off", async () => {
+    const { go, signUp } = await start();
+    const html = await (await go("/backup", { cookie: await signUp() })).text();
+    for (const text of ["Automatic backup", "Every week", "Turn off"]) expect(html, text).toContain(text);
+  });
+
+  it("turns it off and on, and audits both", async () => {
+    const { go, form, signUp, csrfOf, autoBackup, audited } = await start();
+    const cookie = await signUp();
+    expect((await go("/backup/auto-off", { ...form({ csrf: await csrfOf(cookie, "/backup") }), cookie })).headers.get("location")).toBe("/backup");
+    expect(autoBackup.isOn()).toBe(false);
+    const html = await (await go("/backup", { cookie })).text();
+    expect(html).toContain("Off");
+    await go("/backup/auto-on", { ...form({ csrf: await csrfOf(cookie, "/backup") }), cookie });
+    expect(autoBackup.isOn()).toBe(true);
+    expect(audited.map((e) => (e as { op: string }).op)).toEqual(expect.arrayContaining(["auto_backup_off", "auto_backup_on"]));
+  });
+
+  it("needs the form token", async () => {
+    const { go, form, signUp, autoBackup } = await start();
+    const cookie = await signUp();
+    expect((await go("/backup/auto-off", { ...form({ csrf: "forged" }), cookie })).status).toBe(403);
+    expect(autoBackup.isOn()).toBe(true);
+  });
+
+  it("marks automatic backups in the list", async () => {
+    const { go, signUp, backups } = await start();
+    const cookie = await signUp();
+    backups.create("auto");
+    expect(await (await go("/backup", { cookie })).text()).toContain("Made automatically");
   });
 });
 
