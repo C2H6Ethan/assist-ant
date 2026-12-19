@@ -25,6 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Build image (no push)
-        run: docker build -t nas-assistant:ci .
+        run: |
+          docker build --target core -t nas-assistant:ci .
+          docker build --target runner -t nas-assistant-runner:ci .
+          docker run --rm --entrypoint docker nas-assistant-runner:ci compose version
       # TODO(S0 follow-up): publish to GHCR on main (login, metadata, push)
       # once the image name and visibility are decided. Not wired yet on purpose.

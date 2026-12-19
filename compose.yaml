@@ -7,7 +7,9 @@
 #   SECRETS_DIR  folder with one file per secret, readable by you only
 services:
   core:
-    build: .
+    build:
+      context: .
+      target: core
     image: ${IMAGE:-nas-assistant:dev}
     restart: unless-stopped
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
@@ -48,8 +50,10 @@ services:
   # Reads only for now (S4). Remove this service and the pack disappears.
   runner:
     profiles: ["docker-host"] # start with: docker compose --profile docker-host up -d
-    image: ${IMAGE:-nas-assistant:dev}
-    command: ["node", "src/runner/main.ts"]
+    build:
+      context: .
+      target: runner
+    image: ${RUNNER_IMAGE:-nas-assistant-runner:dev}
     restart: unless-stopped
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     group_add: ["${DOCKER_GID:?set DOCKER_GID to the group id of /var/run/docker.sock}"]
@@ -60,11 +64,13 @@ services:
     mem_limit: 128m
     environment:
       RUNNER_SECRET_FILE: /run/secrets/runner_secret
-      STACKS_DIR: /stacks
+      # The stacks folder is mounted at the SAME path as on the host. Compose resolves relative paths
+      # in a stack's files (./config and so on) inside this container and hands them to the host's Docker.
+      STACKS_DIR: ${STACKS_DIR}
       DOCKER_SOCKET: /var/run/docker.sock
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${STACKS_DIR:?set STACKS_DIR to the folder that holds your compose stacks}:/stacks:ro
+      - ${STACKS_DIR:?set STACKS_DIR to the folder that holds your compose stacks}:${STACKS_DIR}:ro
     secrets:
       - runner_secret
     networks:

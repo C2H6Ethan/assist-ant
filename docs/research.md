@@ -277,6 +277,12 @@ Sources below were opened on 2026-12-19 by the agent that wrote these entries, u
 - **Sources:** [1] Apple HIG (https://developer.apple.com/design/human-interface-guidelines/settings and /onboarding, /accessibility, /color) [2] https://www.w3.org/TR/WCAG22/ [3] https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html and /pointer-cancellation.html [4] https://design-system.service.gov.uk/patterns/question-pages/ [5] https://design-system.service.gov.uk/components/error-message/ [6] https://www.nngroup.com/articles/ten-usability-heuristics/ [7] https://www.home-assistant.io/getting-started/onboarding/ [8] https://docs.immich.app/install/post-install [9] https://tailscale.com/kb/1017/install [10] https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-live
 - **Unverified:** Plex wizard (only a search summary; support pages return 403), Uptime Kuma's UI (README has none), Home Assistant's Assist state display (docs silent), WCAG 2.5.1 text, any push-to-talk pattern source (the Talk states are our design, untested with users).
 
+### D29. How the runner gets the docker CLI and compose (S6, 2026-12-19)
+- **Choice:** the runner image copies the static `docker` and `docker-compose` binaries from the official `docker:29.10.2-cli` image (pinned by digest) into the Node image. The core image does not get them. The stacks folder is mounted at the same path as on the host.
+- **Why:** measured on this Mac: both binaries are static (they run on Debian slim), compose is v5.8.1, and a real runner container restarted and updated a throwaway stack. No package repository or key is needed at build time, and the version is exact.
+- **Why not the alternatives:** (1) Docker's apt repository: needs a signing key and network at build, and the version moves. (2) Talking to the Docker API directly for update: `compose up` logic (networks, volumes, dependencies) would have to be rebuilt by us. (3) Mounting the stacks at a different path (`/stacks`): compose would hand wrong host paths for relative bind mounts, which breaks real stacks.
+- **Accepted risk:** the runner can create containers, so a leaked runner secret is root on the host (ADR 0005, 0007). Limits: it listens only on the internal control network, needs the bearer secret, runs a fixed set of commands with no shell, refuses its own stack, and keeps no command output.
+
 ## S0 notes (2026-12-18)
 
 Versions pinned exactly in `package.json`, read with `npm view <package> version` on 2026-12-18:
