@@ -1,6 +1,6 @@
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { writeAtomic } from "../storage/atomic-file.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
 
 export type FactLabel = "shareable" | "sensitive";
@@ -67,16 +67,9 @@ export function createFactStore(path: string, options: { now?: () => number } = 
   const readRaw = (): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
   const list = (): Fact[] => parse(readRaw());
 
-  const writeAtomic = (content: string): void => {
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    const temp = `${path}.${randomUUID()}.tmp`;
-    writeFileSync(temp, content, { mode: 0o600 });
-    renameSync(temp, path);
-    chmodSync(path, 0o600);
-  };
   const write = (facts: Fact[]): void => {
     const body = facts.map((f) => `- ${f.key} | ${f.label} | ${f.savedOn} | ${f.reviewAfter ?? ""} | ${f.text}`).join("\n");
-    writeAtomic(`${HEADER}${body}${body ? "\n" : ""}`);
+    writeAtomic(path, `${HEADER}${body}${body ? "\n" : ""}`);
   };
 
   /** Keep the file as it was before this change, so the change can be undone. */
@@ -132,7 +125,7 @@ export function createFactStore(path: string, options: { now?: () => number } = 
       const { before } = JSON.parse(last) as { before: string };
       const now_ = list();
       const then = parse(before);
-      writeAtomic(before);
+      writeAtomic(path, before);
       writeFileSync(historyPath, lines.length ? `${lines.join("\n")}\n` : "", { mode: 0o600 });
       return { ok: true, summary: describeChange(now_, then) };
     },

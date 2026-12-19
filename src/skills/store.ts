@@ -1,6 +1,7 @@
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeAtomic } from "../storage/atomic-file.ts";
+import { squash } from "../text/squash.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
 
 export type SkillOrigin = "learned" | "authored";
@@ -53,7 +54,6 @@ const MAX_LEARNED = 40;
 const MAX_VERSIONS = 10;
 const MAX_HISTORY = 100;
 const KEYS = new Set(["name", "description", "origin", "updated", "version", "evidence"]);
-const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 interface Parsed extends Skill {
   version: number;
@@ -99,14 +99,6 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
   const all = (): Parsed[] => [...authored(), ...learned()].sort((a, b) => a.name.localeCompare(b.name));
 
   const readRaw = (name: string): string | null => (existsSync(pathOf(name)) ? readFileSync(pathOf(name), "utf8") : null);
-  const writeAtomic = (name: string, content: string): void => {
-    mkdirSync(options.learnedDir, { recursive: true, mode: 0o700 });
-    const temp = `${pathOf(name)}.${randomUUID()}.tmp`;
-    writeFileSync(temp, content, { mode: 0o600 });
-    renameSync(temp, pathOf(name));
-    chmodSync(pathOf(name), 0o600);
-  };
-
   const history = (): { at: string; name: string; before: string | null }[] =>
     existsSync(historyPath)
       ? readFileSync(historyPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as { at: string; name: string; before: string | null })
@@ -159,7 +151,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
         `version: ${(existing?.version ?? 0) + 1}`,
         `evidence: ${JSON.stringify(skill.evidence.map((e) => squash(e).slice(0, 200)))}`,
       ].join("\n");
-      writeAtomic(skill.name, `---\n${head}\n---\n${skill.body.replace(/\s+$/, "")}\n`);
+      writeAtomic(pathOf(skill.name), `---\n${head}\n---\n${skill.body.replace(/\s+$/, "")}\n`);
       return { ok: true, replaced: existing !== undefined };
     },
 
@@ -176,7 +168,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
       if (!last) return { ok: false, error: "nothing to undo" };
       const current = readRaw(last.name);
       if (last.before === null) rmSync(pathOf(last.name), { force: true });
-      else writeAtomic(last.name, last.before);
+      else writeAtomic(pathOf(last.name), last.before);
       writeHistory(entries);
       const summary =
         last.before === null
