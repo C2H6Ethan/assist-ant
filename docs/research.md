@@ -292,3 +292,14 @@ Agent SDK 0.3.353, Node 24.22, macOS arm64, `tools: []`, no settings sources, si
 | Sonnet 5.5 | 1.6 s | 2.3 s | 248 MB |
 
 Findings: the token works with the SDK. One agent run costs about 250 MB, below the 1 GB in the design (only one tiny query; tool calls and the browser are not included). Latency here is mostly start-up plus one API round trip. Not yet measured: the NAS, a Pi, containers, and longer tool-using runs. Script: not kept in the repo (a 30-line scratch file); rerun on the NAS in M2.
+
+### M2. Agent process on the NAS, in a container (2026-12-19)
+Same script as M1, run in a temporary `node:22.24.0-slim` container (1 GB limit) on the DXP2800, RAM summed from `/proc` over the Node process and its children. The `setup-token` value was passed as a read-only mounted file and removed afterwards.
+
+| Model | First reply | Total | Peak RAM |
+|---|---|---|---|
+| Haiku 5.5 | 1.8 s | 2.4 s | 222 MB |
+| Haiku 5.5 (second run) | 1.4 s | 1.9 s | 222 MB |
+| Sonnet 5.5 | 1.7 s | 2.3 s | 230 MB |
+
+Findings: sign-in with a `setup-token` value works inside a container with no browser or login step. The agent's idle cost is about 230 MB; the NAS had about 2.7 GB available at the time. Latency is the same as on the Mac, so the NAS CPU is not a bottleneck for one query. Go: the 1 GB budget holds for the agent alone. Not measured: runs with tool calls, long sessions, Playwright browser, a Pi. The `mem_limit` in `compose.yaml` stays a placeholder until those are measured.
