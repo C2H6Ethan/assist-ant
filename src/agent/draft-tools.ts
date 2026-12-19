@@ -12,7 +12,7 @@ const FORMAT = `The manifest is one JSON object:
 "reads":[{"id":"list_things","description":"...","method":"GET","path":"/api/things/{id}","params":{"id":{"type":"integer","in":"path","required":true}},"keep":["items[].name"],"untrusted":[]}],
 "writes":[{"id":"add_thing","description":"...","method":"POST","path":"/api/things","params":{"name":{"type":"string","in":"body","required":true}},"confirmationText":"add the thing {name}","risk":2,"phraseKind":"generic"}]}
 auth is {"type":"none"} with "secrets":[], {"type":"bearer","secret":s} or {"type":"header","name":"X-Api-Key","secret":s}. Param types: integer, string, boolean; in: path, query, body (writes only).
-keep lists the response fields you need, "[]" walks a list. A DELETE also needs "destructive":true. Every parameter of a write must appear in its confirmationText. The first read is used to test the key, so make it one with no required parameters.`;
+keep lists the response fields you need, "[]" walks a list. A DELETE also needs "destructive":true. Every parameter of a write must appear in its confirmationText. The connector is tested with one read when the owner enters the address. If that read needs values to answer, add "test":{"read":"list_things","params":{...}} with harmless example values.`;
 
 export interface DraftToolDeps {
   drafts: Drafts;

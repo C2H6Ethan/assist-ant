@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkConnection, locate, readForCheck } from "../../src/connectors/check.ts";
 import { parseManifest } from "../../src/connectors/manifest.ts";
+import { notesManifest } from "./fixtures/notes-connector.ts";
 import type { HttpRequest, HttpResponse, Install } from "../../src/connectors/request.ts";
 
 const manifest = (id: string) => {
@@ -91,5 +92,25 @@ describe("checking a connection", () => {
 
   it("every catalogue app has a read that needs nothing, to check with", () => {
     for (const id of ["sonarr", "radarr", "homeassistant", "docker"]) expect(readForCheck(manifest(id)), id).toBeDefined();
+  });
+});
+
+describe("a connector that names its own test request", () => {
+  it("is checked with that read and those values", async () => {
+    const parsed = parseManifest({ ...structuredClone(notesManifest), test: { read: "get_note", params: { id: 7 } } });
+    if (!parsed.ok) throw new Error(parsed.errors.join("; "));
+    const requests: HttpRequest[] = [];
+    const result = await checkConnection(
+      { secrets: { get: () => "sk-test-key-123456", allValues: () => [] }, resolve: async () => ["192.168.1.20"], http: async (req) => (requests.push(req), json({ id: 7, title: "x" })) },
+      { manifest: parsed.manifest, baseUrl: "http://notes.lan:8080", network: "lan", allowedAddresses: ["192.168.1.20"] },
+    );
+    expect(result).toEqual({ ok: true });
+    expect(requests.map((r) => r.url.pathname)).toEqual(["/api/notes/7"]);
+  });
+
+  it("may only name one of its reads, with values that read accepts", () => {
+    for (const test of [{ read: "nothing", params: {} }, { read: "get_note", params: { id: "seven" } }, { read: "create_note", params: {} }]) {
+      expect(parseManifest({ ...structuredClone(notesManifest), test }).ok, JSON.stringify(test)).toBe(false);
+    }
   });
 });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { phraseKinds } from "../confirm/phrases.ts";
+import { validateParams } from "./params.ts";
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "lowercase letters, digits and _");
 
@@ -117,6 +118,8 @@ export const manifestSchema = z.strictObject({
   secrets: z.array(secretName),
   auth,
   reads: z.array(readOperation).min(1),
+  /** A harmless request that shows the address and key work, for an API whose reads all need values. */
+  test: z.strictObject({ read: name, params: z.record(secretName, z.union([z.string(), z.number(), z.boolean()])) }).optional(),
   writes: z.array(writeOperation).default([]),
 });
 
@@ -149,6 +152,12 @@ function rulesSchemaCannotSay(m: Manifest): string[] {
     errors.push(...pathRules(`reads.${op.id}`, op.path, op.params));
   }
   errors.push(...writeRules(m));
+  if (m.test) {
+    const read = m.reads.find((r) => r.id === m.test?.read);
+    const checked = read && validateParams(read.params, m.test.params);
+    if (!checked) errors.push(`test.read: "${m.test.read}" is not one of the reads`);
+    else if (!checked.ok) errors.push(`test.params: ${checked.error}`);
+  }
   return errors;
 }
 

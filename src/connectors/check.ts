@@ -37,13 +37,14 @@ export type CheckResult = { ok: true } | { ok: false; reason: "unreachable" | "k
 
 /** Asks the app one harmless read through the normal engine, so every address and secret rule applies to the check too. */
 export async function checkConnection(deps: Omit<ConnectorEngineDeps, "installs">, install: Install): Promise<CheckResult> {
-  const op = readForCheck(install.manifest);
+  const { test } = install.manifest;
+  const op = test ? install.manifest.reads.find((r) => r.id === test.read) : readForCheck(install.manifest);
   if (!op) return { ok: false, reason: "not_this_app" };
   if (install.manifest.auth.type !== "none" && deps.secrets.get(install.manifest.id, install.manifest.auth.secret) === undefined) return { ok: false, reason: "key_refused" };
   const engine = createConnectorEngine({ ...deps, installs: () => [install] });
   let result;
   try {
-    result = await engine.read({ connector: install.manifest.id, op: op.id, params: {} });
+    result = await engine.read({ connector: install.manifest.id, op: op.id, params: install.manifest.test?.params ?? {} });
   } catch {
     return { ok: false, reason: "unreachable" };
   }
