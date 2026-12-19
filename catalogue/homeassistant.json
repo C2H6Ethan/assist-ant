@@ -1,0 +1,152 @@
+{
+  "id": "homeassistant",
+  "version": 1,
+  "title": "Home Assistant (lights and switches)",
+  "secrets": [
+    "token"
+  ],
+  "auth": {
+    "type": "bearer",
+    "secret": "token"
+  },
+  "reads": [
+    {
+      "id": "list_states",
+      "description": "Every device and sensor in the home with its current state (names such as light.kitchen)",
+      "method": "GET",
+      "path": "/api/states",
+      "params": {},
+      "keep": [
+        "entity_id",
+        "state"
+      ],
+      "untrusted": []
+    },
+    {
+      "id": "get_state",
+      "description": "The state of one device or sensor",
+      "method": "GET",
+      "path": "/api/states/{entity_id}",
+      "params": {
+        "entity_id": {
+          "type": "string",
+          "in": "path",
+          "required": true,
+          "maxLength": 100
+        }
+      },
+      "keep": [
+        "entity_id",
+        "state",
+        "last_changed"
+      ],
+      "untrusted": []
+    }
+  ],
+  "writes": [
+    {
+      "id": "turn_on_light",
+      "description": "Turn a light on",
+      "method": "POST",
+      "path": "/api/services/light/turn_on",
+      "params": {
+        "entity_id": {
+          "type": "string",
+          "in": "body",
+          "required": true,
+          "maxLength": 100
+        }
+      },
+      "fixed": {},
+      "checks": [
+        {
+          "kind": "oneOf",
+          "param": "entity_id",
+          "read": "list_states",
+          "valuePath": "entity_id",
+          "labelPath": "entity_id"
+        }
+      ],
+      "readback": "turn on the light {entity_id}",
+      "risk": 1
+    },
+    {
+      "id": "turn_off_light",
+      "description": "Turn a light off",
+      "method": "POST",
+      "path": "/api/services/light/turn_off",
+      "params": {
+        "entity_id": {
+          "type": "string",
+          "in": "body",
+          "required": true,
+          "maxLength": 100
+        }
+      },
+      "fixed": {},
+      "checks": [
+        {
+          "kind": "oneOf",
+          "param": "entity_id",
+          "read": "list_states",
+          "valuePath": "entity_id",
+          "labelPath": "entity_id"
+        }
+      ],
+      "readback": "turn off the light {entity_id}",
+      "risk": 1
+    },
+    {
+      "id": "turn_on_switch",
+      "description": "Turn a switch (a plug or a relay) on",
+      "method": "POST",
+      "path": "/api/services/switch/turn_on",
+      "params": {
+        "entity_id": {
+          "type": "string",
+          "in": "body",
+          "required": true,
+          "maxLength": 100
+        }
+      },
+      "fixed": {},
+      "checks": [
+        {
+          "kind": "oneOf",
+          "param": "entity_id",
+          "read": "list_states",
+          "valuePath": "entity_id",
+          "labelPath": "entity_id"
+        }
+      ],
+      "readback": "turn on the switch {entity_id}",
+      "risk": 1
+    },
+    {
+      "id": "turn_off_switch",
+      "description": "Turn a switch (a plug or a relay) off",
+      "method": "POST",
+      "path": "/api/services/switch/turn_off",
+      "params": {
+        "entity_id": {
+          "type": "string",
+          "in": "body",
+          "required": true,
+          "maxLength": 100
+        }
+      },
+      "fixed": {},
+      "checks": [
+        {
+          "kind": "oneOf",
+          "param": "entity_id",
+          "read": "list_states",
+          "valuePath": "entity_id",
+          "labelPath": "entity_id"
+        }
+      ],
+      "readback": "turn off the switch {entity_id}",
+      "risk": 1
+    }
+  ]
+}

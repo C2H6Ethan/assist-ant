@@ -267,4 +267,21 @@ describe("core", () => {
       expect(kit.confirmation.current()).toBeUndefined();
     });
   });
+
+  it("stops starting requests once the daily cap is reached, and starts again the next day", async () => {
+    let now = new Date(2026, 11, 19, 10).getTime();
+    const sent: Outbound[] = [];
+    const confirmation = createConfirmation({ now: () => now, newId: () => "a1", executor: { run: async () => ({ ok: true, message: "x" }) } });
+    const runner = new ScriptedAgentRunner();
+    const core = createCore({ runner, send: async (m) => void sent.push(m), confirmation, now: () => now, dailyRequestCap: 2 });
+    await core.handle(msg("one"));
+    await core.handle(msg("two"));
+    await core.handle(msg("three"));
+    expect(runner.requests).toHaveLength(2);
+    expect(sent.at(-1)?.text).toBe("The limit for requests today is used up. It starts again tomorrow.");
+    await core.handle(msg("/memory")); // commands and replies do not count
+    now += 24 * 3_600_000;
+    await core.handle(msg("four"));
+    expect(runner.requests).toHaveLength(3);
+  });
 });

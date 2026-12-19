@@ -137,6 +137,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       prompt = buildPrompt();
     },
     takeNotices: () => session.notices.splice(0),
+    dailyRequestCap: config.limits.dailyRequestCap,
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
       "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${w.state}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",

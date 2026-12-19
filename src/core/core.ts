@@ -14,6 +14,8 @@ export interface CoreDeps {
   commands?: Record<string, () => string>;
   /** Lines the code adds to the reply of the request that just ended (such as "Noted: ..."). */
   takeNotices?: () => string[];
+  /** Most requests that may start in one local day. A safety cap on cost; commands and confirmations do not count. */
+  dailyRequestCap?: number;
   /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
   onNewConversation?: () => void;
 }
@@ -46,6 +48,17 @@ export function createCore(deps: CoreDeps): Core {
     readbackFor = action.id;
     await deps.send({ kind: "readback", text: deps.confirmation.readback(originOf(channel), action.room) });
     return true;
+  };
+
+  const dayKey = (ms: number): string => new Date(ms).toDateString();
+  /** The local days of the requests that started recently (older ones are dropped as the day changes). */
+  const requestDays: string[] = [];
+  const countToday = (): number => {
+    const today = dayKey((deps.now ?? Date.now)());
+    const kept = requestDays.filter((d) => d === today);
+    requestDays.length = 0;
+    requestDays.push(...kept);
+    return kept.length;
   };
 
   const withNotices = (text: string): string => {
@@ -133,7 +146,12 @@ export function createCore(deps: CoreDeps): Core {
         await reply("I am busy with other requests. Please try again in a moment.");
         return;
       }
+      if (deps.dailyRequestCap !== undefined && countToday() >= deps.dailyRequestCap) {
+        await reply("The limit for requests today is used up. It starts again tomorrow.");
+        return;
+      }
       pending += 1;
+      requestDays.push(dayKey((deps.now ?? Date.now)()));
       const epoch = generation;
       const mine = tail.then(() => runOne(msg, text, epoch)).finally(() => {
         pending -= 1;
