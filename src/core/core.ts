@@ -12,6 +12,8 @@ export interface CoreDeps {
   onRequestStart?: (msg: Inbound) => void;
   /** Extra slash commands answered by code (such as /memory). The reply is sent as is; the agent never sees them. */
   commands?: Record<string, () => string>;
+  /** Lines the code adds to the reply of the request that just ended (such as "Noted: ..."). */
+  takeNotices?: () => string[];
   /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
   onNewConversation?: () => void;
 }
@@ -44,6 +46,11 @@ export function createCore(deps: CoreDeps): Core {
     return true;
   };
 
+  const withNotices = (text: string): string => {
+    const notices = deps.takeNotices?.() ?? [];
+    return notices.length ? `${text}\n\n${notices.join("\n")}` : text;
+  };
+
   const runOne = async (msg: Inbound, text: string, queuedIn: number): Promise<void> => {
     const channel = msg.channel;
     if (queuedIn !== generation) return; // /stop or /new was sent while this one waited
@@ -68,7 +75,7 @@ export function createCore(deps: CoreDeps): Core {
       }
       sessionId = result.sessionId;
       // When the agent proposed something, the readback replaces its own closing text (design: one voice).
-      if (!(await sendReadbackIfNew(channel))) await reply(result.text);
+      if (!(await sendReadbackIfNew(channel))) await reply(withNotices(result.text));
     } catch {
       if (!controller.signal.aborted && queuedIn === generation) await reply("Something went wrong while answering. Please try again.");
     } finally {

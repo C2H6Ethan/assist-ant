@@ -30,6 +30,8 @@ export interface SkillStore {
   save(skill: NewSkill): SkillResult;
   delete(name: string): { ok: true } | { ok: false; error: string };
   undo(): { ok: true; summary: string } | { ok: false; error: string };
+  /** What `undo` would do right now, in plain words, or undefined when there is nothing to undo. */
+  peek(): string | undefined;
   /** Milliseconds since the epoch of the latest change that `undo` could reverse. */
   lastChangeAt(): number | undefined;
   /** One line per skill, sorted by name, for the system prompt. "" when there are none. */
@@ -99,12 +101,30 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
   const all = (): Parsed[] => [...authored(), ...learned()].sort((a, b) => a.name.localeCompare(b.name));
 
   const readRaw = (name: string): string | null => (existsSync(pathOf(name)) ? readFileSync(pathOf(name), "utf8") : null);
-  const history = (): { at: string; name: string; before: string | null }[] =>
+  type Entry = { at: string; name: string; before: string | null };
+  /** The history, without damaged lines (a damaged line must not break undo). */
+  const history = (): Entry[] =>
     existsSync(historyPath)
-      ? readFileSync(historyPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as { at: string; name: string; before: string | null })
+      ? readFileSync(historyPath, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .flatMap((line) => {
+            try {
+              const e = JSON.parse(line) as Partial<Entry>;
+              return typeof e.at === "string" && typeof e.name === "string" && (typeof e.before === "string" || e.before === null) ? [e as Entry] : [];
+            } catch {
+              return [];
+            }
+          })
       : [];
-  const writeHistory = (entries: ReturnType<typeof history>): void => {
-    writeFileSync(historyPath, entries.length ? `${entries.map((e) => JSON.stringify(e)).join("\n")}\n` : "", { mode: 0o600 });
+  const describeUndo = (entry: Entry): string =>
+    entry.before === null
+      ? `removed the skill ${entry.name}`
+      : readRaw(entry.name) === null
+        ? `brought back the skill ${entry.name}`
+        : `restored the earlier text of the skill ${entry.name}`;
+  const writeHistory = (entries: Entry[]): void => {
+    writeAtomic(historyPath, entries.length ? `${entries.map((e) => JSON.stringify(e)).join("\n")}\n` : "");
   };
   const remember = (name: string): void => {
     mkdirSync(options.learnedDir, { recursive: true, mode: 0o700 });
@@ -131,7 +151,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
     },
 
     save(skill) {
-      const description = squash(skill.description);
+      const description = squash(skill.description).replace(/\p{C}/gu, "");
       if (!NAME.test(skill.name)) return { ok: false, error: "the name must be lowercase letters, digits and hyphens, at most 64 characters" };
       if (taken(skill.name)) return { ok: false, error: "that name belongs to a pack or a skill written by hand; choose another" };
       if (description === "" || description.length > MAX_DESCRIPTION) return { ok: false, error: `the description must be 1 to ${MAX_DESCRIPTION} characters` };
@@ -166,17 +186,16 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
       const entries = history();
       const last = entries.pop();
       if (!last) return { ok: false, error: "nothing to undo" };
-      const current = readRaw(last.name);
+      const summary = describeUndo(last);
       if (last.before === null) rmSync(pathOf(last.name), { force: true });
       else writeAtomic(pathOf(last.name), last.before);
       writeHistory(entries);
-      const summary =
-        last.before === null
-          ? `removed the skill ${last.name}`
-          : current === null
-            ? `brought back the skill ${last.name}`
-            : `restored the earlier text of the skill ${last.name}`;
       return { ok: true, summary };
+    },
+
+    peek() {
+      const last = history().at(-1);
+      return last ? describeUndo(last) : undefined;
     },
 
     lastChangeAt() {
@@ -184,6 +203,6 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
       return last ? Date.parse(last.at) : undefined;
     },
 
-    renderIndex: () => all().map((s) => `- ${s.name}: ${s.description}`).join("\n"),
+    renderIndex: () => all().map((s) => `- ${s.name}: ${JSON.stringify(s.description)}`).join("\n"),
   };
 }

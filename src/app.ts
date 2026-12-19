@@ -82,7 +82,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       packReadTool({ engine, session, audit }),
       packProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
-      ...createSkillTools({ store: skills, session, audit }),
+      ...createSkillTools({ store: skills, session, audit, origin: () => context }),
     ],
     audit,
     workDir: join(dataDir, "agent"),
@@ -108,12 +108,15 @@ export async function createApp(options: AppOptions): Promise<App> {
       session.tainted = false;
       delete session.ownerMessage;
       session.evidence.clear();
+      session.skillChanges = 0;
+      session.notices.length = 0;
       prompt = buildPrompt();
     },
+    takeNotices: () => session.notices.splice(0),
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
       "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",
-      "/undo": () => ((result) => (result.ok ? `Undone: ${result.summary}.` : "There is nothing to undo."))(undoLast()),
+      "/undo": () => ((result) => (result.ok ? `Undone: ${result.summary}.` : "There is nothing to undo."))(undoLast.undo()),
     },
   });
 

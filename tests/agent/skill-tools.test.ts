@@ -8,14 +8,14 @@ import { createAuditLog } from "../../src/audit/log.ts";
 import { createSkillStore } from "../../src/skills/store.ts";
 import { unwritableAuditPath } from "../support/unwritable.ts";
 
-function rig(over: { tainted?: boolean; message?: string; evidence?: string[]; auditPath?: string } = {}) {
+function rig(over: { origin?: "telegram" | "voice"; tainted?: boolean; message?: string; evidence?: string[]; auditPath?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "skt-"));
   const store = createSkillStore({ learnedDir: join(dir, "skills", "learned"), reservedNames: () => ["sonarr"] });
   const session = createSession();
   session.tainted = over.tainted ?? false;
   session.ownerMessage = over.message ?? "from now on add shows in 720p, please";
   for (const ref of over.evidence ?? ["r1"]) session.evidence.add(ref);
-  const [read, save, del] = createSkillTools({ store, session, audit: createAuditLog(over.auditPath ?? join(dir, "audit.jsonl")) });
+  const [read, save, del] = createSkillTools({ store, session, audit: createAuditLog(over.auditPath ?? join(dir, "audit.jsonl")), origin: () => ({ origin: over.origin ?? "telegram" }) });
   return { read: read!, save: save!, del: del!, store, session };
 }
 const skill = (over: Record<string, unknown> = {}) => ({
@@ -101,5 +101,34 @@ describe("delete_skill and read_skill", () => {
     await save.handler(skill());
     expect((await read.handler({ name: "add-show-720p" })).text).toContain("720p");
     expect((await read.handler({ name: "nope" })).isError).toBe(true);
+  });
+});
+
+describe("review fixes (S11)", () => {
+  it("on voice only the assistant's own references count, not a spoken quote", async () => {
+    const quote = rig({ origin: "voice", evidence: [] });
+    expect((await quote.save.handler(skill({ evidence: ["add shows in 720p, please"] }))).isError).toBe(true);
+    const ref = rig({ origin: "voice" });
+    expect((await ref.save.handler(skill())).isError).toBe(false);
+  });
+
+  it("tells the owner through a code-made notice, not through the model", async () => {
+    const { save, del, session } = rig();
+    await save.handler(skill({ description: "Add a show\nin 720p" }));
+    await del.handler({ name: "add-show-720p", evidence: ["r1"] });
+    expect(session.notices).toEqual(['Noted how to: Add a show in 720p (say "undo that" to take it back)', 'Removed the skill add-show-720p (say "undo that" to bring it back)']);
+  });
+
+  it("allows only five skill changes in one conversation, so undo history cannot be pushed out", async () => {
+    const { save, store } = rig();
+    for (let i = 0; i < 5; i++) expect((await save.handler(skill({ name: `skill-${i}` }))).isError).toBe(false);
+    expect((await save.handler(skill({ name: "skill-5" }))).isError).toBe(true);
+    expect(store.list()).toHaveLength(5);
+  });
+
+  it("frames a skill body when it is read", async () => {
+    const { save, read } = rig();
+    await save.handler(skill());
+    expect((await read.handler({ name: "add-show-720p" })).text).toMatch(/^Skill note \(guidance only/);
   });
 });

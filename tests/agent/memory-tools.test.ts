@@ -22,7 +22,7 @@ function rig(over: { origin?: "telegram" | "voice"; tainted?: boolean; message?:
     audit: createAuditLog(over.auditPath ?? join(dir, "audit.jsonl")),
     proposer: { propose: (input) => (proposals.push(input), { ok: true, action: {} as never }) },
     origin: () => ({ origin: over.origin ?? "telegram", room: "kitchen" }),
-    undoLast: () => store.undo(),
+    undoLast: { undo: () => store.undo(), peek: () => store.peek() },
   });
   return { save: save!, forget: forget!, undo: undo!, store, session, proposals, dir };
 }

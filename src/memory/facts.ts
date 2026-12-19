@@ -32,6 +32,8 @@ export interface FactStore {
   forget(key: string): { ok: true } | { ok: false; error: string };
   /** Reverts the latest change (a save or a forget) and says what changed, e.g. "brought back delivery_area". */
   undo(): { ok: true; summary: string } | { ok: false; error: string };
+  /** What `undo` would do right now, in plain words, or undefined when there is nothing to undo. */
+  peek(): string | undefined;
   /** Milliseconds since the epoch of the latest change that `undo` could reverse. */
   lastChangeAt(): number | undefined;
   /** The facts as plain lines for the owner, or "" when there are none. */
@@ -73,6 +75,16 @@ export function createFactStore(path: string, options: { now?: () => number } = 
   };
 
   /** Keep the file as it was before this change, so the change can be undone. */
+  const historyLines = (): string[] => (existsSync(historyPath) ? readFileSync(historyPath, "utf8").split("\n").filter(Boolean) : []);
+  /** A history line, or undefined when there is none or it is damaged (a damaged line must not break undo). */
+  const parseEntry = (line: string | undefined): { at: string; before: string } | undefined => {
+    try {
+      const entry = line === undefined ? undefined : (JSON.parse(line) as { at?: unknown; before?: unknown });
+      return entry && typeof entry.at === "string" && typeof entry.before === "string" ? { at: entry.at, before: entry.before } : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   const remember = (): void => {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     appendFileSync(historyPath, `${JSON.stringify({ at: new Date(now()).toISOString(), before: readRaw() })}\n`, { mode: 0o600 });
@@ -118,22 +130,23 @@ export function createFactStore(path: string, options: { now?: () => number } = 
     },
 
     undo() {
-      if (!existsSync(historyPath)) return { ok: false, error: "nothing to undo" };
-      const lines = readFileSync(historyPath, "utf8").split("\n").filter(Boolean);
-      const last = lines.pop();
-      if (last === undefined) return { ok: false, error: "nothing to undo" };
-      const { before } = JSON.parse(last) as { before: string };
-      const now_ = list();
-      const then = parse(before);
-      writeAtomic(path, before);
-      writeFileSync(historyPath, lines.length ? `${lines.join("\n")}\n` : "", { mode: 0o600 });
-      return { ok: true, summary: describeChange(now_, then) };
+      const lines = historyLines();
+      const entry = parseEntry(lines.at(-1));
+      if (!entry) return { ok: false, error: "nothing to undo" };
+      const summary = describeChange(list(), parse(entry.before));
+      writeAtomic(path, entry.before);
+      writeFileSync(historyPath, lines.length > 1 ? `${lines.slice(0, -1).join("\n")}\n` : "", { mode: 0o600 });
+      return { ok: true, summary };
+    },
+
+    peek() {
+      const entry = parseEntry(historyLines().at(-1));
+      return entry ? describeChange(list(), parse(entry.before)) : undefined;
     },
 
     lastChangeAt() {
-      if (!existsSync(historyPath)) return undefined;
-      const last = readFileSync(historyPath, "utf8").split("\n").filter(Boolean).at(-1);
-      return last ? Date.parse((JSON.parse(last) as { at: string }).at) : undefined;
+      const entry = parseEntry(historyLines().at(-1));
+      return entry ? Date.parse(entry.at) : undefined;
     },
 
     renderForPrompt() {

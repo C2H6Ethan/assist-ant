@@ -82,7 +82,7 @@ describe("loading", () => {
     store.save({ ...good, name: "zeta", description: "Last" });
     store.save({ ...good, name: "alpha", description: "First" });
     const first = store.renderIndex();
-    expect(first).toBe("- alpha: First\n- zeta: Last");
+    expect(first).toBe('- alpha: "First"\n- zeta: "Last"');
     expect(createSkillStore({ learnedDir: join(dir, "learned"), authoredDir: join(dir, "authored"), reservedNames: () => [], now: () => now + 1000 }).renderIndex()).toBe(first);
   });
 
@@ -122,5 +122,18 @@ describe("delete and undo", () => {
     let undone = 0;
     while (store.undo().ok) undone++;
     expect(undone).toBeLessThanOrEqual(10 + 1);
+  });
+
+  it("a damaged history line does not break undo", () => {
+    store.save(good);
+    writeFileSync(join(dir, "skill-history.jsonl"), `not json\n${readFileSync(join(dir, "skill-history.jsonl"), "utf8")}`);
+    expect(store.lastChangeAt()).toBe(now);
+    expect(store.peek()).toBe("removed the skill add-show-720p");
+    expect(store.undo().ok).toBe(true);
+  });
+
+  it("strips control characters from the description", () => {
+    store.save({ ...good, description: "Add\u0007 a show\u200b" });
+    expect(store.list()[0]?.description).toBe("Add a show");
   });
 });

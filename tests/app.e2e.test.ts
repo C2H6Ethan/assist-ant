@@ -231,7 +231,7 @@ describe("whole app", () => {
       await until(() => telegram.sent.length >= 3);
       telegram.push(FakeTelegram.message(OWNER, OWNER, "add a show"));
       await until(() => telegram.sent.length >= 4);
-      expect(JSON.stringify(claude.turnRequests().at(-1))).toContain("- add-show-720p: Add a show in 720p");
+      expect(JSON.stringify(claude.turnRequests().at(-1))).toContain('- add-show-720p: \\"Add a show in 720p\\"');
 
       telegram.push(FakeTelegram.message(OWNER, OWNER, "/undo"));
       await until(() => telegram.sent.length >= 5);

@@ -3,7 +3,7 @@ import type { AuditLog } from "../audit/log.ts";
 import type { Proposer, Where } from "../confirm/proposer.ts";
 import type { FactStore } from "../memory/facts.ts";
 import { MEMORY_KIND } from "../memory/kinds.ts";
-import type { UndoResult } from "../memory/undo.ts";
+import type { UndoLast } from "../memory/undo.ts";
 import { looksPersonal, textFollowsQuote } from "../memory/provenance.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
 import { quoteIsFromOwner } from "./owner-quote.ts";
@@ -17,7 +17,7 @@ interface MemoryToolDeps {
   proposer: Proposer;
   origin(): Where;
   /** Reverses the latest change the assistant made to its own notes (facts or skills). */
-  undoLast(): UndoResult;
+  undoLast: UndoLast;
 }
 
 /** `save_fact`, `forget_fact` and `undo_last_memory_change`. Only the owner's own words can change what is remembered; on voice the owner confirms first (ADR 0009, 0013). */
@@ -104,15 +104,18 @@ export function createMemoryTools(deps: MemoryToolDeps): ToolDefinition[] {
   const undo: ToolDefinition = {
     name: "undo_last_memory_change",
     description:
-      "Reverse the last change to what you remember, when the owner says to take it back (\"undo that\", \"never mind, don't remember that\"). " +
+      "Reverse the last change you made to your own notes (a remembered fact or a skill), when the owner says to take it back (\"undo that\", \"never mind, don't remember that\"). " +
       "Quote their exact words from the current message. Call it once.",
     inputShape: { ownerQuote: ownerQuote.describe("The owner's exact words asking to undo") },
     async handler(args) {
       const refused = gate("undo_last_memory_change", String(args["ownerQuote"] ?? ""), "");
       if (refused) return refused;
-      return proceed(MEMORY_KIND.undo, "undo the last change to what I remember", {}, () => {
-        const result = undoLast();
-        return result.ok ? ok() : refuse(result.error);
+      // The owner hears exactly what would be undone, and the executor checks it is still the same change.
+      const what = undoLast.peek();
+      if (what === undefined) return refuse("There is nothing to undo.");
+      return proceed(MEMORY_KIND.undo, `undo this: ${what}`, { expect: what }, () => {
+        const result = undoLast.undo();
+        return result.ok ? ok(result.summary) : refuse(result.error);
       });
     },
   };

@@ -12,8 +12,12 @@ export interface Session {
   ownerMessage?: string;
   /** Evidence references issued by pack reads in this conversation. A skill may cite only these or the owner's words. */
   evidence: Set<string>;
+  /** Lines the code itself adds to the owner's next reply, such as "Noted: ...". The model cannot leave them out. */
+  notices: string[];
+  /** Skill changes made in this conversation. They are capped so undo history cannot be pushed out. */
+  skillChanges: number;
 }
-export const createSession = (): Session => ({ tainted: false, evidence: new Set() });
+export const createSession = (): Session => ({ tainted: false, evidence: new Set(), notices: [], skillChanges: 0 });
 
 export interface ToolOutput {
   text: string;
