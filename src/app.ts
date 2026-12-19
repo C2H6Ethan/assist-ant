@@ -23,7 +23,7 @@ import { forgetUnusedKey } from "./executor/connectors-executor.ts";
 import { createInstallStore, type InstallStore } from "./connectors/install-store.ts";
 import { createDrafts, type Drafts } from "./connectors/drafts.ts";
 import { tryReads } from "./connectors/check.ts";
-import { createDraftTool } from "./agent/draft-tools.ts";
+import { createDraftTool, createShowConnectorTool } from "./agent/draft-tools.ts";
 import { TURN_ON_KIND } from "./confirm/dashboard-changes.ts";
 import { createConnectorSetup, type ConnectorSetup } from "./connectors/setup.ts";
 import { loadInstalls } from "./connectors/installs.ts";
@@ -158,7 +158,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       audit.record({ kind: "action", op: action.kind, outcome: how, detail: actionDetail(action) });
       forgetUnusedKey(action, { store: installStore, secrets });
     },
-    executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches: { ...watches, add: (watch) => checkSoon(watches.add(watch)) }, webTasks, backups, strict, installs: { store: installStore, onChange: () => void (prompt = buildPrompt()) } }), audit),
+    executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches: { ...watches, add: (watch) => checkSoon(watches.add(watch)) }, webTasks, backups, strict, installs: { store: installStore, drafts, onChange: () => void (prompt = buildPrompt()) } }), audit),
   });
   confirmation.setStrictMode(strict.isOn());
   strict.onChange((on) => confirmation.setStrictMode(on));
@@ -183,10 +183,20 @@ export async function createApp(options: AppOptions): Promise<App> {
     systemPrompt: () => prompt,
     tools: [
       connectorReadTool({ engine, session, audit, dayLog }),
+      createShowConnectorTool({ drafts }),
       createDraftTool({
         drafts,
         session,
         audit,
+        repair: {
+          isOn: (id) => installStore.installs().some((i) => i.manifest.id === id),
+          tryOut: async (id) => {
+            const install = installStore.installs().find((i) => i.manifest.id === id);
+            return install ? (await tryReads(connectorDeps, install)).map((f) => `${f.description}: ${f.problem}`) : [];
+          },
+          proposer,
+          origin: () => context,
+        },
         // As an internet connector with no key: it may only reach public addresses.
         tryOut: async (manifest, baseUrl) => (await tryReads(connectorDeps, { manifest, baseUrl, network: "internet" })).map((f) => `${f.description}: ${f.problem}`),
       }),

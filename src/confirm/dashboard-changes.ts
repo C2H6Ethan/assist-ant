@@ -8,3 +8,5 @@ export const STRICT_OFF_KIND = "settings:strict_off";
 export const startedOnDashboard = (action: PendingAction): boolean => action.origin === "dashboard" && action.tier === 3;
 export const TURN_ON_KIND = "connectors:turn_on";
 export const CHANGE_ADDRESS_KIND = "connectors:change_address";
+/** A repaired version of a drafted connector that changes data or how the key is sent. The assistant may propose it; only the Dashboard approves it. */
+export const NEW_VERSION_KIND = "connectors:new_version";

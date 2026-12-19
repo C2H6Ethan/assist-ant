@@ -15,6 +15,10 @@ export interface Drafts {
   /** Saves a draft, replacing one with the same id. */
   save(manifest: unknown, baseUrl: string): { ok: true; id: string } | { ok: false; errors: string[] };
   list(): Draft[];
+  /** A new version of an existing draft, on the same address. Changed look-ups apply at once; anything else is only described, for the owner to approve. */
+  repair(manifest: unknown, options?: { ask: boolean }): { ok: true; applied: true; id: string } | { ok: true; applied: false; id: string; changes: string } | { ok: false; errors: string[] };
+  /** Applies a version the owner approved. False when it is not a valid new version of a draft. */
+  replace(manifest: unknown): boolean;
   remove(id: string): void;
 }
 
@@ -38,6 +42,16 @@ const tighten = (manifest: Manifest): Manifest => ({
     phraseKind: write.method === "DELETE" ? ("delete" as const) : (write.phraseKind ?? ("generic" as const)),
   })),
 });
+
+/** The parts of a manifest that send data or the key, in one comparable string. */
+const sensitive = (m: Manifest): string => JSON.stringify([m.auth, m.writes]);
+
+/** What the owner is asked to approve, written by code from the new version. */
+const describeChanges = (next: Manifest): string => {
+  const sign = next.auth.type === "header" ? `the key in the ${next.auth.name} header` : next.auth.type === "bearer" ? "the key as a bearer token" : "no key";
+  const writes = next.writes.map((w) => `${w.method} ${w.path}${Object.keys(w.fixed.query ?? {}).length + Object.keys(w.fixed.body ?? {}).length ? ` with ${JSON.stringify(w.fixed)}` : ""}`);
+  return `it sends ${sign}; it looks up: ${next.reads.map((r) => `${r.method} ${r.path}`).join(", ")}; changes it can make: ${writes.length ? writes.join(", ") : "none"}`;
+};
 
 function problems(input: unknown, baseUrl: string, taken: ReadonlySet<string>): { manifest: Manifest } | { errors: string[] } {
   const address = parseAppAddress(baseUrl);
@@ -86,7 +100,31 @@ export function createDrafts(deps: DraftsDeps): Drafts {
     drafts.set(draft.manifest.id, draft);
   };
 
+  const newVersion = (input: unknown): { current: Draft; manifest: Manifest } | { errors: string[] } => {
+    const id = (input as { id?: unknown } | null)?.id;
+    const current = typeof id === "string" ? drafts.get(id) : undefined;
+    if (!current) return { errors: ["there is no drafted connector with that id"] };
+    const checked = problems(input, current.baseUrl, taken);
+    if ("errors" in checked) return checked;
+    if (JSON.stringify(checked.manifest.secrets) !== JSON.stringify(current.manifest.secrets)) return { errors: ["a repair cannot need a different key. The owner removes the connector and adds it again"] };
+    return { current, manifest: checked.manifest };
+  };
+
   return {
+    repair(input, options) {
+      const found = newVersion(input);
+      if ("errors" in found) return { ok: false, errors: found.errors };
+      const { current, manifest } = found;
+      if (options?.ask || sensitive(manifest) !== sensitive(current.manifest)) return { ok: true, applied: false, id: manifest.id, changes: describeChanges(manifest) };
+      keep({ ...current, manifest });
+      return { ok: true, applied: true, id: manifest.id };
+    },
+    replace(input) {
+      const found = newVersion(input);
+      if ("errors" in found) return false;
+      keep({ ...found.current, manifest: found.manifest });
+      return true;
+    },
     save(input, baseUrl) {
       const checked = problems(input, baseUrl, taken);
       if ("errors" in checked) return { ok: false, errors: checked.errors };

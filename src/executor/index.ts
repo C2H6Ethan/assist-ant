@@ -7,6 +7,7 @@ import type { ConnectorWriter } from "../connectors/engine.ts";
 import type { FactStore } from "../memory/facts.ts";
 import type { WatchStore } from "../watch/store.ts";
 import type { WebTaskQueue } from "../web/queue.ts";
+import type { Drafts } from "../connectors/drafts.ts";
 import { createConnectorsExecutor } from "./connectors-executor.ts";
 import { createSettingsExecutor } from "./settings-executor.ts";
 import { createBackupExecutor } from "./backup-executor.ts";
@@ -16,7 +17,7 @@ import { createMemoryExecutor } from "./memory-executor.ts";
 import { createConnectorExecutor } from "./connector-executor.ts";
 
 /** The one executor the confirmation machinery holds. A kind with a prefix such as "memory:" goes to the module that owns the prefix; every other kind is a connector action. */
-export function createExecutor(parts: { connectors: ConnectorWriter; facts: FactStore; undoLast: UndoLast; watches: WatchStore; webTasks: WebTaskQueue; backups: Pick<BackupStore, "restore">; strict: Pick<StrictMode, "set">; installs: { store: Pick<InstallStore, "add" | "update">; onChange: () => void } }): Executor {
+export function createExecutor(parts: { connectors: ConnectorWriter; facts: FactStore; undoLast: UndoLast; watches: WatchStore; webTasks: WebTaskQueue; backups: Pick<BackupStore, "restore">; strict: Pick<StrictMode, "set">; installs: { store: Pick<InstallStore, "add" | "update">; drafts: Pick<Drafts, "replace">; onChange: () => void } }): Executor {
   const connectors = createConnectorExecutor(parts.connectors);
   const byPrefix: Record<string, Executor> = {
     memory: createMemoryExecutor(parts.facts, parts.undoLast),

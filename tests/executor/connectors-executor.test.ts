@@ -16,7 +16,8 @@ describe("connectors executor", () => {
   const rig = () => {
     const store = createInstallStore({ file: join(mkdtempSync(join(tmpdir(), "cx-")), "connectors.json"), catalogueDir: CATALOGUE, configured: [] });
     let changed = 0;
-    const executor = createExecutor({ connectors: { execute: async () => ({ ok: false, error: "x" }) }, facts: {} as never, undoLast: {} as never, watches: {} as never, webTasks: {} as never, backups: {} as never, strict: {} as never, installs: { store, onChange: () => void (changed += 1) } });
+    const replaced: unknown[] = [];
+    const executor = createExecutor({ connectors: { execute: async () => ({ ok: false, error: "x" }) }, facts: {} as never, undoLast: {} as never, watches: {} as never, webTasks: {} as never, backups: {} as never, strict: {} as never, installs: { store, drafts: { replace: (m) => (replaced.push(m), true) }, onChange: () => void (changed += 1) } });
     return { store, executor, changed: () => changed };
   };
 

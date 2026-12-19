@@ -41,7 +41,7 @@ The model reaches connectors through two generic tools: one runs a read operatio
 ## Amendment, 2026-12-19: drafted connectors (owner's answers)
 - **All actions on at turn-on.** ~~It starts read only; write operations are enabled one at a time.~~ Too much to ask of a user. Every change still needs a set phrase and shows the raw request, so the owner can refuse it then.
 - **Every look-up is tried** when the connector is turned on (and at drafting when no key is needed), and failures are shown. A change is never tried.
-- **It repairs itself.** A new version whose only differences are look-ups on the same address and key header applies at once and the owner is told; anything else waits for approval.
+- **It repairs itself.** A new version whose only differences are look-ups on the same address and key header applies at once and the owner is told; anything else waits for approval. So does every repair in a conversation that has read outside text.
 - **Documentation from the web** may be read when drafting or repairing. A misleading page can shape a draft, so the owner still checks the address and the actions.
 - **Notes** may be learned for a drafted connector from what was sent and whether it worked, never from what the service answered. ~~Its data is never evidence, and it carries no skill text.~~ Notes belong to that connector, can be seen and deleted on its page, and never allow or confirm anything.
 - **An address the assistant picks** (a public service the owner named without one) is allowed and shown to check; for a home service it asks.

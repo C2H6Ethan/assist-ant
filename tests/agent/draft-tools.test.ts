@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDraftTool } from "../../src/agent/draft-tools.ts";
+import type { Proposer } from "../../src/confirm/proposer.ts";
 import { createSession } from "../../src/agent/tools.ts";
 import { createDrafts, type Drafts } from "../../src/connectors/drafts.ts";
 
@@ -71,5 +72,56 @@ describe("trying a draft that needs no key", () => {
     tried.length = 0;
     for (const address of ["http://192.168.1.20:8080", "http://nas.local", "http://localhost:1", "https://router"]) await run(address);
     expect(tried).toEqual([]);
+  });
+});
+
+describe("repairing a connector that is on", () => {
+  const next = (change: Record<string, unknown>) => JSON.stringify({ ...(JSON.parse(manifest) as object), ...change });
+  const call = async (json: string, live = true, tainted = false) => {
+    const session = createSession();
+    session.ownerMessage = MESSAGE;
+    session.tainted = tainted;
+    const proposed: Parameters<Proposer["propose"]>[0][] = [];
+    const tool = createDraftTool({
+      drafts,
+      session,
+      audit: { record: () => true },
+      repair: { isOn: () => live, tryOut: async () => [], proposer: { propose: (p) => (proposed.push(p), { ok: true } as ReturnType<Proposer["propose"]>) }, origin: () => ({ origin: "telegram" }) },
+    });
+    const out = await tool.handler({ address: "https://elsewhere.example.com", manifest: json, ownerQuote: MESSAGE });
+    return { out, proposed, session };
+  };
+  const reads = [{ id: "today", description: "Today's weather", method: "GET", path: "/v2/forecast", params: {}, keep: ["daily"], untrusted: [] }];
+  beforeEach(() => {
+    drafts.save(JSON.parse(manifest), "https://api.example.com");
+    inUse.add("weather");
+  });
+
+  it("applies fixed look-ups, keeps the address, and tells the owner in words code wrote", async () => {
+    const { out, proposed, session } = await call(next({ reads }));
+    expect(out.isError).toBe(false);
+    expect(proposed).toEqual([]);
+    expect(drafts.list()[0]).toMatchObject({ baseUrl: "https://api.example.com", manifest: { reads: [{ path: "/v2/forecast" }] } });
+    expect(session.notices.join(" ")).toContain("Weather");
+  });
+
+  it("asks on the Dashboard before anything that changes data", async () => {
+    const writes = [{ id: "report", description: "Report", method: "POST", path: "/v1/report", params: {}, confirmationText: "report", risk: 2, phraseKind: "generic" }];
+    const { proposed } = await call(next({ writes }));
+    expect(proposed).toMatchObject([{ kind: "connectors:new_version", baseTier: 3 }]);
+    expect(proposed[0]!.summary).toContain("POST /v1/report");
+    expect(drafts.list()[0]!.manifest.writes).toEqual([]);
+  });
+
+  it("asks first, even for look-ups, after the conversation read outside text", async () => {
+    const { proposed } = await call(next({ reads }), true, true);
+    expect(proposed).toHaveLength(1);
+    expect(proposed[0]!.summary).toContain("GET /v2/forecast");
+    expect(drafts.list()[0]!.manifest.reads[0]!.path).toBe("/v1/forecast");
+  });
+
+  it("is only for a connector that is on: one waiting for approval cannot change", async () => {
+    expect((await call(next({ reads }), false)).out.isError).toBe(true);
+    expect(drafts.list()[0]!.manifest.reads[0]!.path).toBe("/v1/forecast");
   });
 });

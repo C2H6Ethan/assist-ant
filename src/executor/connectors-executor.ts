@@ -1,5 +1,6 @@
 import type { Executor, PendingAction } from "../confirm/confirmation.ts";
-import { CHANGE_ADDRESS_KIND, startedOnDashboard, TURN_ON_KIND } from "../confirm/dashboard-changes.ts";
+import { CHANGE_ADDRESS_KIND, NEW_VERSION_KIND, startedOnDashboard, TURN_ON_KIND } from "../confirm/dashboard-changes.ts";
+import type { Drafts } from "../connectors/drafts.ts";
 import type { InstallStore } from "../connectors/install-store.ts";
 import type { SecretStore } from "../secrets/store.ts";
 
@@ -13,10 +14,15 @@ function readParams(action: PendingAction): { id: string; baseUrl: string; netwo
   return { id, baseUrl, network, ...(allowedAddresses ? { allowedAddresses: allowedAddresses as string[] } : {}) };
 }
 
-/** Runs a confirmed turn-on or address change of an app. Only the confirmation machinery calls this. */
-export function createConnectorsExecutor(parts: { store: Pick<InstallStore, "add" | "update">; onChange: () => void }): Executor {
+/** Runs a confirmed turn-on, address change or new version of a connector. Only the confirmation machinery calls this. */
+export function createConnectorsExecutor(parts: { store: Pick<InstallStore, "add" | "update">; drafts: Pick<Drafts, "replace">; onChange: () => void }): Executor {
   return {
     async run(action) {
+      if (action.kind === NEW_VERSION_KIND) {
+        if (action.tier !== 3 || !parts.drafts.replace(action.params["manifest"])) return FAILED;
+        parts.onChange();
+        return { ok: true, message: `Done: ${action.summary}.` };
+      }
       if (!startedOnDashboard(action)) return FAILED;
       const params = readParams(action);
       if (!params) return FAILED;

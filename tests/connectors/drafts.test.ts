@@ -136,3 +136,38 @@ describe("what review found", () => {
     expect(save(recipes({ id: "app3" })).ok).toBe(true);
   });
 });
+
+describe("repairing a connector that is on", () => {
+  const read = (path: string) => [{ id: "list_recipes", description: "All recipes", method: "GET", path, params: {}, keep: ["items[].name"], untrusted: [] }];
+  const on = () => {
+    save(recipes());
+    return createDrafts({ dir, taken: [], inUse: () => true });
+  };
+
+  it("applies changed look-ups at once, on the same address", () => {
+    const d = on();
+    expect(d.repair(recipes({ reads: read("/api/v2/recipes") }))).toMatchObject({ ok: true, applied: true });
+    expect(d.list()[0]).toMatchObject({ baseUrl: "http://192.168.1.20:9000", manifest: { reads: [{ path: "/api/v2/recipes" }] } });
+  });
+
+  it("holds anything that changes data, or how the key is sent, for the owner", () => {
+    const d = on();
+    const changedWrite = recipes({ writes: [{ id: "add_item", description: "Add", method: "POST", path: "/api/other", params: { note: { type: "string", in: "body", required: true } }, confirmationText: "add {note}", risk: 1 }] });
+    for (const next of [changedWrite, recipes({ auth: { type: "header", name: "X-Key", secret: "token" } }), recipes({ writes: [] })]) {
+      const result = d.repair(next);
+      expect(result).toMatchObject({ ok: true, applied: false });
+      expect(d.list()[0]!.manifest.writes[0]!.path).toBe("/api/items");
+    }
+    const held = d.repair(changedWrite);
+    expect(held.ok && !held.applied && held.changes).toContain("POST /api/other");
+    expect(d.replace(changedWrite)).toBe(true);
+    expect(d.list()[0]!.manifest.writes[0]!.path).toBe("/api/other");
+  });
+
+  it("refuses a repair that would need another key, is not valid, or is not of a draft", () => {
+    const d = on();
+    expect(d.repair(recipes({ secrets: ["other"], auth: { type: "bearer", secret: "other" } }))).toMatchObject({ ok: false });
+    expect(d.repair(recipes({ reads: read("//evil.example") }))).toMatchObject({ ok: false });
+    expect(d.repair(recipes({ id: "unknown" }))).toMatchObject({ ok: false });
+  });
+});
