@@ -216,3 +216,6 @@ Checks run on 2026-12-19. Registry answers came from direct requests; the others
 - [C] Home Assistant voice satellites: `https://www.home-assistant.io/voice_control/about_wake_word/`
 - Home Assistant blueprints (for "integration" and "blueprint" wording): `https://www.home-assistant.io/docs/blueprint/`
 - Project docs: `docs/design.md`, `README.md`, `GLOSSARY.md`, `docs/panel-design-brief.md`, `docs/adr/*.md`
+
+## Round 2 names (2026-12-19, Sonnet agent)
+Pattern: "<Name> Dashboard". Best checked: **Lampwick** (no npm package, nothing found on the web), **Kitchen Table** (no npm package), **Tinkerly** (small iOS app overlap). Porchlight is warm but its npm name is taken. Taken or clashing: Windowsill, Larder, Mantel, Latchkey, Alcove, Thimble. Other ideas: Hearthside, Dooryard, Fireside, Lantern, Nook, Threshold, Kettle, Pip, Kiln, Relay, Tether, Loom, Otto, Milo, Alder, Moss. Trademarks and German meanings are not checked.
