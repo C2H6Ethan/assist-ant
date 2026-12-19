@@ -14,21 +14,21 @@ const headerName = z
 const param = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("integer"),
-    in: z.enum(["path", "query"]),
+    in: z.enum(["path", "query", "body"]),
     required: z.boolean().optional(),
     min: z.number().int().optional(),
     max: z.number().int().optional(),
   }),
   z.strictObject({
     type: z.literal("string"),
-    in: z.enum(["path", "query"]),
+    in: z.enum(["path", "query", "body"]),
     required: z.boolean().optional(),
     maxLength: z.number().int().positive().max(1000).optional(),
     enum: z.array(z.string()).min(1).optional(),
   }),
   z.strictObject({
     type: z.literal("boolean"),
-    in: z.literal("query"),
+    in: z.enum(["query", "body"]),
     required: z.boolean().optional(),
   }),
 ]);
@@ -46,6 +46,47 @@ const readOperation = z.strictObject({
   untrusted: z.array(z.string().min(1)),
 });
 
+const primitive = z.union([z.string(), z.number(), z.boolean()]);
+
+/** The kinds of confirmation phrase (ADR 0013). A pack may pick one; it cannot invent its own. */
+export const phraseKinds = ["delete", "update", "restart", "share", "generic"] as const;
+
+const check = z.discriminatedUnion("kind", [
+  // The parameter must be one of the values a read operation returns right now.
+  z.strictObject({
+    kind: z.literal("oneOf"),
+    param: secretName,
+    read: name,
+    readParams: z.record(secretName, z.string()).optional(),
+    valuePath: z.string().min(1),
+    labelPath: z.string().min(1),
+  }),
+  // A value taken from a read operation (such as a title) for the body and the readback.
+  z.strictObject({
+    kind: z.literal("fill"),
+    name: secretName,
+    read: name,
+    readParams: z.record(secretName, z.string()).optional(),
+    path: z.string().min(1),
+  }),
+]);
+
+const writeOperation = z.strictObject({
+  id: name,
+  description: z.string().min(1).max(200),
+  method: z.enum(["POST", "PUT", "DELETE"]),
+  path: z.string().regex(/^\/(?!\/)[A-Za-z0-9_\-./{}]*$/, "a path starting with a single /"),
+  params: z.record(secretName, param),
+  /** Values the model cannot change (such as `deleteFiles`). Always sent as written here. */
+  fixed: z.strictObject({ query: z.record(secretName, primitive).optional(), body: z.record(secretName, primitive).optional() }).default({}),
+  checks: z.array(check).default([]),
+  /** What will happen, to be read aloud after "I will". `{param}`, `{param.label}` and `{fillName}`. */
+  readback: z.string().min(1).max(300),
+  risk: z.union([z.literal(1), z.literal(2)]),
+  destructive: z.boolean().optional(),
+  phraseKind: z.enum(phraseKinds).optional(),
+});
+
 const auth = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("none") }),
   z.strictObject({ type: z.literal("header"), name: headerName, secret: secretName }),
@@ -60,10 +101,12 @@ export const manifestSchema = z.strictObject({
   secrets: z.array(secretName),
   auth,
   reads: z.array(readOperation).min(1),
+  writes: z.array(writeOperation).default([]),
 });
 
 export type Manifest = z.infer<typeof manifestSchema>;
 export type ReadOperation = Manifest["reads"][number];
+export type WriteOperation = Manifest["writes"][number];
 export type ParamSpec = z.infer<typeof param>;
 
 export type ParseResult = { ok: true; manifest: Manifest } | { ok: false; errors: string[] };
@@ -98,6 +141,66 @@ function rulesSchemaCannotSay(m: Manifest): string[] {
     for (const key of pathParams) {
       if (!placeholders.includes(key)) errors.push(`reads.${op.id}: path parameter "${key}" is not in the path`);
     }
+  }
+  errors.push(...writeRules(m));
+  return errors;
+}
+
+function placeholdersOf(text: string): string[] {
+  return [...text.matchAll(/\{([^}]*)\}/g)].map((x) => x[1] ?? "");
+}
+
+function writeRules(m: Manifest): string[] {
+  const errors: string[] = [];
+  const readIds = new Set(m.reads.map((r) => r.id));
+  const writeIds = new Set<string>();
+  for (const op of m.reads) {
+    for (const [key, spec] of Object.entries(op.params)) {
+      if (spec.in === "body") errors.push(`reads.${op.id}: parameter "${key}" cannot be in the body of a read`);
+    }
+  }
+  for (const w of m.writes) {
+    const where = `writes.${w.id}`;
+    if (writeIds.has(w.id) || readIds.has(w.id)) errors.push(`${where}: duplicate operation id`);
+    writeIds.add(w.id);
+    if (w.path.split("/").some((seg) => seg === ".." || seg === ".")) errors.push(`${where}: path must not contain "." or ".." segments`);
+
+    const pathParams = Object.entries(w.params).filter(([, p]) => p.in === "path").map(([k]) => k);
+    const holders = placeholdersOf(w.path);
+    for (const ph of holders) if (!pathParams.includes(ph)) errors.push(`${where}: {${ph}} has no path parameter`);
+    for (const key of pathParams) if (!holders.includes(key)) errors.push(`${where}: path parameter "${key}" is not in the path`);
+
+    for (const [kind, values] of Object.entries(w.fixed)) {
+      for (const key of Object.keys(values ?? {})) {
+        if (Object.hasOwn(w.params, key)) errors.push(`${where}: fixed ${kind} value "${key}" is also a parameter the model could set`);
+      }
+    }
+
+    const labelled = new Set<string>();
+    const filled = new Set<string>();
+    for (const c of w.checks) {
+      if (!readIds.has(c.read)) errors.push(`${where}: check reads "${c.read}", which this pack does not have`);
+      if (c.kind === "oneOf") {
+        if (!Object.hasOwn(w.params, c.param)) errors.push(`${where}: check on unknown parameter "${c.param}"`);
+        labelled.add(c.param);
+      } else {
+        filled.add(c.name);
+        if (Object.hasOwn(w.params, c.name)) errors.push(`${where}: fill "${c.name}" has the same name as a parameter`);
+      }
+      for (const ref of Object.values(c.readParams ?? {}).flatMap(placeholdersOf)) {
+        if (!Object.hasOwn(w.params, ref)) errors.push(`${where}: check refers to unknown parameter {${ref}}`);
+      }
+    }
+    for (const ph of placeholdersOf(w.readback)) {
+      const [base, suffix, ...extra] = ph.split(".");
+      const known =
+        extra.length === 0 &&
+        base !== undefined &&
+        (suffix === undefined ? Object.hasOwn(w.params, base) || filled.has(base) : suffix === "label" && labelled.has(base));
+      if (!known) errors.push(`${where}: readback names {${ph}}, which does not exist`);
+    }
+    if (w.destructive && (w.risk !== 2 || !w.phraseKind)) errors.push(`${where}: a destructive write must be risk 2 and name a phrase kind`);
+    if (w.risk === 2 && !w.phraseKind) errors.push(`${where}: a risk 2 write must name a phrase kind`);
   }
   return errors;
 }

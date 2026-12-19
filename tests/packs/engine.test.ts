@@ -174,6 +174,7 @@ describe("PackEngine.read", () => {
     it("lists every read operation in one line, with its parameters and which are required", () => {
       const { engine } = setup();
       expect(engine.index()).toEqual([
+        "notes.list_colors() - List the colours a note can have",
         "notes.get_note(id: integer, required) - Get one note by id",
         "notes.search_notes(q: string, required; sort: one of new, old) - Search notes by text",
         "notes.get_note_by_slug(slug: string, required) - Get a note by its slug",
