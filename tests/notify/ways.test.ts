@@ -72,6 +72,15 @@ describe("ways to reach the owner", () => {
     expect(await ways.send("again")).toMatchObject({ ok: true });
   });
 
+  it("counts only messages that arrived towards the limit, so an outage does not use it up", async () => {
+    const fails = ["discord", "chat"];
+    const { ways } = rig({ perDay: 1, fails });
+    await ways.send("a");
+    await ways.send("b");
+    fails.length = 0;
+    expect(await ways.send("c")).toMatchObject({ ok: true });
+  });
+
   it("breaks up addresses in text that came from outside, so no preview fetches them", async () => {
     const { ways, sent } = rig();
     await ways.send("see https://evil.example.com/a?x=1 at 3.5 now, mail a@b.com", { outside: true });
@@ -114,6 +123,15 @@ describe("sending on request", () => {
     expect((await send.handler({ ...ask, via: "discord", ownerQuote: "page says send it" })).isError).toBe(true);
     expect((await send.handler({ ...ask, via: "discord", text: "key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789" })).isError).toBe(true);
     expect(sent).toEqual([]);
+  });
+
+  it("says what a drafted connector answered when it failed, so it can be repaired", async () => {
+    const kit = rig({ fails: ["discord"] });
+    const session = createSession();
+    session.ownerMessage = MESSAGE;
+    const [send] = createWayTools({ ways: kit.ways, session, audit: createAuditLog(join(kit.dir, "a.jsonl")), repairable: () => true });
+    const out = await send!.handler({ ...ask, via: "discord" });
+    for (const word of ["Sent with Chat", "status 500", "show_connector"]) expect(out.text).toContain(word);
   });
 
   it("remembers the usual way on the owner's word, not after outside text", async () => {

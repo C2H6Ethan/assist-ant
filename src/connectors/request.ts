@@ -96,7 +96,7 @@ export async function sendRequest(deps: ConnectorEngineDeps, install: Install, r
   else if (auth.type === "bearer") headers["Authorization"] = `Bearer ${secret}`;
   if (req.body) headers["content-type"] = "application/json";
 
-  const response = await deps.http({ method: req.method, url, address, headers, ...(req.body ? { body: JSON.stringify(filled(req.body, install.values)) } : {}), ...(install.timeoutMs ? { timeoutMs: install.timeoutMs } : {}) });
+  const response = await deps.http({ method: req.method, url, address, headers, ...(req.body ? { body: JSON.stringify(req.body) } : {}), ...(install.timeoutMs ? { timeoutMs: install.timeoutMs } : {}) });
   // A redirect could lead to another host, so none is followed.
   if (response.status >= 300 && response.status < 400) {
     return { ok: false, error: `the service answered with a redirect (${response.status}); not followed` };
@@ -109,7 +109,7 @@ export async function sendRequest(deps: ConnectorEngineDeps, install: Install, r
 }
 
 /** Fixed values that are exactly `{name}` take what the owner typed. */
-const filled = <T>(fixed: Record<string, T>, values: Record<string, string> = {}): Record<string, T | string> =>
+export const filled = <T>(fixed: Record<string, T>, values: Record<string, string> = {}): Record<string, T | string> =>
   Object.fromEntries(Object.entries(fixed).map(([key, value]) => {
     const name = typeof value === "string" ? /^\{([^}]+)\}$/.exec(value)?.[1] : undefined;
     return [key, name !== undefined && Object.hasOwn(values, name) ? values[name]! : value];

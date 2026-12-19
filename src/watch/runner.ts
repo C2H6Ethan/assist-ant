@@ -63,8 +63,11 @@ export function createWatchRunner(deps: {
     if (!answer.ok) {
       const failures = (w.failures ?? 0) + 1;
       const broken = failures >= FAILURES_BEFORE_BROKEN && w.state !== "broken";
-      deps.store.update(w.id, { lastRunAt: at, failures, ...(broken ? { state: "broken" as const } : {}) });
-      if (broken) await deps.notify(`Watch "${w.name}" cannot read its source any more. Tell me what to look at, or delete it.`, w.via);
+      deps.store.update(w.id, { lastRunAt: at, failures });
+      // Marked broken only once the owner was told, so a notice that could not be sent is sent later.
+      if (!broken) return;
+      await deps.notify(`Watch "${w.name}" cannot read its source any more. Tell me what to look at, or delete it.`, w.via);
+      deps.store.update(w.id, { state: "broken" });
       return;
     }
     const value = extractPath(answer.data, "web" in target ? "value" : w.path);

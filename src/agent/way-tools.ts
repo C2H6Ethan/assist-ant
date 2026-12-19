@@ -4,7 +4,7 @@ import type { Ways } from "../notify/ways.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
 import { quoteIsFromOwner } from "./owner-quote.ts";
 import { ok, recordOrRefuse, refuse } from "./tool-output.ts";
-import type { Session, ToolDefinition, ToolOutput } from "./tools.ts";
+import { REPAIR_HINT, type Session, type ToolDefinition, type ToolOutput } from "./tools.ts";
 
 /** "Discord (discord), Chat (chat)": the ways as the model names them. */
 export const wayNames = (ways: Pick<Ways, "list">): string => ways.list().map((w) => `${w.name} (${w.id})`).join(", ");
@@ -19,7 +19,7 @@ export function chosenWay(ways: Pick<Ways, "list" | "usual">, via: unknown): { i
 }
 
 /** `send_message` and `set_usual_way`. A message only ever goes to the owner's own destination, so it is not confirmed again. */
-export function createWayTools({ ways, session, audit }: { ways: Ways; session: Session; audit: AuditLog }): ToolDefinition[] {
+export function createWayTools({ ways, session, audit, repairable }: { ways: Ways; session: Session; audit: AuditLog; repairable?: (connector: string) => boolean }): ToolDefinition[] {
   const ownerQuote = z.string().describe("The owner's exact words from their current message asking for it");
   const gate = (tool: string, quote: unknown): ToolOutput | undefined => {
     if (!quoteIsFromOwner(String(quote ?? ""), session.ownerMessage)) return refuse("ownerQuote must be the owner's own words, copied from the message they just sent.");
@@ -39,7 +39,9 @@ export function createWayTools({ ways, session, audit }: { ways: Ways; session: 
       const way = chosenWay(ways, args["via"]);
       if ("problem" in way) return refuse(way.problem);
       const sent = await ways.send(text, { via: way.id, outside: session.tainted });
-      return sent.ok ? ok(`Sent with ${sent.name}.`) : refuse(`Not sent: ${sent.error}.`);
+      const failed = sent.failed;
+      const why = failed ? ` ${failed.id} did not work: ${failed.error}.${repairable?.(failed.id) ? ` ${REPAIR_HINT}` : ""}` : "";
+      return sent.ok ? ok(`Sent with ${sent.name}.${why}`) : refuse(`Not sent: ${sent.error}.${why}`);
     },
   };
 

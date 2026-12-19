@@ -1272,7 +1272,7 @@ describe("dashboard: a connector that sends messages", () => {
     expect(setupPage).toContain('name="v_chat_id"');
     expect(setupPage).toContain("The chat the messages go to.");
     const checked = await (await post("/connectors/setup", { address: "https://api.example.com", v_chat_id: "-100200" })).text();
-    for (const text of ["Send a message", "Without asking", "Chat ID -100200"]) expect(checked, text).toContain(text);
+    for (const text of ["Send a message", "Without asking", "Chat ID -100200", "POST api.example.com/send, chat_id="]) expect(checked, text).toContain(text);
     await post("/connectors/turn-on", {});
     expect(rig.proposals.at(-1)).toMatchObject({ params: { values: { chat_id: "-100200" } }, summary: expect.stringContaining("send messages to Chat ID -100200 without asking") });
   });

@@ -310,3 +310,18 @@ describe("where an alert goes", () => {
     expect(told).toEqual([[expect.stringContaining("freezer"), "discord"]]);
   });
 });
+
+describe("a watch that cannot read", () => {
+  it("says so again if the notice could not be delivered", async () => {
+    const store = createWatchStore(join(mkdtempSync(join(tmpdir(), "brk-")), "watches.json"));
+    store.add({ name: "freezer", target: { connector: "shop", op: "get", params: {} }, path: "temp", condition: { kind: "gt", value: 0 }, everyMinutes: 15 });
+    let now = Date.now();
+    let offline = true;
+    const told: string[] = [];
+    const runner = createWatchRunner({ store, now: () => now, maxReadsPerDay: 99, read: async () => ({ ok: false, error: "down" }), notify: async (t) => { if (offline) throw new Error("offline"); told.push(t); } });
+    for (let i = 0; i < 3; i++) { await runner.tick(); now += 16 * 60_000; }
+    offline = false;
+    await runner.tick();
+    expect(told).toEqual([expect.stringContaining("cannot read")]);
+  });
+});

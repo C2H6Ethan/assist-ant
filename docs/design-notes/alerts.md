@@ -45,3 +45,7 @@ Rejected for now: Apprise as a dependency (Python, and a second way to connect s
 5. https://docs.discord.com/developers/resources/webhook
 6. https://www.promptarmor.com/resources/llm-data-exfiltration-via-url-previews-%28with-openclaw-example-and-test%29
 7. https://simonwillison.net/2024/Aug/21/dangers-of-ai-agents-unfurling
+
+## Guarantees in code (after review, 2026-12-19)
+
+The draft is written by a model from web pages, so it is treated as hostile: a send action must take its destination from something the owner typed (an asked value or the key in the path); turn-on and any later change show the whole request; a send action cannot go through the ordinary change tool; only the manifest's fixed values are filled, never the model's text; a new version cannot ask for new values.

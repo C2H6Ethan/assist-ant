@@ -36,6 +36,7 @@ import { createNightlyJob } from "./reflect/nightly.ts";
 import { createReflection } from "./reflect/reflection.ts";
 import { createWatchTools } from "./agent/watch-tools.ts";
 import { createWayTools, wayNames } from "./agent/way-tools.ts";
+import { createAlerter } from "./notify/alerter.ts";
 import { createWays } from "./notify/ways.ts";
 import { createWebTools, holdsPersonalData } from "./agent/web-tools.ts";
 import { createWebTaskQueue } from "./web/queue.ts";
@@ -268,7 +269,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       }),
       connectorProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast, check: checkFact }),
-      ...createWayTools({ ways, session, audit }),
+      ...createWayTools({ ways, session, audit, repairable: (id) => drafts.list().some((d) => d.manifest.id === id) }),
       ...createWatchTools({ ways, store: watches, engine, session, audit, proposer, origin: () => context, ...(config.web ? { web: { enabled: () => webHealth.status().enabled, holdsPersonalData: (text: string) => holdsPersonalData(text, facts) } } : {}) }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
       // Without the browser there is no web task, so the assistant is not offered one.
@@ -395,14 +396,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     now: Date.now,
     read: (call) => engine.read(call),
     ...(webRunner ? { web: { ready: () => webHealth.status().enabled && core.isIdle(), value: createWebValue(webRunner, () => (webCheck = new AbortController()).signal) } } : {}),
-    // An alert goes to the owner's phone or chat app; the Talk page only keeps a copy. With none set up it is at least kept there.
-    notify: async (text, via) => {
-      if (ways.list().length > 0) {
-        const sent = await ways.send(text, { via, outside: true });
-        if (!sent.ok) throw new Error(sent.error); // tried again at the next check
-      }
-      talk.receive({ kind: "status", text });
-    },
+    notify: createAlerter({ ways, keep: (text) => talk.receive({ kind: "status", text }), isKept: (text) => talk.messages().some((m) => m.text === text) }),
     maxReadsPerDay: MAX_WATCH_READS_PER_DAY,
   });
   const digestSender = createDigestSender({

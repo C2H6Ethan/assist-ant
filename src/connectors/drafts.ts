@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { squash } from "../text/squash.ts";
 import { writeAtomic } from "../storage/atomic-file.ts";
 import { parseAppAddress } from "./egress.ts";
-import { parseManifest, type Manifest } from "./manifest.ts";
+import { parseManifest, requestWords, type Manifest } from "./manifest.ts";
 
 /** A connector the assistant drafted at the owner's request (ADR 0011, tier 2). It is data, never code, and nobody reviewed it. */
 export interface Draft {
@@ -74,10 +74,11 @@ const keepWords = (next: Manifest, current: Manifest): Manifest => {
 };
 
 /** What the owner is asked to approve, written by code from the new version. */
-const describeChanges = (next: Manifest): string => {
+const describeChanges = (next: Manifest, baseUrl: string): string => {
+  const messages = requestWords(next, baseUrl);
   const sign = next.auth.type === "header" ? `the key in the ${next.auth.name} header` : next.auth.type === "bearer" ? "the key as a bearer token" : next.auth.type === "path" ? "the key in the address" : "no key";
   const writes = next.writes.map((w) => `${w.method} ${w.path}${Object.keys(w.fixed.query ?? {}).length + Object.keys(w.fixed.body ?? {}).length ? ` with ${JSON.stringify(w.fixed)}` : ""}`);
-  return `it sends ${sign}; it looks up: ${next.reads.map((r) => `${r.method} ${r.path}`).join(", ")}; changes it can make: ${writes.length ? writes.join(", ") : "none"}`;
+  return `${messages ? `it sends messages to you without asking: ${messages}; ` : ""}it sends ${sign}; it looks up: ${next.reads.map((r) => `${r.method} ${r.path}`).join(", ")}; changes it can make: ${writes.length ? writes.join(", ") : "none"}`;
 };
 
 function problems(input: unknown, baseUrl: string, taken: ReadonlySet<string>): { manifest: Manifest } | { errors: string[] } {
@@ -134,6 +135,8 @@ export function createDrafts(deps: DraftsDeps): Drafts {
     const checked = problems(input, current.baseUrl, taken);
     if ("errors" in checked) return checked;
     if (JSON.stringify(checked.manifest.secrets) !== JSON.stringify(current.manifest.secrets)) return { errors: ["a repair cannot need a different key. The owner removes the connector and adds it again"] };
+    const names = (m: Manifest): string => JSON.stringify((m.asked ?? []).map((a) => a.name));
+    if (names(checked.manifest) !== names(current.manifest)) return { errors: ["a repair cannot ask for new values. The owner removes the connector and adds it again"] };
     return { current, manifest: checked.manifest };
   };
 
@@ -142,7 +145,7 @@ export function createDrafts(deps: DraftsDeps): Drafts {
       const found = newVersion(input);
       if ("errors" in found) return { ok: false, errors: found.errors };
       const { current, manifest } = found;
-      if (options?.ask || addsLookUp(manifest, current.manifest) || sensitive(manifest) !== sensitive(current.manifest)) return { ok: true, applied: false, id: manifest.id, changes: describeChanges(manifest), base: versionOf(current.manifest) };
+      if (options?.ask || addsLookUp(manifest, current.manifest) || sensitive(manifest) !== sensitive(current.manifest)) return { ok: true, applied: false, id: manifest.id, changes: describeChanges(manifest, current.baseUrl), base: versionOf(current.manifest) };
       keep({ ...current, manifest: keepWords(manifest, current.manifest) });
       return { ok: true, applied: true, id: manifest.id };
     },

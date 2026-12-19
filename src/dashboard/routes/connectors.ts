@@ -4,7 +4,7 @@ import type { CatalogueEntry, InstallStore } from "../../connectors/install-stor
 import { addressesOf, type ConnectorSetup } from "../../connectors/setup.ts";
 import type { ConnectorNotes } from "../../connectors/notes.ts";
 import type { Drafts } from "../../connectors/drafts.ts";
-import { destinationWords } from "../../connectors/manifest.ts";
+import { destinationWords, requestWords } from "../../connectors/manifest.ts";
 import type { SecretStore } from "../../secrets/store.ts";
 import { page, plain, queryValue, redirect } from "../http.ts";
 import { addressPage, connectorDetailPage, keyPage, removePage, turnOffPage } from "../pages/connector-detail.ts";
@@ -80,7 +80,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     if (!staged.ok) return page(400, setupConnectorPage(entry, { problem: { field: "app", text: staged.error } }, ctx.chrome!));
     const changes = entry.manifest.writes.filter((w) => w.sends === undefined).length;
     const to = destinationWords(entry.manifest, staged.values);
-    const messages = entry.manifest.writes.some((w) => w.sends !== undefined) ? `, send messages to ${to || "the address it was set up with"} without asking` : "";
+    const messages = entry.manifest.writes.some((w) => w.sends !== undefined) ? `, send messages to ${to || "you"} without asking (${requestWords(entry.manifest, staged.baseUrl, staged.values)})` : "";
     const result = proposeOnDashboard(deps.propose, {
       kind: TURN_ON_KIND,
       params: { id: entry.id, baseUrl: staged.baseUrl, network: staged.network, ...addressesOf(staged), ...(staged.values ? { values: staged.values } : {}) },

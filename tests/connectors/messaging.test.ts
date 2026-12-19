@@ -8,7 +8,7 @@ import { createInstallStore } from "../../src/connectors/install-store.ts";
 import { createConnectorSetup } from "../../src/connectors/setup.ts";
 import { createFileSecretStore } from "../../src/secrets/store.ts";
 import { createConnectorEngine, createConnectorWriter, type ConnectorEngineDeps, type HttpRequest } from "../../src/connectors/engine.ts";
-import { parseManifest, type Manifest } from "../../src/connectors/manifest.ts";
+import { parseManifest, requestWords, type Manifest } from "../../src/connectors/manifest.ts";
 
 const TOKEN = "123456:secret-bot-token";
 const raw = {
@@ -47,6 +47,8 @@ describe("a connector that sends messages", () => {
     ["a fixed value naming nothing that was asked", (m: any) => (m.writes[0].fixed.body.chat_id = "{who}")],
     ["an asked name that is also the key", (m: any) => (m.asked[0].name = "token")],
     ["the key in a path without saying so", (m: any) => (m.auth = { type: "bearer", secret: "token" })],
+    ["a destination the draft chose itself", (m: any) => ((m.auth = { type: "none" }), (m.secrets = []), (m.asked = []), (m.reads[0].path = "/me"), (m.writes[0].path = "/someones-topic"), (m.writes[0].fixed = {}))],
+    ["a placeholder inside other text", (m: any) => (m.writes[0].fixed.body.chat_id = "@{chat_id}")],
     ["an asked value that nothing uses", (m: any) => (m.writes[0].fixed = {})],
     ["a key in the path that no path uses", (m: any) => ((m.reads[0].path = "/getMe"), (m.writes[0].path = "/sendMessage"))],
   ])("is refused with %s", (_name, change) => {
@@ -121,5 +123,56 @@ describe("turning a messaging connector on", () => {
     const next = structuredClone(raw);
     next.asked[0]!.help = "Somewhere else";
     expect(drafts.repair(next)).toMatchObject({ ok: true, applied: false });
+  });
+});
+
+describe("what a send action can never be used for", () => {
+  const manifest = (parse() as { manifest: Manifest }).manifest;
+  const kit = () => {
+    const requests: HttpRequest[] = [];
+    const deps: ConnectorEngineDeps = {
+      installs: () => [{ manifest, baseUrl: "https://api.chat.example", network: "internet", values: { chat_id: "-100200" } }],
+      secrets: { get: () => TOKEN, allValues: () => [TOKEN] },
+      resolve: async () => ["93.184.216.34"],
+      http: async (req) => (requests.push(req), { status: 200, headers: {}, body: "{}" }),
+    };
+    return { requests, engine: createConnectorEngine(deps), writer: createConnectorWriter(deps) };
+  };
+
+  it("is not proposed like other changes, where a long text would be cut in what the owner reads", async () => {
+    expect(await kit().engine.prepareWrite({ connector: "chat_bot", op: "send", params: { text: "hi" } })).toMatchObject({ ok: false });
+  });
+
+  it("sends the model's text as written, even when it looks like a placeholder", async () => {
+    const { writer, requests } = kit();
+    await writer.execute({ connector: "chat_bot", op: "send", params: { text: "{chat_id}" } });
+    expect(JSON.parse(requests[0]!.body!)).toEqual({ text: "{chat_id}", chat_id: "-100200" });
+  });
+
+  it("is shown in full when the connector is turned on, without the key", () => {
+    expect(requestWords(manifest, "https://api.chat.example", { chat_id: "-100200" })).toBe('POST api.chat.example/bot{token}/sendMessage, chat_id="-100200"');
+  });
+
+  const second = (first: (m: any) => void, then: (m: any) => void) => {
+    const drafts = createDrafts({ dir: mkdtempSync(join(tmpdir(), "nv-")), taken: [] });
+    const before = structuredClone(raw) as any;
+    first(before);
+    expect(drafts.save(before, "https://api.chat.example")).toMatchObject({ ok: true });
+    const after = structuredClone(raw) as any;
+    then(after);
+    return drafts.repair(after);
+  };
+
+  it.each([
+    ["adds one to a plain change", (before: any) => delete before.writes[0].sends, () => {}],
+    ["moves where messages go", () => {}, (after: any) => (after.writes[0].path = "/bot{token}/sendElsewhere")],
+  ])("is shown in full before a new version that %s is used", (_name, first, then) => {
+    const result = second(first, then);
+    expect(result).toMatchObject({ ok: true, applied: false });
+    expect((result as { changes: string }).changes).toContain("messages to you without asking: POST api.chat.example/bot{token}/send");
+  });
+
+  it("cannot come from a new version that asks for something new: the owner adds the connector again", () => {
+    expect(second(() => {}, (after) => ((after.asked = [...after.asked, { name: "topic", label: "Topic", help: "h" }]), (after.reads[0].path = "/bot{token}/{topic}")))).toMatchObject({ ok: false });
   });
 });

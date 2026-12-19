@@ -2,7 +2,7 @@ import { capResult } from "../tools/cap.ts";
 import { secretForms } from "../secrets/scrub.ts";
 import type { PhraseKind } from "../confirm/phrases.ts";
 import { paramList, validateParams } from "./params.ts";
-import { sendRequest, type ConnectorEngineDeps } from "./request.ts";
+import { filled, sendRequest, type ConnectorEngineDeps } from "./request.ts";
 import { atPath, keepFields, limitUntrusted, sanitize } from "./shape.ts";
 
 export type { HttpClient, HttpRequest, HttpResponse, Install, ConnectorEngineDeps, Resolver, SecretReader } from "./request.ts";
@@ -127,6 +127,8 @@ export function createConnectorEngine(deps: ConnectorEngineDeps): ConnectorEngin
       const install = findInstall(deps, call.connector);
       const op = install?.manifest.writes.find((w) => w.id === call.op);
       if (!install || !op) return { ok: false, error: `unknown write operation ${call.connector}.${call.op}` };
+      // Its readback would cut a long text, and it would skip the checks and the limit on messages.
+      if (op.sends !== undefined) return { ok: false, error: "this one sends the owner a message; use send_message" };
       const checked = validateParams(op.params, call.params);
       if (!checked.ok) return { ok: false, error: checked.error };
 
@@ -210,7 +212,7 @@ export function createConnectorWriter(deps: ConnectorEngineDeps): ConnectorWrite
       for (const check of op.checks) {
         if (check.kind === "fill" && check.intoBody && call.fills?.[check.name] !== undefined) body[check.name] = call.fills[check.name];
       }
-      Object.assign(body, op.fixed.body ?? {}); // fixed values always win
+      Object.assign(body, filled(op.fixed.body ?? {}, install.values)); // fixed values always win
       const hasBody = op.method !== "DELETE";
       const sent = await sendRequest(deps, install, {
         method: op.method,

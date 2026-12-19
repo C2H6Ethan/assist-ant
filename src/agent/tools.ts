@@ -65,7 +65,7 @@ function parseCall(args: Record<string, unknown>): ParsedCall | { refusal: ToolO
   return { connector, op, params };
 }
 
-const REPAIR_HINT = "If this looks like the connector itself is wrong (a path or parameter the service does not know), repair it now: call show_connector, then draft_connector with the corrected manifest, and try again.";
+export const REPAIR_HINT = "If this looks like the connector itself is wrong (a path or parameter the service does not know), repair it now: call show_connector, then draft_connector with the corrected manifest, and try again.";
 
 export function connectorReadTool({ engine, session, audit, dayLog, repairable, notes }: ConnectorReadDeps): ToolDefinition {
   return {

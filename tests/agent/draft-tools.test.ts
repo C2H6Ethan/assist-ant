@@ -39,8 +39,10 @@ describe("draft_connector", () => {
   });
 
   it("says that sending messages needs no confirmation, when the connector sends them", async () => {
-    const bot = JSON.stringify({ ...JSON.parse(manifest), writes: [{ id: "send", description: "Send", method: "POST", path: "/send", params: { text: { type: "string", in: "body", required: true } }, confirmationText: "send {text}", risk: 1, sends: "text" }] });
-    expect((await call({ manifest: bot })).out.text).toContain("without asking");
+    const bot = JSON.stringify({ ...JSON.parse(manifest), asked: [{ name: "to", label: "To", help: "h" }], writes: [{ id: "send", description: "Send", method: "POST", path: "/send", fixed: { body: { to: "{to}" } }, params: { text: { type: "string", in: "body", required: true } }, confirmationText: "send {text}", risk: 1, sends: "text" }] });
+    const text = (await call({ manifest: bot })).out.text;
+    expect(text).toContain("without asking");
+    expect(text).toContain("say no other way to enter them: To");
   });
 
   it("needs the owner's own words, and a conversation with no outside text", async () => {

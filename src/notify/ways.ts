@@ -10,7 +10,8 @@ export interface Way {
   name: string;
 }
 
-export type Sent = { ok: true; via: string; name: string } | { ok: false; error: string };
+/** `failed`: the way asked for, when it did not work, and what it answered. */
+export type Sent = ({ ok: true; via: string; name: string } | { ok: false; error: string }) & { failed?: { id: string; error: string } };
 
 /**
  * The ways a message reaches the owner: every connector that is on and can send one (its destination fixed at set-up),
@@ -54,10 +55,13 @@ export function createWays(deps: WaysDeps): Ways {
       if (!op) return [];
       const param = op.params[op.sends!];
       const limit = param?.type === "string" ? (param.maxLength ?? MAX_CHARS) : MAX_CHARS;
-      const deliver = async (text: string): Promise<boolean> => (await deps.writer.execute({ connector: install.manifest.id, op: op.id, params: { [op.sends!]: text.slice(0, limit) } })).ok;
+      const deliver = async (text: string): Promise<string | undefined> => {
+        const result = await deps.writer.execute({ connector: install.manifest.id, op: op.id, params: { [op.sends!]: text.slice(0, limit) } });
+        return result.ok ? undefined : result.error;
+      };
       return [{ id: install.manifest.id, name: install.manifest.name ?? install.manifest.title, deliver }];
     }),
-    ...(deps.builtIn ? [{ ...BUILT_IN, deliver: async (text: string) => (await deps.builtIn!(text), true) }] : []),
+    ...(deps.builtIn ? [{ ...BUILT_IN, deliver: async (text: string) => (await deps.builtIn!(text), undefined) }] : []),
   ];
   const read = (): Stored => readJson<Stored>(deps.file, {});
   const save = (next: Stored): void => writeAtomic(deps.file, JSON.stringify(next));
@@ -77,18 +81,22 @@ export function createWays(deps: WaysDeps): Ways {
       const day = dayIn(deps.now(), deps.timeZone);
       const already = stored.day === day ? (stored.sent ?? 0) : 0;
       if (already >= deps.perDay) return { ok: false, error: "enough messages were sent today" };
-      save({ ...stored, day, sent: already + 1 });
       const first = options.via ?? usual();
       const order = [...all.filter((s) => s.id === first), ...all.filter((s) => s.id !== first)];
       const body = options.outside ? breakLinks(text) : text;
+      let failed: { id: string; error: string } | undefined;
       for (const [position, way] of order.entries()) {
         for (let attempt = 0; attempt < (position === 0 ? 2 : 1); attempt++) {
-          const delivered = await way.deliver(body).catch(() => false);
-          deps.audit.record({ kind: "message", op: way.id, outcome: delivered ? "ok" : "failed" });
-          if (delivered) return { ok: true, via: way.id, name: way.name };
+          const error = await way.deliver(body).catch(() => "it could not be reached");
+          deps.audit.record({ kind: "message", op: way.id, outcome: error === undefined ? "ok" : "failed" });
+          if (error === undefined) {
+            save({ ...read(), day, sent: already + 1 }); // only what arrived counts, so an outage does not use up the day
+            return { ok: true, via: way.id, name: way.name, ...(failed ? { failed } : {}) };
+          }
+          if (position === 0) failed = { id: way.id, error };
         }
       }
-      return { ok: false, error: "sending did not work" };
+      return { ok: false, error: "sending did not work", ...(failed ? { failed } : {}) };
     },
   };
 }

@@ -62,6 +62,7 @@ const KEY_SHAPE = /^[\x21-\x7E]{8,512}$/;
 
 /** A key that goes into the address may not change it: no slash, question mark or hash. */
 const PATH_KEY_SHAPE = /^(?!.*\.\.)[A-Za-z0-9_:.~-]{8,512}$/;
+const keyShape = (auth: { type: string }): RegExp => (auth.type === "path" ? PATH_KEY_SHAPE : KEY_SHAPE);
 /** What the owner types for an asked value goes into an address or a message body as it is. */
 const VALUE_SHAPE = /^(?!\.{1,2}$)[A-Za-z0-9_@:.-]{1,100}$/;
 
@@ -108,7 +109,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const manifest = entry.manifest;
       if (manifest.secrets.length > 1) return { ok: false, field: "app", problem: `${entry.name} needs more than one key, which is not supported yet.` };
       const needsKey = manifest.auth.type !== "none";
-      if (needsKey && !(manifest.auth.type === "path" ? PATH_KEY_SHAPE : KEY_SHAPE).test(key)) return { ok: false, field: "key", problem: KEY_TEXT };
+      if (needsKey && !keyShape(manifest.auth).test(key)) return { ok: false, field: "key", problem: KEY_TEXT };
       const asked: Record<string, string> = {};
       for (const { name, label } of manifest.asked ?? []) {
         const value = (values[name] ?? "").trim();
@@ -168,7 +169,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const install = store.installs().find((i) => i.manifest.id === id);
       const auth = install?.manifest.auth;
       if (!install || !auth || auth.type === "none" || store.records().find((r) => r.id === id)?.fixed) return { ok: false, error: "That app’s key can’t be changed here." };
-      if (!(auth.type === "path" ? PATH_KEY_SHAPE : KEY_SHAPE).test(key)) return { ok: false, error: KEY_TEXT };
+      if (!keyShape(auth).test(key)) return { ok: false, error: KEY_TEXT };
       const checked = await check(candidate(id, auth.secret, key), install);
       if (!checked.ok) {
         const refused = refusal(checked.reason, nameOf(id));

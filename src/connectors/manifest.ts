@@ -185,10 +185,14 @@ function ownerValueRules(m: Manifest): string[] {
   }
   for (const w of m.writes) {
     for (const value of Object.values({ ...w.fixed.query, ...w.fixed.body })) {
+      if (placeholdersOf(String(value)).length && !/^\{[^{}]+\}$/.test(String(value))) errors.push(`writes.${w.id}: a fixed value is filled only when it is exactly {name}`);
       for (const ph of placeholdersOf(String(value))) if (!(m.asked ?? []).some((a) => a.name === ph)) errors.push(`writes.${w.id}: fixed value {${ph}} is not asked at set-up`);
     }
     if (w.sends === undefined) continue;
     if (w.method !== "POST" || w.destructive === true || w.checks.length > 0) errors.push(`writes.${w.id}: an action that sends a message is a plain POST`);
+    // Without this the draft, not the owner, would choose who gets the messages.
+    const chosen = [w.path, ...Object.values({ ...w.fixed.query, ...w.fixed.body }).map(String)].flatMap(placeholdersOf);
+    if (!chosen.some((name) => names.includes(name))) errors.push(`writes.${w.id}: the destination must be the owner's: an asked value or the key in the path`);
     const params = Object.entries(w.params);
     // The one thing the model may set is the text, so it cannot choose who receives it.
     if (params.length !== 1 || params[0]![0] !== w.sends || params[0]![1].type !== "string" || params[0]![1].in === "path") {
@@ -284,3 +288,13 @@ function writeRules(m: Manifest): string[] {
 
 /** "Chat ID -100200": what was typed at set-up, for the owner to check. Empty when nothing was asked. */
 export const destinationWords = (manifest: Manifest, values: Record<string, string> = {}): string => (manifest.asked ?? []).map((a) => `${a.label} ${values[a.name] ?? ""}`).join(", ");
+
+/** What a send action calls, as the owner checks it: host, path and fixed values. The key stays a placeholder. */
+export function requestWords(manifest: Manifest, baseUrl: string, values: Record<string, string> = {}): string {
+  const own = (text: string): string => text.replace(/\{([^}]+)\}/g, (whole, name: string) => values[name] ?? whole);
+  const base = new URL(baseUrl);
+  return manifest.writes
+    .filter((w) => w.sends !== undefined)
+    .map((w) => [`${w.method} ${base.host}${base.pathname.replace(/\/+$/, "")}${own(w.path)}`, ...Object.entries({ ...w.fixed.query, ...w.fixed.body }).map(([k, v]) => `${k}=${JSON.stringify(own(String(v)))}`)].join(", "))
+    .join("; ");
+}
