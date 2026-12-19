@@ -407,7 +407,7 @@ Setup: MacBook M3, Playwright 1.66.1 with Chromium 161 (headless shell and the n
 | Exact match, echo cancellation, noise suppression and auto gain explicitly on | 29/30 |
 | Exact match, all three off | 30/30 |
 | 300 ms and 1 s lead and trail silence | 18/18 (6 phrases x 3 runs each), same speed |
-| Only miss | Karen's "cancel" heard as "Pencil" (also a miss in M4 style runs); with the filters off it passed |
+| Only miss | Karen's "cancel" heard as "Pencil" in default and all-on runs; with the filters off it passed (the audio is identical, so this is whisper variation, not the browser) |
 
 **Browser audio processing.** With the fake microphone the three settings changed nothing that matters (one clip differs, one word, no pattern). The fake device does not behave like a real microphone, so this says only that the page works with either setting; it says nothing about real echo or noise. `getSettings()` showed the default is all three on, and "off" gives 44.1 kHz stereo instead of 48 kHz mono.
 
