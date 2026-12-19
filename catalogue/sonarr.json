@@ -1,0 +1,195 @@
+{
+  "id": "sonarr",
+  "version": 1,
+  "title": "Sonarr (TV shows)",
+  "secrets": [
+    "apiKey"
+  ],
+  "auth": {
+    "type": "header",
+    "name": "X-Api-Key",
+    "secret": "apiKey"
+  },
+  "reads": [
+    {
+      "id": "list_series",
+      "description": "Every show in the library: id, title, year, monitored, size",
+      "method": "GET",
+      "path": "/api/v3/series",
+      "params": {},
+      "keep": [
+        "id",
+        "title",
+        "year",
+        "status",
+        "monitored",
+        "qualityProfileId",
+        "statistics.seasonCount",
+        "statistics.episodeFileCount",
+        "statistics.episodeCount",
+        "statistics.sizeOnDisk"
+      ],
+      "untrusted": []
+    },
+    {
+      "id": "get_series",
+      "description": "One show with its seasons",
+      "method": "GET",
+      "path": "/api/v3/series/{id}",
+      "params": {
+        "id": {
+          "type": "integer",
+          "in": "path",
+          "required": true,
+          "min": 1
+        }
+      },
+      "keep": [
+        "id",
+        "title",
+        "year",
+        "status",
+        "monitored",
+        "qualityProfileId",
+        "path",
+        "network",
+        "nextAiring",
+        "previousAiring",
+        "seasons[].seasonNumber",
+        "seasons[].monitored",
+        "seasons[].statistics.episodeFileCount",
+        "seasons[].statistics.episodeCount",
+        "seasons[].statistics.sizeOnDisk"
+      ],
+      "untrusted": [
+        "overview"
+      ]
+    },
+    {
+      "id": "lookup_series",
+      "description": "Search shows to add (not yet in the library)",
+      "method": "GET",
+      "path": "/api/v3/series/lookup",
+      "params": {
+        "term": {
+          "type": "string",
+          "in": "query",
+          "required": true,
+          "maxLength": 100
+        }
+      },
+      "keep": [
+        "title",
+        "year",
+        "tvdbId",
+        "status",
+        "network",
+        "seasonCount",
+        "remotePoster"
+      ],
+      "untrusted": [
+        "overview"
+      ]
+    },
+    {
+      "id": "queue",
+      "description": "Current downloads and their state",
+      "method": "GET",
+      "path": "/api/v3/queue",
+      "params": {
+        "pageSize": {
+          "type": "integer",
+          "in": "query",
+          "min": 1,
+          "max": 50
+        }
+      },
+      "keep": [
+        "totalRecords",
+        "records[].id",
+        "records[].title",
+        "records[].status",
+        "records[].size",
+        "records[].sizeleft",
+        "records[].timeleft",
+        "records[].trackedDownloadState",
+        "records[].trackedDownloadStatus",
+        "records[].protocol",
+        "records[].downloadClient"
+      ],
+      "untrusted": [
+        "records[].errorMessage"
+      ]
+    },
+    {
+      "id": "calendar",
+      "description": "Upcoming episodes between two dates (YYYY-MM-DD)",
+      "method": "GET",
+      "path": "/api/v3/calendar",
+      "params": {
+        "start": {
+          "type": "string",
+          "in": "query",
+          "required": true,
+          "maxLength": 10
+        },
+        "end": {
+          "type": "string",
+          "in": "query",
+          "required": true,
+          "maxLength": 10
+        }
+      },
+      "keep": [
+        "seriesId",
+        "seasonNumber",
+        "episodeNumber",
+        "title",
+        "airDateUtc",
+        "hasFile",
+        "monitored",
+        "series.title"
+      ],
+      "untrusted": []
+    },
+    {
+      "id": "disk_space",
+      "description": "Free and total space of each disk",
+      "method": "GET",
+      "path": "/api/v3/diskspace",
+      "params": {},
+      "keep": [
+        "path",
+        "label",
+        "freeSpace",
+        "totalSpace"
+      ],
+      "untrusted": []
+    },
+    {
+      "id": "quality_profiles",
+      "description": "List quality profiles (id and name)",
+      "method": "GET",
+      "path": "/api/v3/qualityprofile",
+      "params": {},
+      "keep": [
+        "id",
+        "name"
+      ],
+      "untrusted": []
+    },
+    {
+      "id": "root_folders",
+      "description": "List root folders and their free space",
+      "method": "GET",
+      "path": "/api/v3/rootfolder",
+      "params": {},
+      "keep": [
+        "id",
+        "path",
+        "freeSpace"
+      ],
+      "untrusted": []
+    }
+  ]
+}

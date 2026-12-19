@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "lowercase letters, digits and _");
 
+/** Letters, digits and _, starting with a letter: used for secret names and for parameter names (APIs use camelCase). */
 const secretName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/, "letters, digits and _");
 
 // A header name that cannot be used to break the request: no Host, length or connection headers.
@@ -38,7 +39,7 @@ const readOperation = z.strictObject({
   method: z.literal("GET"),
   // Never "//": a path that starts with two slashes names another host.
   path: z.string().regex(/^\/(?!\/)[A-Za-z0-9_\-./{}]*$/, "a path starting with a single /"),
-  params: z.record(name, param),
+  params: z.record(secretName, param),
   /** Response fields to keep: dot paths, `[]` walks an array. Everything else is dropped. */
   keep: z.array(z.string().min(1)).min(1),
   /** Kept fields that hold free text from outside. Returning one taints the session. */
