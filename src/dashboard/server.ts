@@ -3,7 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuditLog } from "../audit/log.ts";
 import type { Auth } from "./auth.ts";
 import { cookie, hostName, isSecure, page, plain, readCookie, readForm, redirect, send, sentFromThisPage, type Form, type Reply } from "./http.ts";
-import { claudePage, loginPage, setupPage, KEY_START, type ClaudeKind, type ClaudeStatus } from "./pages.ts";
+import type { Overview } from "./overview.ts";
+import { claudePage, connectorsPage, homePage, loginPage, setupPage, KEY_START, type ClaudeKind, type ClaudeStatus } from "./pages.ts";
 
 export type { ClaudeKind } from "./pages.ts";
 
@@ -16,6 +17,8 @@ export interface ClaudeConnection {
 export interface DashboardDeps {
   auth: Auth;
   claude: ClaudeConnection;
+  /** A fresh snapshot of the running assistant, asked for on every page view. */
+  overview: () => Overview;
   /** Every login, log out and key change is written here. */
   audit?: AuditLog;
   /** Extra names the Dashboard answers to, for example the Tailscale name. Localhost always works. */
@@ -98,7 +101,8 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
   const open: Record<string, Handler> = { "GET /setup": showSetup, "POST /setup": createLogin, "GET /login": showLogin, "POST /login": logIn };
   const owner: Record<string, Handler> = {
     "POST /logout": logOut,
-    "GET /": () => redirect("/claude"),
+    "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.overview(), ctx.csrf!)),
+    "GET /connectors": (ctx) => page(200, connectorsPage(deps.overview(), ctx.csrf!)),
     "GET /claude": showClaude,
     "POST /claude": saveClaudeKey,
   };

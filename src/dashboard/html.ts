@@ -8,7 +8,13 @@ export interface NavItem {
 }
 
 /** The pages that exist. A page is added here when it is built, so the menu never leads nowhere. */
-export const NAV: NavItem[][] = [[{ href: "/claude", label: "Claude" }]];
+export const NAV: NavItem[][] = [
+  [{ href: "/", label: "Home" }],
+  [
+    { href: "/claude", label: "Claude" },
+    { href: "/connectors", label: "Connectors" },
+  ],
+];
 
 /** A form that posts to `action`. Every form of a logged-in page carries the form token, so it cannot be forgotten. */
 export function postForm(action: string, csrf: string | undefined, inner: string, submit: { label: string; primary?: boolean }): string {

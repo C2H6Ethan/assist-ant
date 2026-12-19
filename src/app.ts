@@ -4,6 +4,7 @@ import { homeSystemPrompt, reflectSystemPrompt, webSystemPrompt } from "./agent/
 import type { AgentRunner } from "./core/agent-runner.ts";
 import { createClaudeAgentRunner } from "./agent/runner.ts";
 import { createSession, connectorProposeTool, connectorReadTool } from "./agent/tools.ts";
+import type { Overview } from "./dashboard/overview.ts";
 import { createAuditLog } from "./audit/log.ts";
 import { TelegramChannel } from "./channels/telegram/channel.ts";
 import type { Config } from "./config/schema.ts";
@@ -38,7 +39,8 @@ import { createFileSecretStore } from "./secrets/store.ts";
 
 export interface AppOptions {
   config: Config;
-  telegramToken: string;
+  /** Without it the assistant runs with no chat channel (the Dashboard still works). */
+  telegramToken?: string | undefined;
   /** Only for tests: a fake Telegram address. */
   telegramApiRoot?: string;
   /** Environment for the agent process: the Claude credential, or a test API address. */
@@ -49,6 +51,8 @@ export interface AppOptions {
 }
 
 export interface App {
+  /** What the Dashboard shows: a fresh snapshot each time. */
+  overview(): Overview;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -155,12 +159,11 @@ export async function createApp(options: AppOptions): Promise<App> {
     },
   };
 
-  const telegram = new TelegramChannel({
-    token: options.telegramToken,
-    ownerId: config.ownerTelegramId,
-    ...(options.telegramApiRoot ? { apiRoot: options.telegramApiRoot } : {}),
-    log,
-  });
+  const channel = options.telegramToken
+    ? new TelegramChannel({ token: options.telegramToken, ownerId: config.ownerTelegramId, ...(options.telegramApiRoot ? { apiRoot: options.telegramApiRoot } : {}), log })
+    : undefined;
+  // With no chat channel, replies have nowhere to go: they are dropped.
+  const telegram = { send: (msg: Parameters<TelegramChannel["send"]>[0]) => channel?.send(msg) ?? Promise.resolve() };
   const core = createCore({
     runner,
     send: (msg) => telegram.send(msg),
@@ -246,7 +249,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   return {
     async start() {
       audit.record({ kind: "start", outcome: "ok" });
-      await telegram.start((msg) => {
+      await channel?.start((msg) => {
         core.handle(msg).catch(() => log("core: could not handle a message"));
       });
       const tick = () => {
@@ -261,7 +264,13 @@ export async function createApp(options: AppOptions): Promise<App> {
     },
     stop() {
       if (digestTimer) clearInterval(digestTimer);
-      return telegram.stop();
+      return channel?.stop() ?? Promise.resolve();
     },
+    overview: () => ({
+      connectors: installs.map((i) => ({ id: i.manifest.id, title: i.manifest.title, reads: i.manifest.reads.length, changes: i.manifest.writes.length })),
+      web: { configured: config.web !== undefined, enabled: webHealth.status().enabled, problems: webHealth.status().problems },
+      requestsToday: { used: usage.days(1).find((d) => d.day === new Date().toLocaleDateString("sv"))?.requests ?? 0, limit: config.limits.dailyRequestCap },
+      knows: { facts: facts.list().length, skills: skills.list().length, watches: watches.list().length },
+    }),
   };
 }

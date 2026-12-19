@@ -28,11 +28,16 @@ function secretFromFile(variable: string): string | undefined {
 const secrets = createFileSecretStore(join(config.paths.dataDir, "secrets"));
 const claude = createClaudeConnection({ store: secrets, ...(process.env["CLAUDE_TOKEN_FILE"] ? { legacyTokenFile: process.env["CLAUDE_TOKEN_FILE"] } : {}) });
 
-// The Dashboard starts first and always: it is where Claude is connected, so it must work before anything else does.
+// Without a Telegram token the assistant has no chat channel, but everything else (and the Dashboard) still runs (decision 31).
+const telegramToken = secretFromFile("TELEGRAM_TOKEN_FILE");
+if (!telegramToken) console.error("TELEGRAM_TOKEN_FILE is not set: no chat channel is started");
+const app = await createApp({ config, telegramToken, claudeEnv: () => claude.env() });
+
 const dashboard = createServer(
   createDashboard({
     auth: createAuth({ file: join(config.paths.dataDir, "dashboard", "login.json"), now: Date.now }), // refuses to start when the login file is damaged
     claude,
+    overview: () => app.overview(),
     audit: createAuditLog(join(config.paths.dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() }),
     allowedHosts: config.dashboard.allowedHosts,
     ...(config.dashboard.ownerTailscaleLogin ? { ownerTailscaleLogin: config.dashboard.ownerTailscaleLogin } : {}),
@@ -44,20 +49,10 @@ dashboard.requestTimeout = 30_000;
 dashboard.maxConnections = 50;
 dashboard.listen(config.dashboard.port, process.env["DASHBOARD_BIND"] ?? "127.0.0.1", () => console.log(`dashboard at http://localhost:${config.dashboard.port}`));
 
-const app = await (async () => {
-  const telegramToken = secretFromFile("TELEGRAM_TOKEN_FILE");
-  if (!telegramToken) {
-    // Without a channel the assistant has nothing to listen to, but the Dashboard still runs (decision 31).
-    console.error("TELEGRAM_TOKEN_FILE is not set: the Dashboard runs, but no chat channel is started");
-    return undefined;
-  }
-  const started = await createApp({ config, telegramToken, claudeEnv: () => claude.env() });
-  await started.start();
-  console.log("telegram channel started");
-  return started;
-})();
+await app.start();
+if (telegramToken) console.log("telegram channel started");
 
 process.on("SIGTERM", () => {
   dashboard.close();
-  void (app?.stop() ?? Promise.resolve()).then(() => process.exit(0));
+  void app.stop().then(() => process.exit(0));
 });

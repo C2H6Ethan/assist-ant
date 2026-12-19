@@ -1,4 +1,5 @@
 import { appPage, authPage, esc, field, postForm } from "./html.ts";
+import type { Overview } from "./overview.ts";
 
 export type ClaudeKind = "subscription" | "api";
 export type ClaudeStatus = { connected: false } | { connected: true; kind: ClaudeKind };
@@ -85,5 +86,71 @@ ${keyForm("subscription", "Key", "Paste all of it. It is saved only on the compu
 <p class="group-intro">For a Claude Console account, billed for each request. In the Console, open API keys and create a key. It starts with <code>${esc(KEY_START.api)}</code>.</p>
 ${keyForm("api", "API key", "Saved only on the computer AssistAnt runs on.", false)}
 </section>`,
+  );
+}
+
+interface Row {
+  label: string;
+  state: string;
+  hint?: string;
+  href?: string;
+  /** Something is wrong or needs attention: shown first. */
+  problem?: boolean;
+}
+
+const rowHtml = (r: Row): string => {
+  const inner = `<span class="k">${esc(r.label)}</span><span class="v"><span>${esc(r.state)}</span>${r.hint ? `<span class="hint">${esc(r.hint)}</span>` : ""}</span>`;
+  return r.href ? `<a class="row" href="${esc(r.href)}">${inner}</a>` : `<div class="row">${inner}</div>`;
+};
+
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+export function homePage(claude: ClaudeStatus, overview: Overview, csrf: string): string {
+  const { web, requestsToday: today, knows, connectors } = overview;
+  const rows: Row[] = [
+    claude.connected
+      ? { label: "Claude", state: "Key saved", hint: `Used ${STATE[claude.kind]}.`, href: "/claude" }
+      : { label: "Claude", state: "Not connected", hint: "AssistAnt can't answer until Claude is connected. Add your key.", href: "/claude", problem: true },
+    !web.configured
+      ? { label: "Web search", state: "Not set up", hint: "Looking things up online needs the browser that comes with the install guide's web option." }
+      : web.enabled
+        ? { label: "Web search", state: "On", hint: "It can look things up online, such as a menu." }
+        : { label: "Web search", state: "Off", hint: `The safety check failed: ${web.problems.join(" ") || "the browser did not answer."}`, problem: true },
+    today.used >= today.limit
+      ? { label: "Requests today", state: "Daily limit reached", hint: `${today.used} of ${today.limit}. AssistAnt answers again after midnight.`, problem: true }
+      : { label: "Requests today", state: `${today.used} of ${today.limit}` },
+    connectors.length === 0
+      ? { label: "Connectors", state: "None yet", href: "/connectors" }
+      : { label: "Connectors", state: plural(connectors.length, "connector"), hint: connectors.map((c) => c.title).join(", "), href: "/connectors" },
+    { label: "What it knows", state: `${plural(knows.facts, "fact")}, ${plural(knows.skills, "skill")}, ${plural(knows.watches, "watch", "watches")}` },
+  ];
+  const ordered = [...rows.filter((r) => r.problem), ...rows.filter((r) => !r.problem)];
+  return appPage(
+    "Home",
+    "/",
+    csrf,
+    `<header class="page-head"><h1>Home</h1>
+<p class="intro">Talk to AssistAnt in Telegram, or say “Hey Jarvis” near a room speaker. This Dashboard is for setup; you rarely need it.</p></header>
+<div class="group">
+${ordered.map(rowHtml).join("\n")}
+</div>`,
+  );
+}
+
+export function connectorsPage(overview: Overview, csrf: string): string {
+  const list = overview.connectors.length
+    ? `<div class="group">\n${overview.connectors
+        .map((c) =>
+          rowHtml({ label: c.title, state: "On", hint: `${plural(c.reads, "thing")} it can look up, ${plural(c.changes, "change")} that need your OK.` }),
+        )
+        .join("\n")}\n</div>`
+    : `<div class="group"><div class="row"><span class="k">No connectors yet</span><span class="v"><span class="hint">A connector lets AssistAnt use an app you run, for example Sonarr to add shows. Adding one from the Dashboard comes soon.</span></span></div></div>`;
+  return appPage(
+    "Connectors",
+    "/connectors",
+    csrf,
+    `<header class="page-head"><h1>Connectors</h1>
+<p class="intro">Connectors let AssistAnt use apps you already run, such as Sonarr or Home Assistant. Each one can only do what is listed here, and every change needs your OK.</p></header>
+${list}`,
   );
 }

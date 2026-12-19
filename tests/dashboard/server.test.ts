@@ -5,14 +5,25 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAuth } from "../../src/dashboard/auth.ts";
+import type { Overview } from "../../src/dashboard/overview.ts";
 import { createDashboard, type ClaudeConnection } from "../../src/dashboard/server.ts";
+
+const OVERVIEW: Overview = {
+  connectors: [
+    { id: "sonarr", title: "Sonarr", reads: 4, changes: 2 },
+    { id: "homeassistant", title: "Home Assistant", reads: 2, changes: 2 },
+  ],
+  web: { configured: true, enabled: true, problems: [] },
+  requestsToday: { used: 12, limit: 100 },
+  knows: { facts: 34, skills: 6, watches: 2 },
+};
 
 const PASSWORD = "a long enough password";
 const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { connected?: boolean; hosts?: string[]; owner?: string } = {}) {
+async function start(over: { connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
@@ -24,7 +35,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
   };
   const auth = createAuth({ file: join(mkdtempSync(join(tmpdir(), "dash-")), "login.json"), now: Date.now });
   const audited: unknown[] = [];
-  const handler = createDashboard({ auth, claude, audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ auth, claude, overview: () => over.overview ?? OVERVIEW, audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -159,6 +170,54 @@ describe("dashboard: connecting Claude", () => {
     const r = await go("/claude", { ...form({ csrf: "forged", kind: "subscription", key: SUBSCRIPTION_KEY }), cookie });
     expect(r.status).toBe(403);
     expect(saved).toEqual([]);
+  });
+});
+
+describe("dashboard: home and connectors", () => {
+  it("opens on Home after logging in, and Home says where Claude, connectors, web search, requests and memory stand", async () => {
+    const { go, signUp } = await start({ connected: true });
+    const html = await (await go("/", { cookie: await signUp() })).text();
+    for (const text of ["Home", "Key saved", "2 connectors", "Sonarr", "On", "12 of 100", "34 facts, 6 skills, 2 watches"]) expect(html, text).toContain(text);
+  });
+
+  it("puts what is wrong first: Claude not connected, web search off with the reason, daily limit reached", async () => {
+    const { go, signUp } = await start({ overview: { ...OVERVIEW, web: { configured: true, enabled: false, problems: ["Docker is not running."] }, requestsToday: { used: 100, limit: 100 } } });
+    const html = await (await go("/", { cookie: await signUp() })).text();
+    expect(html).toContain("Not connected");
+    expect(html).toContain("Docker is not running.");
+    expect(html).toContain("Daily limit reached");
+    const rows = [...html.matchAll(/<span class="k">([^<]+)<\/span>/g)].map((m) => m[1]);
+    expect(rows.slice(0, 3)).toEqual(["Claude", "Web search", "Requests today"]); // problems first, in their usual order
+    expect(rows.slice(3)).toEqual(["Connectors", "What it knows"]);
+  });
+
+  it("says when web search is not set up, without calling it a failure", async () => {
+    const { go, signUp } = await start({ overview: { ...OVERVIEW, web: { configured: false, enabled: false, problems: [] } } });
+    const html = await (await go("/", { cookie: await signUp() })).text();
+    expect(html).toContain("Not set up");
+  });
+
+  it("lists connectors with what each may do, and says what an empty list means", async () => {
+    const { go, signUp } = await start();
+    const cookie = await signUp();
+    const html = await (await go("/connectors", { cookie })).text();
+    expect(html).toContain("Sonarr");
+    expect(html).toContain("4 things it can look up");
+    expect(html).toContain("2 changes that need your OK");
+    const empty = await start({ overview: { ...OVERVIEW, connectors: [] } });
+    expect(await (await empty.go("/connectors", { cookie: await empty.signUp() })).text()).toContain("No connectors yet");
+  });
+
+  it("shows only pages that exist in the menu", async () => {
+    const { go, signUp } = await start();
+    const html = await (await go("/connectors", { cookie: await signUp() })).text();
+    for (const label of ["Home", "Claude", "Connectors", "Log out"]) expect(html).toContain(label);
+  });
+
+  it("shows connector names from outside as plain text only", async () => {
+    const { go, signUp } = await start({ overview: { ...OVERVIEW, connectors: [{ id: "x", title: "<img src=x onerror=alert(1)>", reads: 1, changes: 0 }] } });
+    const html = await (await go("/connectors", { cookie: await signUp() })).text();
+    expect(html).not.toContain("<img src=x");
   });
 });
 

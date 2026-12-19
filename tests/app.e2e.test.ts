@@ -118,6 +118,18 @@ describe("whole app", () => {
     expect(claude.turnRequests()).toHaveLength(0);
   }, 90_000);
 
+  it("runs without a Telegram token, and tells the Dashboard what is installed and how much was used", async () => {
+    app = await createApp({ config: config(), claudeEnv: {}, log: () => {} });
+    await app.start();
+    const overview = app.overview();
+    expect(overview.connectors.map((c) => c.id)).toEqual(["notes"]);
+    expect(overview.requestsToday).toEqual({ used: 0, limit: config().limits.dailyRequestCap });
+    expect(overview.knows).toEqual({ facts: 0, skills: 0, watches: 0 });
+    expect(overview.web.configured).toBe(config().web !== undefined);
+    expect(overview.web.enabled).toBe(false); // web tasks stay off until the browser test passes
+    await app.stop();
+  });
+
   it("refuses to start with the same connector installed twice, or an internet connector over plain http", async () => {
     const base = config();
     const entry = base.connectors[0]!;
