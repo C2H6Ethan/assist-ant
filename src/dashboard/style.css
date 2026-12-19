@@ -1,4 +1,4 @@
-/* Settings panel mockups, round 3. Static HTML, no JavaScript, system fonts.
+/* The Dashboard. Server-rendered HTML, no JavaScript, system fonts.
    Rules: docs/mockups/DESIGN-BRIEF.md. Rows with hairlines instead of cards,
    status as words, one accent (links and the one primary button). */
 
@@ -69,21 +69,8 @@ code, .mono { font-family: var(--mono); font-size: 0.875em; }
 .s-err { color: var(--danger); font-weight: 500; }
 .s-warn { color: var(--warn); font-weight: 500; }
 
-/* ---------- Mockup annotations (not part of the design) ---------- */
-.mocknote {
-  margin: 0; padding: var(--s2) var(--s5); font-size: 0.8125rem; color: var(--text-2);
-  background: var(--side); border-bottom: 1px solid var(--line);
-  display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4);
-}
-.state {
-  margin: var(--s7) 0 var(--s5); padding-top: var(--s3);
-  border-top: 1px dashed var(--line-strong);
-  font-size: 0.8125rem; color: var(--text-2);
-}
-.page-head + .state { margin-top: 0; }
-
 /* ---------- App shell ---------- */
-.app { min-height: calc(100vh - 34px); }
+.app { min-height: 100vh; }
 .menu-toggle { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .topbar {
   display: flex; align-items: center; justify-content: space-between; gap: var(--s4);
@@ -127,7 +114,7 @@ a.brand:hover { text-decoration: none; }
   .side {
     display: block; grid-column: 1; grid-row: 1;
     border-bottom: 0; border-right: 1px solid var(--line);
-    padding: var(--s5) var(--s3); position: sticky; top: 0; align-self: start; min-height: calc(100vh - 34px);
+    padding: var(--s5) var(--s3); position: sticky; top: 0; align-self: start; min-height: 100vh;
   }
   .side .brand { display: block; padding: 0 var(--s3) var(--s5); font-size: 0.9375rem; }
   .main { grid-column: 2; grid-row: 1; padding: var(--s7) var(--s7) var(--s8); }
