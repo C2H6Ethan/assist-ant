@@ -11,6 +11,9 @@ import type { Where } from "./confirm/proposer.ts";
 import { createCore } from "./core/core.ts";
 import { createExecutor } from "./executor/index.ts";
 import { loadInstalls } from "./packs/installs.ts";
+import { createChangeLog } from "./digest/changes.ts";
+import { buildDigest } from "./digest/digest.ts";
+import { createDigestSender } from "./digest/sender.ts";
 import { createFactStore } from "./memory/facts.ts";
 import { createUndoLast } from "./memory/undo.ts";
 import { createSkillStore } from "./skills/store.ts";
@@ -51,11 +54,13 @@ export async function createApp(options: AppOptions): Promise<App> {
   const audit = createAuditLog(join(dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() });
 
   const installs = loadInstalls(config.packs);
-  const facts = createFactStore(join(dataDir, "facts.md"));
+  const changes = createChangeLog(join(dataDir, "changes.jsonl"));
+  const facts = createFactStore(join(dataDir, "facts.md"), { onChange: changes.record });
   const skills = createSkillStore({
     learnedDir: join(dataDir, "skills", "learned"),
     authoredDir: join(dataDir, "skills", "authored"),
     reservedNames: () => installs.map((install) => install.manifest.id),
+    onChange: changes.record,
   });
   const undoLast = createUndoLast([facts, skills]);
   const packDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
@@ -115,10 +120,29 @@ export async function createApp(options: AppOptions): Promise<App> {
     takeNotices: () => session.notices.splice(0),
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
+      "/digest": () => digest() || "Nothing changed this week.",
       "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",
       "/undo": () => ((result) => (result.ok ? `Undone: ${result.summary}.` : "There is nothing to undo."))(undoLast.undo()),
     },
   });
+
+  const WEEK_MS = 7 * 86_400_000;
+  const digest = () =>
+    buildDigest({
+      changes: changes.since(Date.now() - WEEK_MS),
+      today: new Date().toISOString().slice(0, 10),
+      facts: facts.list(),
+      learnedSkills: skills.list().filter((s) => s.origin === "learned").length,
+      learnedLimit: 40,
+      factLimit: 60,
+    });
+  const digestSender = createDigestSender({
+    statePath: join(dataDir, "digest.json"),
+    now: Date.now,
+    build: digest,
+    send: (text) => telegram.send({ kind: "digest", text }),
+  });
+  let digestTimer: NodeJS.Timeout | undefined;
 
   return {
     async start() {
@@ -126,7 +150,14 @@ export async function createApp(options: AppOptions): Promise<App> {
       await telegram.start((msg) => {
         core.handle(msg).catch(() => log("core: could not handle a message"));
       });
+      const tick = () => digestSender.tick().catch(() => log("digest: could not send"));
+      void tick();
+      digestTimer = setInterval(tick, 3_600_000);
+      digestTimer.unref();
     },
-    stop: () => telegram.stop(),
+    stop() {
+      if (digestTimer) clearInterval(digestTimer);
+      return telegram.stop();
+    },
   };
 }

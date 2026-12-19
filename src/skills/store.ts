@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import type { ChangeRecorder } from "../digest/changes.ts";
 import { writeAtomic } from "../storage/atomic-file.ts";
 import { squash } from "../text/squash.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
@@ -46,6 +47,8 @@ export interface SkillStoreOptions {
   /** Names that belong to something else, such as installed packs. */
   reservedNames?: () => string[];
   now?: () => number;
+  /** Told after every successful save, delete or undo. */
+  onChange?: ChangeRecorder;
 }
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -172,6 +175,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
         `evidence: ${JSON.stringify(skill.evidence.map((e) => squash(e).slice(0, 200)))}`,
       ].join("\n");
       writeAtomic(pathOf(skill.name), `---\n${head}\n---\n${skill.body.replace(/\s+$/, "")}\n`);
+      options.onChange?.({ kind: "skill_saved", name: skill.name });
       return { ok: true, replaced: existing !== undefined };
     },
 
@@ -179,6 +183,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
       if (!learned().some((s) => s.name === name)) return { ok: false, error: "no learned skill has that name" };
       remember(name);
       rmSync(pathOf(name));
+      options.onChange?.({ kind: "skill_deleted", name });
       return { ok: true };
     },
 
@@ -190,6 +195,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
       if (last.before === null) rmSync(pathOf(last.name), { force: true });
       else writeAtomic(pathOf(last.name), last.before);
       writeHistory(entries);
+      options.onChange?.({ kind: "undone", name: last.name });
       return { ok: true, summary };
     },
 

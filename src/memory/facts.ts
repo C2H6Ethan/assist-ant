@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import type { ChangeRecorder } from "../digest/changes.ts";
 import { writeAtomic } from "../storage/atomic-file.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
 
@@ -50,7 +51,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const HEADER = "# Owner facts\n# One fact per line: key | label | saved | review after | text. Written by the assistant; edit with care.\n";
 
 /** One fact per line, in a readable file only the owner can read. Every change is kept so `undo` can reverse it (ADR 0009). */
-export function createFactStore(path: string, options: { now?: () => number } = {}): FactStore {
+export function createFactStore(path: string, options: { now?: () => number; onChange?: ChangeRecorder } = {}): FactStore {
   const now = options.now ?? Date.now;
   const historyPath = `${path}.history.jsonl`;
   const today = () => new Date(now()).toISOString().slice(0, 10);
@@ -118,6 +119,7 @@ export function createFactStore(path: string, options: { now?: () => number } = 
       if (index < 0) facts.push(fact);
       else facts[index] = fact;
       write(facts);
+      options.onChange?.({ kind: "fact_saved", name: input.key });
       return { ok: true, replaced: index >= 0 };
     },
 
@@ -126,6 +128,7 @@ export function createFactStore(path: string, options: { now?: () => number } = 
       if (!facts.some((f) => f.key === key)) return { ok: false, error: "no such fact" };
       remember();
       write(facts.filter((f) => f.key !== key));
+      options.onChange?.({ kind: "fact_forgotten", name: key });
       return { ok: true };
     },
 
@@ -133,8 +136,11 @@ export function createFactStore(path: string, options: { now?: () => number } = 
       const lines = historyLines();
       const entry = parseEntry(lines.at(-1));
       if (!entry) return { ok: false, error: "nothing to undo" };
-      const summary = describeChange(list(), parse(entry.before));
+      const current = list();
+      const restored = parse(entry.before);
+      const summary = describeChange(current, restored);
       writeAtomic(path, entry.before);
+      options.onChange?.({ kind: "undone", name: changedKeys(current, restored).join(",") || "facts" });
       writeFileSync(historyPath, lines.length > 1 ? `${lines.slice(0, -1).join("\n")}\n` : "", { mode: 0o600 });
       return { ok: true, summary };
     },
@@ -178,4 +184,12 @@ function describeChange(current: Fact[], restored: Fact[]): string {
     ...changed.map((k) => `restored the earlier wording of ${k}`),
   ];
   return parts.length ? parts.join("; ") : "the last change";
+}
+
+/** The keys whose fact differs between two states. */
+function changedKeys(current: Fact[], restored: Fact[]): string[] {
+  const text = (facts: Fact[]) => new Map(facts.map((f) => [f.key, f.text]));
+  const a = text(current);
+  const b = text(restored);
+  return [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k));
 }
