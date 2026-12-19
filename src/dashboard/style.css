@@ -321,6 +321,9 @@ code { white-space: nowrap; }
 
 .transcript > li > span:last-child { white-space: pre-wrap; overflow-wrap: anywhere; }
 .talk .form { margin-top: var(--s6); }
+/* The state and its Stop button are one line: none of the spacing of a form or a notice of its own. */
+.talk .talk-row { margin-top: var(--s4); }
+.talk-row .form, .talk-row .actions, .talk-row .notice { margin: 0; }
 .notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 code { overflow-wrap: anywhere; user-select: all; }
 details summary { cursor: pointer; }
