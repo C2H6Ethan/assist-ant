@@ -101,6 +101,11 @@ describe("core", () => {
     "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
     "password: hunter2hunter2",
     "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCd",
+    "here is the sonarr key 0123456789abcdef0123456789abcdef",
+    "bot 7123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw9",
+    "ha token eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhYmMifQ.abcdefghijklmnop",
+    "my password is hunter22",
+    "the api key is abcd1234efgh",
   ])("refuses text that looks like a secret and points to the panel: %s", async (text) => {
     const { core, runner, sent } = build();
     await core.handle(msg(text));
@@ -116,4 +121,44 @@ describe("core", () => {
       expect(runner.requests).toHaveLength(1);
     },
   );
+
+  it("/new during a running request stops it and does not bring its conversation back", async () => {
+    let aborted = false;
+    let n = 0;
+    const { core, runner } = build(
+      new ScriptedAgentRunner((req) => {
+        n++;
+        if (n > 1) return { text: "fresh", sessionId: "s2" };
+        return new Promise((resolve) => {
+          req.signal.addEventListener("abort", () => {
+            aborted = true;
+            resolve({ text: "late", sessionId: "OLD" });
+          });
+        });
+      }),
+    );
+    const running = core.handle(msg("long task"));
+    await tick();
+    await core.handle(msg("/new"));
+    await running;
+    await core.handle(msg("next"));
+    expect(aborted).toBe(true);
+    expect(runner.requests[1]?.sessionId).toBeUndefined();
+  });
+
+  it("/stop also drops the requests that were waiting", async () => {
+    const { core, runner } = build(
+      new ScriptedAgentRunner(
+        (req) => new Promise((resolve) => {
+          const t = setTimeout(() => resolve({ text: req.prompt, sessionId: "s" }), 200);
+          req.signal.addEventListener("abort", () => { clearTimeout(t); resolve({ text: "", sessionId: "s" }); });
+        }),
+      ),
+    );
+    const all = [core.handle(msg("one")), core.handle(msg("two")), core.handle(msg("three"))];
+    await tick();
+    await core.handle(msg("/stop"));
+    await Promise.all(all);
+    expect(runner.requests.map((r) => r.prompt)).toEqual(["one"]);
+  });
 });

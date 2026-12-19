@@ -1,4 +1,5 @@
 import { capResult } from "../tools/cap.ts";
+import { scrubText, secretForms } from "../secrets/scrub.ts";
 import { canonicalAddress, classifyAddress } from "./egress.ts";
 import type { Manifest, ParamSpec, ReadOperation } from "./manifest.ts";
 
@@ -226,23 +227,9 @@ function copyPath(source: unknown, target: Record<string, unknown>, parts: strin
   }
 }
 
-/** The forms a secret may take when a service echoes it: as is, base64, URL-encoded, hex. Longest first. */
-function secretForms(secrets: string[]): string[] {
-  const forms = new Set<string>();
-  for (const secret of secrets) {
-    if (secret.length === 0) continue;
-    forms.add(secret);
-    forms.add(Buffer.from(secret).toString("base64"));
-    forms.add(Buffer.from(secret).toString("base64url"));
-    forms.add(encodeURIComponent(secret));
-    forms.add(Buffer.from(secret).toString("hex"));
-  }
-  return [...forms].sort((x, y) => y.length - x.length);
-}
-
 /** Drop fields named like secrets and blank out secret values wherever they appear, in text or in keys. */
 function sanitize(value: unknown, forms: string[]): unknown {
-  const scrub = (text: string) => forms.reduce((t, form) => t.split(form).join("[redacted]"), text);
+  const scrub = (text: string) => scrubText(text, forms);
   if (typeof value === "string") return scrub(value);
   if (Array.isArray(value)) return value.map((item) => sanitize(item, forms));
   if (typeof value === "object" && value !== null) {

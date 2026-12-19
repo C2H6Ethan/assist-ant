@@ -29,6 +29,8 @@ interface PackReadDeps {
   audit: AuditLog;
 }
 
+const MAX_PARAMS_CHARS = 4096;
+
 export function packReadTool({ engine, session, audit }: PackReadDeps): ToolDefinition {
   return {
     name: "pack_read",
@@ -42,6 +44,9 @@ export function packReadTool({ engine, session, audit }: PackReadDeps): ToolDefi
       const pack = String(args["pack"] ?? "");
       const op = String(args["op"] ?? "");
       const params = (typeof args["params"] === "object" && args["params"] !== null ? args["params"] : {}) as Record<string, unknown>;
+      if (JSON.stringify(params).length > MAX_PARAMS_CHARS) {
+        return { text: "The parameters are too large.", isError: true };
+      }
       // Refuse to act when the call cannot be written down.
       try {
         audit.record({ kind: "tool_call", tool: "pack_read", pack, op, outcome: "ok", detail: { params } });

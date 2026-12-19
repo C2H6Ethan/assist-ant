@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -75,6 +75,30 @@ describe("ClaudeAgentRunner (real SDK, fake Messages API)", () => {
     ]);
     await run("do something");
     expect(existsSync(marker)).toBe(false);
+  }, 60_000);
+
+  it("the deny hook blocks a tool the model was offered but the gate does not allow", async () => {
+    const ran: string[] = [];
+    api = await startFakeMessagesApi([
+      { toolUse: { name: "mcp__nas__secret_tool", input: {} } },
+      { text: "done" },
+    ]);
+    const audit = createAuditLog(join(dir, "gate-audit.jsonl"));
+    const tools = ["pack_read", "secret_tool"].map((name) => ({
+      name,
+      description: name,
+      inputShape: {},
+      handler: async () => (ran.push(name), { text: "ran", isError: false }),
+    }));
+    const runner = createClaudeAgentRunner({
+      model: "claude-haiku-5-5", maxTurns: 3, maxBudgetUsd: 1, systemPrompt: "x", tools, audit,
+      gateAllows: ["pack_read"],
+      workDir: join(dir, "gate-work"),
+      env: { ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "test-key", DISABLE_TELEMETRY: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1" },
+    });
+    await runner.run({ profile: "home", prompt: "go", signal: new AbortController().signal });
+    expect(ran).toEqual([]);
+    expect(readFileSync(join(dir, "gate-audit.jsonl"), "utf8")).toContain("tool_denied");
   }, 60_000);
 
   it("continues an earlier conversation when given its session id", async () => {

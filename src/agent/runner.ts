@@ -17,6 +17,8 @@ export interface ClaudeAgentRunnerOptions {
   audit: AuditLog;
   /** A folder the agent process may use for its own session files. */
   workDir: string;
+  /** Tool names (without the server prefix) the deny hook lets through. Default: all of `tools`. A test uses this to check the hook. */
+  gateAllows?: string[];
   /** Extra environment for the agent process: the Claude credential or a test API address. */
   env: Record<string, string>;
 }
@@ -29,7 +31,7 @@ export interface ClaudeAgentRunnerOptions {
 export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): AgentRunner {
   mkdirSync(join(options.workDir, "cwd"), { recursive: true, mode: 0o700 });
   const fullNames = options.tools.map((t) => `mcp__${SERVER_NAME}__${t.name}`);
-  const gate = createToolGate(fullNames, options.audit);
+  const gate = createToolGate((options.gateAllows ?? options.tools.map((t) => t.name)).map((n) => `mcp__${SERVER_NAME}__${n}`), options.audit);
 
   return {
     async run(req: AgentRequest): Promise<AgentResult> {
@@ -55,6 +57,9 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
             systemPrompt: options.systemPrompt,
             tools: [],
             settingSources: [],
+            strictMcpConfig: true,
+            verbatimPrompts: true,
+            settings: { autoMemoryEnabled: false, autoDreamEnabled: false },
             permissionMode: "dontAsk",
             allowedTools: fullNames,
             mcpServers: { [SERVER_NAME]: server },
@@ -99,8 +104,8 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
         })) {
           if (msg.type === "result") {
             sessionId = msg.session_id;
-            if (msg.subtype === "success") text = msg.result;
-            else error = msg.subtype;
+            if (msg.subtype === "success" && !msg.is_error) text = msg.result;
+            else error = msg.subtype === "success" ? "api_error" : msg.subtype; // an API error text is never shown to the owner
           }
         }
       } catch (e) {

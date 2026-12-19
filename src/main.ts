@@ -30,5 +30,7 @@ if (telegramToken && claudeToken) {
   console.log("telegram channel started");
   process.on("SIGTERM", () => void app.stop().then(() => process.exit(0)));
 } else {
-  console.log("TELEGRAM_TOKEN_FILE and CLAUDE_TOKEN_FILE are not both set: running without a channel");
+  // Without a channel the assistant would sit there looking healthy and do nothing.
+  console.error("TELEGRAM_TOKEN_FILE and CLAUDE_TOKEN_FILE must both be set");
+  process.exit(1);
 }

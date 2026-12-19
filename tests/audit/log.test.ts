@@ -44,4 +44,28 @@ describe("audit log", () => {
     const log = createAuditLog("/proc/nope/audit.jsonl");
     expect(() => log.record({ kind: "start", outcome: "ok" })).toThrow();
   });
+
+  it("keeps the line valid JSON when a secret looks like a number, and blanks its base64 and URL forms", () => {
+    const path = freshPath();
+    const secret = "12345678";
+    const log = createAuditLog(path, { secrets: () => [secret] });
+    log.record({ kind: "tool_call", outcome: "ok", detail: { id: 12345678, echoed: Buffer.from(secret).toString("base64"), text: "a b+c/12345678" } });
+    const [line] = lines(path);
+    expect(JSON.stringify(line)).not.toContain(secret);
+    expect(JSON.stringify(line)).not.toContain(Buffer.from(secret).toString("base64"));
+  });
+
+  it("ignores secrets shorter than 8 characters so it never wrecks ordinary values", () => {
+    const path = freshPath();
+    createAuditLog(path, { secrets: () => ["2024"], now: () => 1_700_000_000_000 }).record({ kind: "k", outcome: "ok" });
+    expect(lines(path)[0]).toMatchObject({ time: "2023-11-14T22:13:20.000Z" });
+  });
+
+  it("starts a new file when the old one gets too big, keeping one older file", () => {
+    const path = freshPath();
+    const log = createAuditLog(path, { maxBytes: 2000 });
+    for (let i = 0; i < 100; i++) log.record({ kind: "k", outcome: "ok", detail: { i, pad: "x".repeat(100) } });
+    expect(statSync(path).size).toBeLessThan(4000);
+    expect(statSync(`${path}.1`).size).toBeGreaterThan(0);
+  });
 });

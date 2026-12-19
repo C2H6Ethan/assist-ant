@@ -50,6 +50,16 @@ describe("pack_read tool", () => {
     expect(readFileSync(path, "utf8")).not.toContain(API_KEY);
   });
 
+  it("refuses huge parameters without running or logging them", async () => {
+    const path = auditFile();
+    const { engine, requests } = setup();
+    const tool = packReadTool({ engine, session: createSession(), audit: createAuditLog(path) });
+    const out = await tool.handler({ pack: "notes", op: "search_notes", params: { q: "x".repeat(10_000) } });
+    expect(out.isError).toBe(true);
+    expect(requests).toHaveLength(0);
+    expect(() => readFileSync(path, "utf8")).toThrow(); // nothing was written
+  });
+
   it("refuses to run when the audit log cannot be written", async () => {
     const { engine, requests } = setup();
     const tool = packReadTool({ engine, session: createSession(), audit: createAuditLog("/proc/nope/audit.jsonl") });

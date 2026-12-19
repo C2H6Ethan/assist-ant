@@ -51,6 +51,14 @@ export async function createApp(options: AppOptions): Promise<App> {
       ...(entry.allowedAddresses ? { allowedAddresses: entry.allowedAddresses } : {}),
     };
   });
+  const ids = new Set<string>();
+  for (const install of installs) {
+    if (ids.has(install.manifest.id)) throw new Error(`pack "${install.manifest.id}" is installed twice`);
+    ids.add(install.manifest.id);
+    if (install.network === "internet" && !install.baseUrl.startsWith("https://")) {
+      throw new Error(`pack "${install.manifest.id}" is on the internet and must use https`);
+    }
+  }
   const engine = createPackEngine({ installs, secrets, http: createHttpClient(), resolve: systemResolver });
 
   const session = createSession();
