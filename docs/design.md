@@ -39,7 +39,7 @@ If something is unclear or missing, the assistant asks one short question. It ne
 ## Architecture overview
 
 ```
- Owner: Talk page / satellite / HA Assist / Telegram (development)
+ Owner: Talk page / Room speaker / HA Assist / Telegram (development)
                     | utterances, authenticated
                     v
  +----------------------------- core ------------------------------------------+
@@ -85,7 +85,7 @@ Outbound { kind: "reply" | "detail" | "confirmation" | "status" | "digest", text
 
 - **TelegramChannel** (development and tests): grammY with long polling. Its first middleware drops every update unless the sender ID and the private chat ID equal the owner ID and it is a new text message. Dropped updates get no reply and one log line. `detail` messages are split at Telegram's 4096 character limit.
 - **TalkChannel** (the first voice interface): a browser or phone page with push-to-talk. Speech to text and text to speech are chosen on the Rooms and audio page (ADR 0016). It authenticates with the owner's Dashboard session.
-- **VoiceChannel** (satellite, Home Assistant, later outputs): audio devices grouped in rooms; an input gives utterances with timestamps, an output reports when playback started and ended. A room cannot tell who is speaking, so whoever is in it counts as the owner; the approval tiers account for that. Long results are spoken as a short summary. The interfaces and the build order are in ADR 0016. Home Assistant Assist is one plug-in; whether it passes the conversation ID and playback end is checked in the S1 spike only if that plug-in is built.
+- **VoiceChannel** (Room speaker, Home Assistant, later outputs): audio devices grouped in rooms; an input gives utterances with timestamps, an output reports when playback started and ended. A room cannot tell who is speaking, so whoever is in it counts as the owner; the approval tiers account for that. Long results are spoken as a short summary. The interfaces and the build order are in ADR 0016. Home Assistant Assist is one plug-in; whether it passes the conversation ID and playback end is checked in the S1 spike only if that plug-in is built.
 
 ### Core
 
@@ -378,7 +378,7 @@ The product is built once, in slices ordered by risk (D20). Each slice leaves a 
 **Milestone "Voice" (S9a to S9d)**
 - **S9a. Browser voice.** Talk page, push-to-talk, browser or core speech engines, the tier table on voice, rooms. Tests per tier: tier 1 "yes" from the same room in time passes; from another room, late, or before playback end plus delay plus gap, fails; tier 2 needs the exact action phrase, and "yes" cancels; no tier 1 confirmation contains "yes"; no confirmation contains another kind's phrase; tier 3 by voice only creates a Dashboard item; strict mode sends tier 2 to the Dashboard. Manual: add and delete a test item by voice on a phone and on a laptop; calibration on the Rooms and audio page.
 - **S9b. Home Assistant channel** (plug-in, for people who already run it).
-- **S9c. Own satellite program** (Mac, PC or Pi with a USB microphone and speaker; local wake word; authenticated websocket). Manual: a TV playing "yes" during a tier 2 confirmation does nothing; half-duplex checked on the chosen speaker.
+- **S9c. Own Room speaker program** (Mac, PC or Pi with a USB microphone and speaker; local wake word; authenticated websocket). Manual: a TV playing "yes" during a tier 2 confirmation does nothing; half-duplex checked on the chosen speaker.
 - **S9d. Outputs:** HomePod over AirPlay (experimental), Cast and Sonos; extra gap for outputs without a playback-end report.
 
 **Milestone "Remembers and learns" (S10 to S12)**

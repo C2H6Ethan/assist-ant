@@ -9,7 +9,7 @@ Add to this list whenever something good comes up. Nothing here is promised.
 - **Own wake word.** Train a custom name instead of "hey jarvis" or "okay nabu".
 - **More languages.** The owner speaks English; German or others would be a bonus.
 - **More write actions.** Added one at a time, each with tests and a confirmation.
-- **More rooms.** A cheap satellite or a spare phone for another room (our own satellite program, ADR 0016).
+- **More rooms.** A cheap Room speaker or a spare phone for another room (our own Room speaker program, ADR 0016).
 - **Long answers to the phone.** Speak a short summary and send the full menu or list to Telegram.
 - **Download finished messages.** Tell the owner when a show or movie finishes downloading, or when a download is stuck.
 - **More write actions for downloads.** Pause, resume or remove items in qBittorrent and SABnzbd, approve Seerr requests. Each one with a confirmation and a "yes".

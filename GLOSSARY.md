@@ -68,11 +68,11 @@
 
 **Ideas**: the running list of future features, kept so they are not forgotten.
 
-**Satellite**: a speaker with a microphone that listens for the wake word and carries speech to and from the assistant. Our own satellite program runs on a Mac, PC or Raspberry Pi.
+**Room speaker**: a speaker with a microphone that listens for the wake word and carries speech to and from the assistant. Our own Room speaker program runs on a Mac, PC or Raspberry Pi.
 
 **Room**: a set of audio inputs paired with the audio outputs they can hear. A voice confirmation is bound to the room it was asked in.
 
-**Audio input**: a plug-in that gives utterances with timestamps: a browser microphone, a satellite, a Home Assistant voice device.
+**Audio input**: a plug-in that gives utterances with timestamps: a browser microphone, a Room speaker, a Home Assistant voice device.
 
 **Audio output**: a plug-in that plays audio and reports when playback started and, if it can, ended. Its delay is measured on the Devices page.
 
@@ -80,7 +80,7 @@
 
 **Devices page**: the Dashboard page that lists audio inputs and outputs, picks rooms, tests sound, calibrates delay and chooses the speech engine.
 
-**Wake word**: the word or name that makes a satellite start listening.
+**Wake word**: the word or name that makes a Room speaker start listening.
 
 **Impact note**: a short line the assistant adds to a readback when it judges that the action could affect the owner in a big way. It never replaces the action text and never replaces the confirmation.
 
