@@ -3,8 +3,17 @@ import { checkConnection, locate, type CheckResult } from "./check.ts";
 import type { Done, InstallStore } from "./install-store.ts";
 import type { HttpClient, Install, Resolver, SecretReader } from "./request.ts";
 
-export type PrepareResult = { ok: true; network: "lan" | "internet"; allowedAddresses?: string[] } | { ok: false; field: "address" | "key" | "app"; problem: string };
-export type StageResult = { ok: true; baseUrl: string; network: "lan" | "internet"; allowedAddresses?: string[] } | { ok: false; error: string };
+export type PrepareResult = ({ ok: true } & Placement) | { ok: false; field: "address" | "key" | "app"; problem: string };
+export type StageResult = ({ ok: true; baseUrl: string } & Placement) | { ok: false; error: string };
+
+/** Where an app lives. Only an app on the home network carries the addresses it may use. */
+export interface Placement {
+  network: "lan" | "internet";
+  allowedAddresses?: string[] | undefined;
+}
+
+/** The `allowedAddresses` part of a placement, or nothing for an app on the internet. */
+export const addressesOf = (place: Placement): { allowedAddresses?: string[] } => (place.network === "lan" && place.allowedAddresses ? { allowedAddresses: place.allowedAddresses } : {});
 
 export interface ConnectorSetup {
   /** Checks the address and the key of an app that is not on yet. Nothing is saved and nothing is turned on: the checked address and key wait in memory for `stage`. */
@@ -79,13 +88,13 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
 
       const where = await locate(baseUrl.trim(), deps.resolve);
       if (!where.ok) return { ok: false, field: "address", problem: where.error };
-      const install: Install = { manifest, baseUrl: baseUrl.trim(), network: where.network, ...(where.network === "lan" ? { allowedAddresses: where.allowedAddresses } : {}) };
+      const install: Install = { manifest, baseUrl: baseUrl.trim(), network: where.network, ...addressesOf(where) };
       const secretName = manifest.auth.type === "none" ? undefined : manifest.auth.secret;
       const reader = secretName ? candidate(id, secretName, key) : secrets;
       const checked = await checkConnection({ secrets: reader, http: deps.http, resolve: deps.resolve }, install);
       if (!checked.ok) return { ok: false, ...refusal(checked.reason, entry.name) };
-      pending.set(id, { baseUrl: baseUrl.trim(), key: secretName ? key : undefined, network: where.network, allowedAddresses: where.network === "lan" ? where.allowedAddresses : undefined, at: now() });
-      return where.network === "lan" ? { ok: true, network: "lan", allowedAddresses: where.allowedAddresses } : { ok: true, network: "internet" };
+      pending.set(id, { baseUrl: baseUrl.trim(), key: secretName ? key : undefined, network: where.network, allowedAddresses: addressesOf(where).allowedAddresses, at: now() });
+      return { ok: true, network: where.network, ...addressesOf(where) };
     },
 
     stage(id) {
@@ -96,7 +105,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       if (!entry || isProtected(id)) return { ok: false, error: "That app is already on." };
       const auth = entry.manifest.auth;
       if (auth.type !== "none" && wait.key !== undefined) secrets.set(id, auth.secret, wait.key);
-      return { ok: true, baseUrl: wait.baseUrl, network: wait.network, ...(wait.allowedAddresses ? { allowedAddresses: wait.allowedAddresses } : {}) };
+      return { ok: true, baseUrl: wait.baseUrl, network: wait.network, ...addressesOf(wait) };
     },
 
     async checkAddress(id, baseUrl) {
@@ -105,7 +114,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       if (!entry || !row?.enabled || row.fixed) return { ok: false, field: "app", problem: "That app’s address can’t be changed here." };
       const where = await locate(baseUrl.trim(), deps.resolve);
       if (!where.ok) return { ok: false, field: "address", problem: where.error };
-      return where.network === "lan" ? { ok: true, network: "lan", allowedAddresses: where.allowedAddresses } : { ok: true, network: "internet" };
+      return { ok: true, network: where.network, ...addressesOf(where) };
     },
 
     async status(id) {

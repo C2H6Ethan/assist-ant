@@ -1,7 +1,7 @@
 import type { Confirmation } from "../../confirm/confirmation.ts";
 import { CHANGE_ADDRESS_KIND, TURN_ON_KIND } from "../../confirm/dashboard-changes.ts";
 import type { CatalogueEntry, InstallStore } from "../../connectors/install-store.ts";
-import type { ConnectorSetup } from "../../connectors/setup.ts";
+import { addressesOf, type ConnectorSetup } from "../../connectors/setup.ts";
 import type { SecretStore } from "../../secrets/store.ts";
 import { page, plain, queryValue, redirect } from "../http.ts";
 import { addressPage, connectorDetailPage, keyPage, removePage } from "../pages/connector-detail.ts";
@@ -62,7 +62,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
       return page(400, setupConnectorPage(entry, { address, problem: { field: result.field, text: result.problem } }, ctx.chrome!));
     }
     record("check_connector", "ok", { app: entry.id });
-    return page(200, turnOnPage(entry, address, result.network === "lan" ? result.allowedAddresses : undefined, ctx.chrome!));
+    return page(200, turnOnPage(entry, address, addressesOf(result).allowedAddresses, ctx.chrome!));
   };
 
   const turnOn: Handler = (ctx) => {
@@ -74,7 +74,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     const changes = entry.manifest.writes.length;
     const result = proposeOnDashboard(deps.propose, {
       kind: TURN_ON_KIND,
-      params: { id: entry.id, baseUrl: staged.baseUrl, network: staged.network, ...(staged.network === "lan" ? { allowedAddresses: staged.allowedAddresses } : {}) },
+      params: { id: entry.id, baseUrl: staged.baseUrl, network: staged.network, ...addressesOf(staged) },
       summary: `turn on ${entry.name} at ${staged.baseUrl}. It can look things up without asking${changes ? `, and make ${changes} kind${changes === 1 ? "" : "s"} of change, each only after you confirm it` : ""}`,
     });
     if (!result.ok) return page(409, setupConnectorPage(entry, { address: staged.baseUrl, problem: { field: "app", text: result.text } }, ctx.chrome!));
@@ -146,7 +146,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     }
     const result = proposeOnDashboard(deps.propose, {
       kind: CHANGE_ADDRESS_KIND,
-      params: { id: entry.id, baseUrl: address, network: checked.network, ...(checked.network === "lan" ? { allowedAddresses: checked.allowedAddresses } : {}) },
+      params: { id: entry.id, baseUrl: address, network: checked.network, ...addressesOf(checked) },
       summary: `change the address of ${entry.name} from ${row.baseUrl} to ${address}. The saved key will be sent to the new address`,
     });
     if (!result.ok) return page(409, addressPage(entry, address, result.text, ctx.chrome!));
