@@ -98,13 +98,20 @@ const writeOperation = z.strictObject({
   /** A DELETE that can be undone (it keeps the data). Without this, a DELETE must be destructive. */
   reversible: z.boolean().optional(),
   phraseKind: z.enum(phraseKinds).optional(),
+  /** Set on an action that sends a message: the parameter that holds the text. Everything else is fixed, so nobody but the owner's choice receives it. */
+  sends: z.string().optional(),
 });
 
 const auth = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("none") }),
   z.strictObject({ type: z.literal("header"), name: headerName, secret: secretName }),
   z.strictObject({ type: z.literal("bearer"), secret: secretName }),
+  /** For services that carry the key in the address: a path holds it as `{secretName}`. */
+  z.strictObject({ type: z.literal("path"), secret: secretName }),
 ]);
+
+/** A value the owner types at set-up that is no secret, such as where messages go. Paths and fixed values use it as `{name}`. */
+const asked = z.strictObject({ name, label: z.string().min(1).max(40), help: z.string().min(1).max(200) });
 
 export const manifestSchema = z.strictObject({
   id: name,
@@ -119,6 +126,7 @@ export const manifestSchema = z.strictObject({
   /** Secret names this connector needs. Each is bound to the connector's host only. */
   secrets: z.array(secretName),
   auth,
+  asked: z.array(asked).max(3).optional(),
   reads: z.array(readOperation).min(1),
   writes: z.array(writeOperation).default([]),
 });
@@ -149,23 +157,53 @@ function rulesSchemaCannotSay(m: Manifest): string[] {
   for (const op of m.reads) {
     if (seen.has(op.id)) errors.push(`reads.${op.id}: duplicate operation id`);
     seen.add(op.id);
-    errors.push(...pathRules(`reads.${op.id}`, op.path, op.params));
+    errors.push(...pathRules(`reads.${op.id}`, op.path, op.params, ownerNames(m)));
     const example = op.example && validateParams(op.params, op.example);
     if (example && !example.ok) errors.push(`reads.${op.id}.example: ${example.error}`);
   }
-  errors.push(...writeRules(m));
+  errors.push(...writeRules(m), ...ownerValueRules(m));
+  return errors;
+}
+
+/** What `{name}` may stand for besides a parameter: a value asked at set-up, or the key when it goes in the path. */
+const ownerNames = (m: Manifest): string[] => [...(m.asked ?? []).map((a) => a.name), ...(m.auth.type === "path" ? [m.auth.secret] : [])];
+
+function ownerValueRules(m: Manifest): string[] {
+  const errors: string[] = [];
+  const names = ownerNames(m);
+  if (new Set(names).size !== names.length) errors.push("asked: every name must be different, and not the key's");
+  const operations = [...m.reads, ...m.writes];
+  for (const op of operations) {
+    for (const key of Object.keys(op.params)) if (names.includes(key)) errors.push(`${op.id}: "${key}" is filled by the owner, so it cannot be a parameter`);
+  }
+  if (m.auth.type === "path") {
+    const holder = `{${m.auth.secret}}`;
+    if (!operations.some((op) => op.path.includes(holder))) errors.push(`auth: no path holds ${holder}`);
+  }
+  for (const w of m.writes) {
+    for (const value of Object.values({ ...w.fixed.query, ...w.fixed.body })) {
+      for (const ph of placeholdersOf(String(value))) if (!(m.asked ?? []).some((a) => a.name === ph)) errors.push(`writes.${w.id}: fixed value {${ph}} is not asked at set-up`);
+    }
+    if (w.sends === undefined) continue;
+    if (w.method !== "POST" || w.destructive === true || w.checks.length > 0) errors.push(`writes.${w.id}: an action that sends a message is a plain POST`);
+    const params = Object.entries(w.params);
+    // The one thing the model may set is the text, so it cannot choose who receives it.
+    if (params.length !== 1 || params[0]![0] !== w.sends || params[0]![1].type !== "string" || params[0]![1].in === "path") {
+      errors.push(`writes.${w.id}: sends must name its only parameter, a text in the body or query. The recipient is a fixed or asked value`);
+    }
+  }
   return errors;
 }
 
 /** The rules for a path of a read or a write: no dot segments, and `{name}` matches the path parameters exactly. */
-function pathRules(where: string, path: string, params: Record<string, { in: string }>): string[] {
+function pathRules(where: string, path: string, params: Record<string, { in: string }>, filled: string[]): string[] {
   const errors: string[] = [];
   if (path.split("/").some((segment) => segment === ".." || segment === ".")) {
     errors.push(`${where}: path must not contain "." or ".." segments`);
   }
   const pathParams = Object.entries(params).filter(([, p]) => p.in === "path").map(([k]) => k);
   const holders = placeholdersOf(path);
-  for (const ph of holders) if (!pathParams.includes(ph)) errors.push(`${where}: {${ph}} has no path parameter`);
+  for (const ph of holders) if (!pathParams.includes(ph) && !filled.includes(ph)) errors.push(`${where}: {${ph}} has no path parameter`);
   for (const key of pathParams) if (!holders.includes(key)) errors.push(`${where}: path parameter "${key}" is not in the path`);
   return errors;
 }
@@ -187,7 +225,7 @@ function writeRules(m: Manifest): string[] {
     const where = `writes.${w.id}`;
     if (writeIds.has(w.id) || readIds.has(w.id)) errors.push(`${where}: duplicate operation id`);
     writeIds.add(w.id);
-    errors.push(...pathRules(where, w.path, w.params));
+    errors.push(...pathRules(where, w.path, w.params, ownerNames(m)));
 
     const paramNames = new Set(Object.keys(w.params).map((k) => k.toLowerCase()));
     for (const [kind, values] of Object.entries(w.fixed)) {

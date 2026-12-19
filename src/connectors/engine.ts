@@ -120,7 +120,7 @@ export function createConnectorEngine(deps: ConnectorEngineDeps): ConnectorEngin
       ),
     writeIndex: () =>
       deps.installs().flatMap(({ manifest }) =>
-        manifest.writes.map((op) => `${manifest.id}.${op.id}(${paramList(op.params)}) - ${op.description}`),
+        manifest.writes.filter((op) => op.sends === undefined).map((op) => `${manifest.id}.${op.id}(${paramList(op.params)}) - ${op.description}`),
       ),
 
     async prepareWrite(call) {

@@ -6,6 +6,8 @@ export interface Install {
   manifest: Manifest;
   /** Nobody reviewed the manifest, so its confirmations also show the request as code would send it. */
   showRequest?: boolean;
+  /** What the owner typed for the manifest's `asked` values. */
+  values?: Record<string, string>;
   /** The one host this connector may call, named by the owner. */
   baseUrl: string;
   /** "lan" connectors may reach private addresses; "internet" connectors may not. */
@@ -70,7 +72,11 @@ export interface RequestSpec {
 
 /** The one place a request is built, checked and sent: address rules, secret injection, no redirects. */
 export async function sendRequest(deps: ConnectorEngineDeps, install: Install, req: RequestSpec): Promise<{ ok: true; response: HttpResponse } | { ok: false; error: string }> {
-  const url = buildUrl(install.baseUrl, req.path, req.specs, req.values, req.fixedQuery ?? {});
+  const auth = install.manifest.auth;
+  const secret = auth.type === "none" ? undefined : deps.secrets.get(install.manifest.id, auth.secret);
+  if (auth.type !== "none" && secret === undefined) return { ok: false, error: `secret ${auth.secret} is not set` };
+  const owned: Record<string, string> = { ...install.values, ...(auth.type === "path" ? { [auth.secret]: secret! } : {}) };
+  const url = buildUrl(install.baseUrl, req.path, req.specs, req.values, filled(req.fixedQuery ?? {}, install.values), owned);
   if (!url) return { ok: false, error: "the request would leave the connector's own host" };
   const addresses = await deps.resolve(url.hostname.replace(/^\[|\]$/g, ""));
   const [address] = addresses;
@@ -86,16 +92,11 @@ export async function sendRequest(deps: ConnectorEngineDeps, install: Install, r
   }
 
   const headers: Record<string, string> = {};
-  const auth = install.manifest.auth;
-  if (auth.type !== "none") {
-    const secret = deps.secrets.get(install.manifest.id, auth.secret);
-    if (secret === undefined) return { ok: false, error: `secret ${auth.secret} is not set` };
-    if (auth.type === "header") headers[auth.name] = secret;
-    else headers["Authorization"] = `Bearer ${secret}`;
-  }
+  if (auth.type === "header") headers[auth.name] = secret!;
+  else if (auth.type === "bearer") headers["Authorization"] = `Bearer ${secret}`;
   if (req.body) headers["content-type"] = "application/json";
 
-  const response = await deps.http({ method: req.method, url, address, headers, ...(req.body ? { body: JSON.stringify(req.body) } : {}), ...(install.timeoutMs ? { timeoutMs: install.timeoutMs } : {}) });
+  const response = await deps.http({ method: req.method, url, address, headers, ...(req.body ? { body: JSON.stringify(filled(req.body, install.values)) } : {}), ...(install.timeoutMs ? { timeoutMs: install.timeoutMs } : {}) });
   // A redirect could lead to another host, so none is followed.
   if (response.status >= 300 && response.status < 400) {
     return { ok: false, error: `the service answered with a redirect (${response.status}); not followed` };
@@ -107,10 +108,18 @@ export async function sendRequest(deps: ConnectorEngineDeps, install: Install, r
   return { ok: true, response };
 }
 
+/** Fixed values that are exactly `{name}` take what the owner typed. */
+const filled = <T>(fixed: Record<string, T>, values: Record<string, string> = {}): Record<string, T | string> =>
+  Object.fromEntries(Object.entries(fixed).map(([key, value]) => {
+    const name = typeof value === "string" ? /^\{([^}]+)\}$/.exec(value)?.[1] : undefined;
+    return [key, name !== undefined && Object.hasOwn(values, name) ? values[name]! : value];
+  }));
+
 /** The full URL, keeping any path prefix of the base URL, or undefined if it would not stay on the base URL's origin. */
-function buildUrl(baseUrl: string, pathTemplate: string, specs: Record<string, ParamSpec>, values: Values, fixedQuery: Values): URL | undefined {
+function buildUrl(baseUrl: string, pathTemplate: string, specs: Record<string, ParamSpec>, values: Values, fixedQuery: Values, owned: Record<string, string>): URL | undefined {
   const base = new URL(baseUrl);
-  const path = pathTemplate.replace(/\{([^}]+)\}/g, (_, key: string) => encodeURIComponent(String(values[key])));
+  // A colon is common in keys and harmless inside a path segment.
+  const path = pathTemplate.replace(/\{([^}]+)\}/g, (_, key: string) => encodeURIComponent(String(Object.hasOwn(owned, key) ? owned[key] : values[key])).replaceAll("%3A", ":"));
   const prefix = base.pathname.replace(/\/+$/, "");
   const url = new URL(`${prefix}${path}`, base.origin);
   if (url.origin !== base.origin || !url.pathname.startsWith(`${prefix}/`)) return undefined;
