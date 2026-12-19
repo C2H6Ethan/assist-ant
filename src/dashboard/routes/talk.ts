@@ -8,9 +8,8 @@ export function talkRoutes(talk: Talk): Routes {
   const show: Handler = (ctx) => page(200, talkPage(talk.messages(), talk.busy(), ctx.chrome!));
   const send: Handler = (ctx) => {
     const text = (ctx.form["text"] ?? "").trim();
-    if (text.length > MAX_TALK_CHARS) return page(400, talkPage(talk.messages(), talk.busy(), ctx.chrome!, `That is too long. Keep it under ${MAX_TALK_CHARS} characters.`));
-    talk.say(text);
-    return redirect("/talk");
+    if (talk.say(text) || text === "") return redirect("/talk");
+    return page(400, talkPage(talk.messages(), talk.busy(), ctx.chrome!, { typed: text, text: `That is too long. Keep it under ${MAX_TALK_CHARS} characters.` }));
   };
   const stop: Handler = () => {
     talk.say("/stop");

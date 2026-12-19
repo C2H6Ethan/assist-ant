@@ -1119,6 +1119,7 @@ describe("dashboard: talk", () => {
     const page = await html();
     expect(page).toContain('<meta http-equiv="refresh" content="2">');
     expect(page).toContain("Thinking");
+    expect(page).not.toContain('name="text"'); // a refreshing page would wipe what you type
     await go("/talk/stop", { ...form({ csrf }), cookie });
     expect(talked).toEqual(["/stop"]);
   });

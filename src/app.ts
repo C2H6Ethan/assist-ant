@@ -67,9 +67,9 @@ export interface AppOptions {
 export interface App {
   /** What the Dashboard shows: a fresh snapshot each time. */
   views: Views;
-  /** Approve or refuse the waiting change from the Dashboard. */
   /** The typed conversation of the Dashboard. */
   talk: Talk;
+  /** Approve or refuse the waiting change from the Dashboard. */
   actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard" | "propose">;
   backups: BackupStore;
   strict: StrictMode;
@@ -214,7 +214,9 @@ export async function createApp(options: AppOptions): Promise<App> {
   const telegram = {
     send: (msg: Parameters<TelegramChannel["send"]>[0]) => {
       talk.receive(msg);
-      return channel?.send(msg) ?? Promise.resolve();
+      const sent = channel?.send(msg) ?? Promise.resolve();
+      // An answer is already on the Talk page, so Telegram being away must not fail the request. Watch and digest messages still fail, to be tried again.
+      return msg.kind === "status" || msg.kind === "digest" ? sent : sent.catch(() => log("telegram: could not send"));
     },
   };
   const core = createCore({
