@@ -40,6 +40,7 @@ const dashboard = createServer(
     claude,
     views: app.views,
     backups: app.backups,
+    strict: app.strict,
     actions: app.actions,
     now: Date.now,
     timeZone: config.timeZone,

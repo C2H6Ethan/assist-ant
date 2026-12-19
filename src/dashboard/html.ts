@@ -25,7 +25,10 @@ export const NAV: NavItem[][] = [
     { href: "/what-it-knows", label: "What it knows" },
     { href: "/history", label: "History" },
   ],
-  [{ href: "/backup", label: "Backup" }],
+  [
+    { href: "/backup", label: "Backup" },
+    { href: "/account", label: "Login" },
+  ],
 ];
 
 /** A form that posts to `action`. Every form of a logged-in page carries the form token, so it cannot be forgotten. */

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuditLog } from "../audit/log.ts";
 import type { BackupStore } from "../backup/store.ts";
+import type { StrictMode } from "../settings/strict-mode.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
 import type { Auth } from "./auth.ts";
 import { cookie, hostName, isSecure, page, plain, queryValue, readCookie, readForm, redirect, send, sentFromThisPage, type Reply } from "./http.ts";
@@ -11,6 +12,7 @@ import { claudePage, KEY_START, type ClaudeKind, type ClaudeStatus } from "./pag
 import { connectorsPage } from "./pages/connectors.ts";
 import { historyPage } from "./pages/history.ts";
 import { homePage } from "./pages/home.ts";
+import { accountRoutes } from "./routes/account.ts";
 import { approvalRoutes } from "./routes/approvals.ts";
 import { backupRoutes } from "./routes/backup.ts";
 import type { Context, Handler } from "./routes/context.ts";
@@ -28,6 +30,7 @@ export interface DashboardDeps {
   auth: Auth;
   claude: ClaudeConnection;
   backups: BackupStore;
+  strict: StrictMode;
   /** Answers to the one waiting change (approve or refuse it by id), and the start of a change the owner asks for on a page. */
   actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard" | "propose">;
   /** Fresh snapshots of the running assistant, asked for when a page is opened. */
@@ -110,6 +113,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), ctx.chrome!)),
     "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
     ...approvalRoutes({ actions: deps.actions, views: deps.views, now: deps.now, record }),
+    ...accountRoutes({ auth, strict: deps.strict, propose: deps.actions.propose, record }),
     ...backupRoutes({ backups: deps.backups, propose: deps.actions.propose, now: deps.now, timeZone: deps.timeZone, record }),
     "GET /history": (ctx) => page(200, historyPage(deps.views.history(), deps.now(), deps.timeZone, ctx.chrome!)),
     "GET /connectors": (ctx) => page(200, connectorsPage(deps.views.overview(), ctx.chrome!)),

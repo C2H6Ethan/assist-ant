@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBackupStore } from "../../src/backup/store.ts";
+import { createStrictMode } from "../../src/settings/strict-mode.ts";
 import { createAuth } from "../../src/dashboard/auth.ts";
 import type { History, Knowledge, Overview, Waiting } from "../../src/dashboard/overview.ts";
 import { createDashboard, type ClaudeConnection } from "../../src/dashboard/server.ts";
@@ -65,6 +66,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
   const dataDir = mkdtempSync(join(tmpdir(), "dash-data-"));
   writeFileSync(join(dataDir, "facts.md"), "- delivery_area | sensitive | 2026-12-01 | Kreis 4\n");
   const backups = createBackupStore({ dataDir, now: () => NOW, timeZone: "Europe/Zurich" });
+  const strict = createStrictMode(join(mkdtempSync(join(tmpdir(), "dash-set-")), "settings.json"));
   const proposals: { kind: string; params: unknown; summary: string; baseTier: number; origin: string; tainted: boolean }[] = [];
   let busy = false;
   const decisions: string[] = [];
@@ -78,7 +80,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
     denyOnDashboard: async (id: string) => (decisions.push(`deny ${id}`), { handled: true as const, reply: "Cancelled." }),
   };
   const audited: unknown[] = [];
-  const handler = createDashboard({ auth, claude, actions, backups, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ auth, claude, actions, backups, strict, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -93,7 +95,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { base, go, form, signUp, csrfOf, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
+  return { base, go, form, signUp, csrfOf, strict, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -498,6 +500,79 @@ describe("dashboard: restore", () => {
     const cookie = await signUp();
     const { name } = backups.create();
     expect(await (await go("/backup", { cookie })).text()).toContain(`/backup/restore?name=${name}`);
+  });
+});
+
+describe("dashboard: login settings", () => {
+  const NEW = "another long password";
+
+  it("shows change password and strict mode, with the state in words", async () => {
+    const { go, signUp } = await start();
+    const html = await (await go("/account", { cookie: await signUp() })).text();
+    for (const text of ["Change password", "Strict mode", "Off", "Turn on", "Needs your OK"]) expect(html, text).toContain(text);
+  });
+
+  it("changes the password, ends every session, and audits it", async () => {
+    const { go, form, signUp, csrfOf, audited } = await start();
+    const cookie = await signUp();
+    const csrf = await csrfOf(cookie, "/account");
+    const r = await go("/account/password", { ...form({ csrf, old: PASSWORD, new: NEW, again: NEW }), cookie });
+    expect([r.status, r.headers.get("location")]).toEqual([303, "/login"]);
+    expect((await go("/", { cookie })).headers.get("location")).toBe("/login");
+    expect((await go("/login", form({ username: "ethan", password: NEW }))).status).toBe(303);
+    expect(audited.map((e) => (e as { op: string }).op)).toContain("change_password");
+    expect(JSON.stringify(audited)).not.toContain(NEW);
+  });
+
+  it.each([
+    ["the old password is wrong", { old: "not the password", new: NEW, again: NEW }, "The old password is not right"],
+    ["the two new ones differ", { old: PASSWORD, new: NEW, again: NEW + "x" }, "do not match"],
+    ["the new one is too short", { old: PASSWORD, new: "short", again: "short" }, "Use at least 12"],
+  ])("keeps the password when %s", async (_why, fields, message) => {
+    const { go, form, signUp, csrfOf } = await start();
+    const cookie = await signUp();
+    const r = await go("/account/password", { ...form({ csrf: await csrfOf(cookie, "/account"), ...fields }), cookie });
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain(message);
+    expect((await go("/", { cookie })).status).toBe(200);
+  });
+
+  it("does not change the password without the form token", async () => {
+    const { go, form, signUp } = await start();
+    const cookie = await signUp();
+    expect((await go("/account/password", { ...form({ csrf: "forged", old: PASSWORD, new: NEW, again: NEW }), cookie })).status).toBe(403);
+  });
+
+  it("turns strict mode on at once, and the page then offers Turn off", async () => {
+    const { go, form, signUp, csrfOf, strict, audited } = await start();
+    const cookie = await signUp();
+    const r = await go("/account/strict-on", { ...form({ csrf: await csrfOf(cookie, "/account") }), cookie });
+    expect(r.headers.get("location")).toBe("/account");
+    expect(strict.isOn()).toBe(true);
+    expect(audited.map((e) => (e as { op: string }).op)).toContain("strict_mode_on");
+    const html = await (await go("/account", { cookie })).text();
+    expect(html).toContain("Turn off");
+    expect(html).not.toContain("Turn on");
+  });
+
+  it("turning strict mode off is a change that must be approved first", async () => {
+    const { go, form, signUp, csrfOf, strict, proposals } = await start();
+    const cookie = await signUp();
+    strict.set(true);
+    const r = await go("/account/strict-off", { ...form({ csrf: await csrfOf(cookie, "/account") }), cookie });
+    expect(r.headers.get("location")).toBe("/needs-your-ok");
+    expect(strict.isOn()).toBe(true);
+    expect(proposals).toEqual([{ kind: "settings:strict_off", params: {}, summary: expect.stringContaining("turn off strict mode"), baseTier: 3, origin: "dashboard", tainted: false }]);
+  });
+
+  it("says so when another change is already waiting", async () => {
+    const { go, form, signUp, csrfOf, strict, setBusy } = await start();
+    const cookie = await signUp();
+    strict.set(true);
+    setBusy(true);
+    const r = await go("/account/strict-off", { ...form({ csrf: await csrfOf(cookie, "/account") }), cookie });
+    expect(r.status).toBe(409);
+    expect(await r.text()).toContain("Another change is waiting");
   });
 });
 
