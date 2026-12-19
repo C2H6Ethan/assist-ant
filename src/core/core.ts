@@ -77,18 +77,16 @@ export function createCore(deps: CoreDeps): Core {
       deps.onMessage?.(msg);
       const text = msg.text.trim();
       // A waiting action comes first: the owner's reply may be the confirmation (ADR 0003).
-      if (deps.confirmation.current()) {
-        const outcome = await deps.confirmation.respond({
-          channel: originOf(msg.channel),
-          text,
-          at: (deps.now ?? Date.now)(),
-          ...(msg.room ? { room: msg.room } : {}),
-          ...(msg.readbackEndedAt !== undefined ? { readbackEndedAt: msg.readbackEndedAt } : {}),
-        });
-        if (outcome.handled) {
-          if (outcome.reply) await reply(outcome.reply);
-          return;
-        }
+      const outcome = await deps.confirmation.respond({
+        channel: originOf(msg.channel),
+        text,
+        at: (deps.now ?? Date.now)(),
+        ...(msg.room ? { room: msg.room } : {}),
+        ...(msg.readbackEndedAt !== undefined ? { readbackEndedAt: msg.readbackEndedAt } : {}),
+      });
+      if (outcome.handled) {
+        if (outcome.reply) await reply(outcome.reply);
+        return;
       }
       if (text === "/stop") {
         generation += 1;

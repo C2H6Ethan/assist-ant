@@ -121,20 +121,40 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
   // When the readback was handed out. A confirmation counts only after the owner could have seen it.
   let shown: { id: string; at: number } | undefined;
 
+  // The action that just ran out of time, so a late "yes" can be answered instead of reaching the agent.
+  let expired: PendingAction | undefined;
+
+  const clear = (): void => {
+    pending = undefined;
+  };
   const sweep = (): void => {
-    if (pending && deps.now() > pending.expiresAt) pending = undefined;
+    if (pending && deps.now() > pending.expiresAt) {
+      expired = pending;
+      clear();
+    }
   };
 
   const panelOnly = (a: PendingAction): boolean => a.tier === 3 || (strict && a.tier === 2);
 
   const run = async (action: PendingAction): Promise<Outcome> => {
-    pending = undefined; // cleared before running, so a second confirmation cannot run it again
+    clear(); // cleared before running, so a second confirmation cannot run it again
     try {
       const result = await deps.executor.run(action);
       return { handled: true, reply: result.ok ? result.message : "That did not work. Nothing was changed." };
     } catch {
       return { handled: true, reply: "That did not work. It may be partly done; please check." };
     }
+  };
+
+  /** A "yes" (or the phrase) that arrives after the action expired: tell the owner, change nothing. */
+  const lateAnswer = (text: string): Outcome => {
+    const late = expired;
+    expired = undefined;
+    const said = normalise(text);
+    if (late && (said === "yes" || said === late.phrase)) {
+      return { handled: true, reply: "That request ran out of time, so nothing was changed. Ask me again if you still want it." };
+    }
+    return { handled: false };
   };
 
   return {
@@ -194,13 +214,14 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
     async respond(reply) {
       sweep();
       const action = pending;
-      if (!action) return { handled: false };
+      if (!action) return lateAnswer(reply.text);
+      expired = undefined;
       const text = normalise(reply.text);
       // Nothing counts before the readback went out: a "yes" meant for something else must not confirm this.
       if (shown?.id !== action.id) return { handled: false };
 
       if (isNo(reply.text)) {
-        pending = undefined;
+        clear();
         return { handled: true, reply: "Cancelled." };
       }
       if (panelOnly(action)) {
@@ -212,7 +233,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       if (reply.channel === "telegram") {
         if (action.origin !== "telegram") return { handled: false };
         if (reply.at > action.expiresAt) {
-          pending = undefined;
+          clear();
           return { handled: false };
         }
         if (text === "yes") return run(action);
@@ -224,7 +245,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
         if (reply.at < ended + VOICE_QUIET_GAP_MS) return { handled: true }; // the speaker hearing itself, or too early
         const window = VOICE_WINDOW_MS[action.tier === 1 ? 1 : 2];
         if (reply.at - ended > window) {
-          pending = undefined;
+          clear();
           return { handled: false };
         }
         const confirmed = action.tier === 1 ? text === "yes" : text === action.phrase;
@@ -232,7 +253,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       }
 
       // Anything else cancels. A near-yes gets a short hint so it does not reach the model as a new request.
-      pending = undefined;
+      clear();
       if (isNearYes(reply.text)) {
         return {
           handled: true,

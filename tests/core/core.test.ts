@@ -244,6 +244,22 @@ describe("core", () => {
       expect(kit.sent.map((m) => m.kind)).toEqual(["readback"]);
     });
 
+    it("a yes written by the agent cannot confirm: only the owner's own message is looked at", async () => {
+      const kit = build((c) => {
+        let first = true;
+        return new ScriptedAgentRunner(() => {
+          if (first) {
+            first = false;
+            c.propose(proposal);
+          }
+          return { text: "yes", sessionId: "s1" }; // the model says "yes" itself
+        });
+      });
+      await kit.core.handle(msg("add a note milk"));
+      expect(kit.executed).toEqual([]);
+      expect(kit.confirmation.current()).toBeDefined();
+    });
+
     it("/new cancels a waiting action", async () => {
       const kit = build(proposesOnce);
       await kit.core.handle(msg("add a note milk"));

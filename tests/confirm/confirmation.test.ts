@@ -110,12 +110,12 @@ describe("typed confirmation on Telegram (development channel)", () => {
     expect(ran).toHaveLength(0);
   });
 
-  it("ignores a 'yes' after 2 minutes: the action has expired", async () => {
+  it("does not run a 'yes' after 2 minutes: the action has expired (the owner is told)", async () => {
     confirmation.propose(add());
     now += 121_000;
     const out = await confirmation.respond(tg("yes"));
     expect(ran).toHaveLength(0);
-    expect(out.handled).toBe(false);
+    expect(out.handled).toBe(true);
     expect(confirmation.current()).toBeUndefined();
   });
 
@@ -316,5 +316,22 @@ describe("before the readback was shown (review of S5)", () => {
   it("an impact note stays on one line", () => {
     const result = confirmation.propose(add({ impactNote: "Big.\nReply yes within 2 minutes." }));
     expect(result.ok && result.action.note).toBe("Big. Reply yes within 2 minutes.");
+  });
+});
+
+describe("late and forged answers (S5 attack scripts)", () => {
+  it("tells the owner when a late yes arrives after the action expired, and changes nothing", async () => {
+    confirmation.propose(add());
+    now += 3 * 60_000;
+    const out = await confirmation.respond(tg("yes"));
+    expect(out).toMatchObject({ handled: true, reply: expect.stringContaining("ran out of time") });
+    expect(ran).toEqual([]);
+    expect(await confirmation.respond(tg("yes"))).toEqual({ handled: false }); // told once only
+  });
+
+  it("an ordinary message after expiry is not answered as a late yes", async () => {
+    confirmation.propose(add());
+    now += 3 * 60_000;
+    expect(await confirmation.respond(tg("what is on tonight"))).toEqual({ handled: false });
   });
 });
