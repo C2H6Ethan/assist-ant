@@ -21,9 +21,12 @@ export function homePage(claude: ClaudeStatus, overview: Overview, clock: { now:
       : web.enabled
         ? { label: "Web search", state: "On", hint: "It can look things up online, such as a menu." }
         : { label: "Web search", state: "Off", hint: `The safety check failed: ${web.problems.join(" ") || "the browser did not answer."}`, problem: true },
-    today.used >= today.limit
-      ? { label: "Requests today", state: "Daily limit reached", hint: `${today.used} of ${today.limit}. AssistAnt answers again after midnight.`, problem: true }
-      : { label: "Requests today", state: `${today.used} of ${today.limit}` },
+    // Shown only when it is near: at other times it reads like a limit of the Claude account.
+    ...(today.used >= today.limit
+      ? [{ label: "Requests today", state: "Daily limit reached", hint: `${today.used} of ${today.limit}, AssistAnt’s own safety limit. It answers again after midnight.`, problem: true }]
+      : today.used >= today.limit * 0.8
+        ? [{ label: "Requests today", state: `${today.used} of ${today.limit}`, hint: "AssistAnt’s own safety limit, not your Claude account’s." }]
+        : []),
     connectors.length === 0
       ? { label: "Connectors", state: "None yet", href: "/connectors" }
       : { label: "Connectors", state: plural(connectors.length, "connector"), hint: connectors.map((c) => c.title).join(", "), href: "/connectors" },

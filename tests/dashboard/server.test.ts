@@ -360,7 +360,7 @@ describe("dashboard: home and connectors", () => {
   it("opens on Home after logging in, and Home says where Claude, connectors, web search, requests and memory stand", async () => {
     const { go, signUp } = await start({ connected: true });
     const html = await (await go("/", { cookie: await signUp() })).text();
-    for (const text of ["Home", "Key saved", "2 connectors", "Sonarr", "On", "12 of 100", "34 facts, 6 skills, 2 watches"]) expect(html, text).toContain(text);
+    for (const text of ["Home", "Key saved", "2 connectors", "Sonarr", "On", "34 facts, 6 skills, 2 watches"]) expect(html, text).toContain(text);
   });
 
   it("puts what is wrong first: Claude not connected, web search off with the reason, daily limit reached", async () => {
@@ -1209,5 +1209,19 @@ describe("dashboard: forms in a real browser", () => {
   it("lets the browser say a form came from this page: with no-referrer it sends Origin null, which is refused", async () => {
     const rig = await start();
     expect((await rig.go("/setup")).headers.get("referrer-policy")).toBe("same-origin");
+  });
+});
+
+describe("dashboard: the daily limit on Home", () => {
+  const home = async (used: number) => {
+    const { go, signUp } = await start({ overview: { ...OVERVIEW, requestsToday: { used, limit: 100 } } });
+    return (await go("/", { cookie: await signUp() })).text();
+  };
+
+  it("stays out of the way until it is close, so it is not read as a limit of the Claude account", async () => {
+    expect(await home(12)).not.toContain("12 of 100");
+    const close = await home(80);
+    expect(close).toContain("80 of 100");
+    expect(close).toContain("AssistAnt’s own");
   });
 });
