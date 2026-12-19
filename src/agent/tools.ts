@@ -41,6 +41,8 @@ interface ConnectorReadDeps {
   audit: AuditLog;
   /** Where structured read results are noted for the night reflection. */
   dayLog?: DayLog;
+  /** True for a connector the assistant drafted, which it can repair when it gives errors. */
+  repairable?: (connector: string) => boolean;
 }
 
 const MAX_PARAMS_CHARS = 4096;
@@ -60,7 +62,9 @@ function parseCall(args: Record<string, unknown>): ParsedCall | { refusal: ToolO
   return { connector, op, params };
 }
 
-export function connectorReadTool({ engine, session, audit, dayLog }: ConnectorReadDeps): ToolDefinition {
+const REPAIR_HINT = "If this looks like the connector itself is wrong (a path or parameter the service does not know), repair it now: call show_connector, then draft_connector with the corrected manifest, and try again.";
+
+export function connectorReadTool({ engine, session, audit, dayLog, repairable }: ConnectorReadDeps): ToolDefinition {
   return {
     name: "connector_read",
     description: "Run a read operation of an installed connector. Use the operation index in the system prompt.",
@@ -76,7 +80,7 @@ export function connectorReadTool({ engine, session, audit, dayLog }: ConnectorR
       if (refused) return refused;
       const { connector, op, params } = call;
       const result = await engine.read({ connector, op, params });
-      if (!result.ok) return { text: result.error, isError: true };
+      if (!result.ok) return { text: repairable?.(connector) ? `${result.error}. ${REPAIR_HINT}` : result.error, isError: true };
       if (result.tainted) session.tainted = true;
       else session.evidence.add(result.evidence);
       // The night job sees the shape of a read, never its free text, and nothing at all from a conversation that read outside text.

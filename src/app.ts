@@ -182,7 +182,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
     systemPrompt: () => prompt,
     tools: [
-      connectorReadTool({ engine, session, audit, dayLog }),
+      connectorReadTool({ engine, session, audit, dayLog, repairable: (id) => installStore.installs().some((i) => i.manifest.id === id && i.showRequest === true) }),
       createShowConnectorTool({ drafts }),
       createDraftTool({
         drafts,
