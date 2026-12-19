@@ -472,3 +472,7 @@ Own judgement, no external source.
 ## Drafted connectors
 
 Own judgement and the owner's answers of 2026-12-19, no external source. Choices and reasons: ADR 0011, amendment. Rejected: tick boxes per action at turn-on (too complicated for a user); no notes at all (the same mistakes every time); notes from service answers (lasting injection).
+
+### Who writes connector notes
+
+Own judgement and the owner's answers of 2026-12-19, no external source. A model writes short tips from calls (values sent, the failure as code words it, the shape of the answer) and a second model with no tools checks them. Rejected: tips written only by code (learns too little); the writer reading service answers (a planted tip would come back every time, and look-ups run without asking). The check is a help, not a guarantee: tips also count as outside text, so they open no gate.

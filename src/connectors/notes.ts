@@ -1,3 +1,5 @@
+import { looksPersonal } from "../memory/provenance.ts";
+import { looksLikeSecret } from "../secrets/guard.ts";
 import { writeAtomic } from "../storage/atomic-file.ts";
 import { readJson } from "../storage/json-file.ts";
 
@@ -32,6 +34,12 @@ interface Stored {
 const MAX_CALLS = 30;
 const MAX_SHAPE = 300;
 
+const MAX_VALUE = 60;
+
+/** A value is stored only when it is short and neither a key nor personal: too little room for a planted instruction, and nothing private in a file. */
+const keepable = (value: unknown): unknown =>
+  typeof value === "number" || typeof value === "boolean" || (typeof value === "string" && value.length <= MAX_VALUE && !looksLikeSecret(value) && !looksPersonal(value)) ? value : "(left out)";
+
 const holdsNothing = (data: unknown): boolean =>
   data === null || data === undefined || data === "" || (typeof data === "object" && Object.values(data).every(holdsNothing));
 
@@ -54,7 +62,10 @@ export function createConnectorNotes({ file }: { file: string }): ConnectorNotes
     writeAtomic(file, JSON.stringify(Object.fromEntries(all), null, 2));
   };
   return {
-    called: (connector, call) => save(connector, { ...of(connector), calls: [...of(connector).calls, call].slice(-MAX_CALLS) }),
+    called: (connector, call) => {
+      const params = Object.fromEntries(Object.entries(call.params).map(([key, value]) => [key, keepable(value)]));
+      save(connector, { ...of(connector), calls: [...of(connector).calls, { ...call, params }].slice(-MAX_CALLS) });
+    },
     unread: () => [...all].filter(([, s]) => s.calls.some((c) => c.problem !== undefined || c.empty === true)).map(([connector, s]) => ({ connector, calls: s.calls })),
     seen: (connector) => save(connector, { ...of(connector), calls: [] }),
     read: (connector) => all.get(connector)?.note,

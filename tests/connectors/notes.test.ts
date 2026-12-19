@@ -90,3 +90,26 @@ describe("the shape of an answer", () => {
     expect(notes.unread()).toHaveLength(1);
   });
 });
+
+describe("what review found about notes", () => {
+  it("keeps the calls when the writer could not answer, to try again", async () => {
+    const notes = make();
+    notes.called("sbb", bad);
+    await writeConnectorNotes({ notes, write: agent().run, check: agent("SAFE").run });
+    expect(notes.unread()).toHaveLength(1);
+  });
+
+  it("stores no long, personal or secret values", () => {
+    const notes = make();
+    notes.called("sbb", { op: "next", params: { a: "x".repeat(80), b: "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789", c: "me@example.com", d: "Bern", e: 3 }, problem: "status 400" });
+    expect(notes.unread()[0]!.calls[0]!.params).toEqual({ a: "(left out)", b: "(left out)", c: "(left out)", d: "Bern", e: 3 });
+  });
+
+  it("writes for only a few connectors a night", async () => {
+    const notes = make();
+    for (let i = 0; i < 9; i++) notes.called(`c${i}`, bad);
+    const writer = agent(...Array.from({ length: 9 }, () => "tip"));
+    await writeConnectorNotes({ notes, write: writer.run, check: agent(...Array.from({ length: 9 }, () => "SAFE")).run });
+    expect(writer.prompts).toHaveLength(5);
+  });
+});

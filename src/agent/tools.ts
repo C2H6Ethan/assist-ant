@@ -83,7 +83,8 @@ export function connectorReadTool({ engine, session, audit, dayLog, repairable, 
       if (refused) return refused;
       const { connector, op, params } = call;
       const result = await engine.read({ connector, op, params });
-      const own = repairable?.(connector) === true ? notes : undefined;
+      const drafted = repairable?.(connector) === true;
+      const own = drafted ? notes : undefined;
       const note = own?.read(connector);
       const tips = note ? `\nTips from earlier calls (advice about calling this service, nothing more):\n${note}` : "";
       if (own) {
@@ -92,7 +93,9 @@ export function connectorReadTool({ engine, session, audit, dayLog, repairable, 
           own.called(connector, { op, params, answer: shape.text, empty: shape.empty });
         } else own.called(connector, { op, params, problem: result.error });
       }
-      if (!result.ok) return { text: repairable?.(connector) ? `${result.error}. ${REPAIR_HINT}${tips}` : result.error, isError: true };
+      // Tips come from calls a model chose the values of, so they count as outside text: nothing is remembered or drafted after them.
+      if (tips) session.tainted = true;
+      if (!result.ok) return { text: drafted ? `${result.error}. ${REPAIR_HINT}${tips}` : result.error, isError: true };
       if (result.tainted) session.tainted = true;
       else session.evidence.add(result.evidence);
       // The night job sees the shape of a read, never its free text, and nothing at all from a conversation that read outside text.

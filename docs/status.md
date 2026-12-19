@@ -29,6 +29,10 @@ Slices have standards and spec reviews, security-critical ones also an Opus revi
 ## Waiting for you
 See `docs/open-decisions.md`.
 
+- **Drafted connectors (2026-12-19).** Ask for an app or web service; it is written from documentation, checked and turned on in the Dashboard, repaired when it fails, with nightly notes (ADR 0011, amendment). Run live with a weather service and SBB departures; notes not yet seen from a real night run. Stop does not halt the documentation helper.
+- **Talk page (typed).** Type to the assistant in the Dashboard, no Telegram needed.
+- **NAS.** Core only, at Tailscale port 8444. No web-task or Docker-control containers there.
+
 ## Not done, and why
 - **Real end-to-end run** with the real Telegram bot and your Claude token, and a **manual test on the NAS** (needs you present).
 - **S13 rest:** web tasks on the NAS (x86), peak RAM, Linux without Docker.

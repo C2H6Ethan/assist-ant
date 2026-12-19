@@ -148,3 +148,12 @@ describe("notes on a connector", () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe("tips and outside text", () => {
+  it("counts the conversation as having read outside text once tips are shown, even after a failed call", async () => {
+    const session = createSession();
+    const tool = connectorReadTool({ engine: { read: async () => ({ ok: false, error: "status 404" }) } as never, session, audit: { record: () => {} } as never, repairable: () => true, notes: { read: () => "a tip", called: () => {} } });
+    await tool.handler({ connector: "sbb", op: "next", params: {} });
+    expect(session.tainted).toBe(true);
+  });
+});
