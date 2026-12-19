@@ -9,3 +9,4 @@ secrets
 data
 .env
 *.md
+local/

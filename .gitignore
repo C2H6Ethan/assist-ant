@@ -15,3 +15,6 @@ coverage/
 config/config.json
 /secrets/
 /data/
+
+# The folders from docs/install.md: settings, data and secrets. Never in git or in an image.
+local/

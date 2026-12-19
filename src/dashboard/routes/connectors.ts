@@ -34,6 +34,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
   };
   const fromQuery = (ctx: Context) => entryOf(queryValue(ctx.req, "app"));
   const fromForm = (ctx: Context) => entryOf(ctx.form["app"]);
+  const keyFrom = (ctx: Context): string => (ctx.form["key"] ?? "").trim(); // a paste often brings a space or line break
   const detailLink = (entry: CatalogueEntry, result?: string): string => `/connectors/detail?app=${encodeURIComponent(entry.id)}${result ? `&result=${result}` : ""}`;
 
   const list: Handler = (ctx) => {
@@ -56,7 +57,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     if (!entry) return NOT_FOUND();
     const address = (ctx.form["address"] ?? "").trim();
     if (address.length > ADDRESS_LIMIT) return page(400, setupConnectorPage(entry, { address: "", problem: { field: "address", text: "That address is too long." } }, ctx.chrome!));
-    const result = await setup.prepare({ id: entry.id, baseUrl: address, key: ctx.form["key"] ?? "" });
+    const result = await setup.prepare({ id: entry.id, baseUrl: address, key: keyFrom(ctx) });
     if (!result.ok) {
       record("check_connector", "refused", { app: entry.id, field: result.field });
       return page(400, setupConnectorPage(entry, { address, problem: { field: result.field, text: result.problem } }, ctx.chrome!));
@@ -124,7 +125,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
   const saveKey: Handler = async (ctx) => {
     const entry = fromForm(ctx);
     if (!entry) return NOT_FOUND();
-    const done = await setup.replaceKey(entry.id, ctx.form["key"] ?? "");
+    const done = await setup.replaceKey(entry.id, keyFrom(ctx));
     if (!done.ok) {
       record("replace_connector_key", "refused", { app: entry.id }); // the key itself is never written down
       return page(400, keyPage(entry, done.error, ctx.chrome!));

@@ -27,13 +27,11 @@ services:
       DASHBOARD_BIND: 0.0.0.0 # inside the container; the published port above is what limits who can reach it
       CONFIG_PATH: /config/config.json
       TELEGRAM_TOKEN_FILE: /run/secrets/telegram_token
-      CLAUDE_TOKEN_FILE: /run/secrets/claude_credential
     volumes:
       - ${CONFIG_DIR:?set CONFIG_DIR to the folder with config.json}:/config:ro
       - ${DATA_DIR:?set DATA_DIR to the data folder}:/data
     secrets:
       - telegram_token
-      - claude_credential
     networks:
       - default
       - control
@@ -51,6 +49,7 @@ services:
         max-file: "3"
 
   # The Docker host-control runner (ADR 0005, 0007, 0015). It alone holds the Docker socket.
+  # To use it, set DOCKER_GID and STACKS_DIR; the defaults only keep the rest of this file usable without them.
   # Remove this service and the Docker connector disappears.
   runner:
     profiles: ["docker-host"] # start with: docker compose --profile docker-host up -d
@@ -60,7 +59,7 @@ services:
     image: ${RUNNER_IMAGE:-assist-ant-runner:dev}
     restart: unless-stopped
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
-    group_add: ["${DOCKER_GID:?set DOCKER_GID to the group id of /var/run/docker.sock}"]
+    group_add: ["${DOCKER_GID:-65534}"]
     read_only: true
     cap_drop: [ALL]
     security_opt:
@@ -72,12 +71,12 @@ services:
       RUNNER_SECRET_FILE: /run/secrets/runner_secret
       # The stacks folder is mounted at the SAME path as on the host. Compose resolves relative paths
       # in a stack's files (./config and so on) inside this container and hands them to the host's Docker.
-      STACKS_DIR: ${STACKS_DIR}
+      STACKS_DIR: ${STACKS_DIR:-/var/empty}
       DOCKER_HOST: unix:///var/run/docker.sock # also what the docker CLI uses
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # Read-only is enough: compose reads the files here; relative paths in them are resolved by the host's Docker.
-      - ${STACKS_DIR:?set STACKS_DIR to the folder that holds your compose stacks}:${STACKS_DIR}:ro
+      - ${STACKS_DIR:-/var/empty}:${STACKS_DIR:-/var/empty}:ro
     secrets:
       - runner_secret
     networks:
@@ -165,6 +164,7 @@ networks:
     ipam:
       config:
         - subnet: 172.28.0.0/24
+          ip_range: 172.28.0.128/25 # automatic addresses come from here, so none can take the runner's fixed one
   # The core talks to the browser here. Nothing else is on it, and it has no way out.
   browser-link:
     internal: true
@@ -179,5 +179,3 @@ secrets:
     file: ${SECRETS_DIR:?set SECRETS_DIR to the secrets folder}/runner_secret
   telegram_token:
     file: ${SECRETS_DIR:?set SECRETS_DIR to the secrets folder}/telegram_token
-  claude_credential:
-    file: ${SECRETS_DIR:?set SECRETS_DIR to the secrets folder}/claude_credential

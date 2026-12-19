@@ -85,6 +85,13 @@ export function createAuth({ file, now }: AuthDeps): Auth {
   /** Set the moment the first login starts being made, before the slow hashing, so a second visitor cannot slip in. */
   let creating = false;
 
+  /** The reset command removes the file while the program runs: forget the login and every session then, not at the next start. */
+  const noticeReset = (): void => {
+    if (!stored || creating || existsSync(file)) return;
+    stored = undefined;
+    sessions.clear();
+    wrong.clear();
+  };
   const persist = (): void => writeAtomic(file, JSON.stringify(stored));
   const save = async (name: string, password: string, devices: string[]): Promise<void> => {
     const salt = randomBytes(16);
@@ -107,9 +114,10 @@ export function createAuth({ file, now }: AuthDeps): Auth {
   };
 
   return {
-    hasLogin: () => stored !== undefined,
+    hasLogin: () => (noticeReset(), stored !== undefined),
 
     async createLogin(name, password) {
+      noticeReset();
       if (stored || creating) return { ok: false, problem: "A login already exists.", field: "none" };
       const invalid = problemWith(name, password);
       if (invalid) return { ok: false, ...invalid };
@@ -123,6 +131,7 @@ export function createAuth({ file, now }: AuthDeps): Auth {
     },
 
     async logIn(name, password, deviceId, stay) {
+      noticeReset();
       const known = deviceId !== undefined && stored?.devices.includes(deviceId) === true;
       const key = known ? deviceId : "stranger";
       if (known) {
@@ -150,6 +159,7 @@ export function createAuth({ file, now }: AuthDeps): Auth {
     },
 
     session(sessionId) {
+      noticeReset();
       if (!sessionId) return undefined;
       const found = sessions.get(sessionId);
       if (!found) return undefined;

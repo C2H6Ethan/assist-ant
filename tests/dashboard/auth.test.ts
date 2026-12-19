@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -18,6 +18,18 @@ async function logIn(auth: ReturnType<typeof createAuth>, name = "ethan", passwo
   if (!result.ok) throw new Error(result.problem);
   return result;
 }
+
+describe("resetting the login while running", () => {
+  it("offers to create a new login at once and ends every session", async () => {
+    const { auth, file } = fresh();
+    const made = await auth.createLogin("ethan", GOOD);
+    if (!made.ok) throw new Error("create failed");
+    renameSync(file, `${file}.old`);
+    expect(auth.session(made.sessionId)).toBeUndefined();
+    expect(auth.hasLogin()).toBe(false);
+    expect((await auth.createLogin("new name", GOOD)).ok).toBe(true);
+  });
+});
 
 describe("staying logged in", () => {
   it("ends after half a day when the device was not to be remembered, and after a week when it was", async () => {

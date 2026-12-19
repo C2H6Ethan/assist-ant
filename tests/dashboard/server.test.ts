@@ -734,6 +734,14 @@ describe("dashboard: connectors", () => {
     expect(rig.audited.map((e) => (e as { op: string }).op)).toContain("remove_connector");
   });
 
+  it("ignores spaces and line breaks around a pasted key", async () => {
+    const rig = await start();
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie, "/connectors");
+    const r = await rig.go("/connectors/setup", { ...rig.form({ csrf, ...SETUP, key: `  ${SONARR_KEY}\r\n` }), cookie });
+    expect(r.status).toBe(200);
+  });
+
   it("replaces the key only when the new one works", async () => {
     const rig = await start({ sonarrOn: true });
     const cookie = await rig.signUp();
