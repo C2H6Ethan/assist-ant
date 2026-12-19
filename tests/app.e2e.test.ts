@@ -252,4 +252,14 @@ describe("whole app", () => {
       expect(telegram.sent[1]?.text).toBe("I have not learned any skills yet.");
     }, 90_000);
   });
+
+  it("lists the installed packs with /packs", async () => {
+    claude = await startFakeMessagesApi([]);
+    app = await createApp({ config: config(), telegramToken: "123:test", telegramApiRoot: telegram.apiRoot, claudeEnv: { ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: "test-key", DISABLE_TELEMETRY: "1", CLAUDE_CONFIG_DIR: "", DISABLE_AUTOUPDATER: "1" }, secrets: { notes: { apiKey: "sk-notes-secret-0001" } }, log: () => {} });
+    await app.start();
+    telegram.push(FakeTelegram.message(OWNER, OWNER, "/packs"));
+    await until(() => telegram.sent.length >= 1);
+    expect(telegram.sent[0]?.text).toMatch(/^- notes: .* \(\d+ reads, \d+ changes that need your OK\)$/);
+  }, 90_000);
 });
+

@@ -144,6 +144,8 @@ export async function createApp(options: AppOptions): Promise<App> {
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
       "/usage": () => describeUsage(usage.days(7), new Date().toLocaleDateString("sv"), config.limits.dailyRequestCap),
+      "/packs": () =>
+        installs.map((i) => `- ${i.manifest.id}: ${i.manifest.title} (${i.manifest.reads.length} reads, ${i.manifest.writes.length} changes that need your OK)`).join("\n") || "No packs are installed.",
       "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${w.state}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
       "/digest": () => digest() || "Nothing changed this week.",
       "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",
