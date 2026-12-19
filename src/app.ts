@@ -26,11 +26,12 @@ import { createDayLog } from "./reflect/day-log.ts";
 import { createNightlyJob } from "./reflect/nightly.ts";
 import { createReflection } from "./reflect/reflection.ts";
 import { createWatchTools } from "./agent/watch-tools.ts";
-import { createWebTools } from "./agent/web-tools.ts";
+import { createWebTools, holdsPersonalData } from "./agent/web-tools.ts";
 import { createWebTaskQueue } from "./web/queue.ts";
 import { createWebHealth } from "./web/health.ts";
 import { selfTestBrowser } from "./web/selftest.ts";
 import { createWatchRunner } from "./watch/runner.ts";
+import { createWebValue } from "./watch/web-value.ts";
 import { createWatchStore } from "./watch/store.ts";
 import { createUsageLog, describeUsage } from "./usage/usage.ts";
 import { createChangeLog } from "./digest/changes.ts";
@@ -160,7 +161,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       connectorReadTool({ engine, session, audit, dayLog }),
       connectorProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
-      ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context }),
+      ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context, ...(config.web ? { web: { enabled: () => webHealth.status().enabled, holdsPersonalData: (text: string) => holdsPersonalData(text, facts) } } : {}) }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
       ...createWebTools({ queue: webTasks, facts, session, audit, proposer, origin: () => context, enabled: () => webHealth.status().enabled, waiting: () => confirmation.current() !== undefined }),
     ],
@@ -270,6 +271,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     store: watches,
     now: Date.now,
     read: (call) => engine.read(call),
+    ...(webRunner ? { web: { ready: () => webHealth.status().enabled && core.isIdle(), value: createWebValue(webRunner) } } : {}),
     notify: (text) => telegram.send({ kind: "status", text }),
     maxReadsPerDay: MAX_WATCH_READS_PER_DAY,
   });

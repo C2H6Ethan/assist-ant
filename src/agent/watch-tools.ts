@@ -4,7 +4,8 @@ import type { Proposer, Where } from "../confirm/proposer.ts";
 import type { ConnectorEngine } from "../connectors/engine.ts";
 import { extractPath, type Condition } from "../watch/evaluate.ts";
 import { WATCH_KIND } from "../watch/kinds.ts";
-import { checkWatch, MAX_WATCHES, type NewWatch, type WatchStore } from "../watch/store.ts";
+import { checkWatch, MAX_WATCHES, type NewWatch, type ReadTarget, type WatchStore } from "../watch/store.ts";
+import { looksLikeSecret } from "../secrets/guard.ts";
 import { squash } from "../text/squash.ts";
 import { ok, recordOrRefuse, refuse, WAITING } from "./tool-output.ts";
 import type { Session, ToolDefinition } from "./tools.ts";
@@ -16,6 +17,8 @@ interface WatchToolDeps {
   audit: AuditLog;
   proposer: Proposer;
   origin(): Where;
+  /** Set when web tasks are set up: then pages can be watched too. */
+  web?: { enabled(): boolean; holdsPersonalData(text: string): boolean };
 }
 
 const MAX_PARAMS_READBACK = 200;
@@ -36,7 +39,7 @@ const conditionWords = (c: Condition): string => {
 };
 
 /** `watch_create`, `watch_list`, `watch_delete`. A watch is stored data that code checks on a schedule; creating or deleting one is confirmed by the owner (design S14). */
-export function createWatchTools({ store, engine, session, audit, proposer, origin }: WatchToolDeps): ToolDefinition[] {
+export function createWatchTools({ store, engine, session, audit, proposer, origin, web }: WatchToolDeps): ToolDefinition[] {
   const create: ToolDefinition = {
     name: "watch_create",
     description:
@@ -54,7 +57,7 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
     async handler(args) {
       if (session.tainted) return refuse("This conversation has read text from outside, so no watch can be set up now. Ask the owner to say it again after /new.");
       const condition = args["condition"] as Condition;
-      const watch: NewWatch = {
+      const watch: NewWatch & { target: ReadTarget } = {
         name: String(args["name"] ?? ""),
         target: { connector: String(args["connector"] ?? ""), op: String(args["op"] ?? ""), params: (typeof args["params"] === "object" && args["params"] !== null ? args["params"] : {}) as Record<string, unknown> },
         path: String(args["path"] ?? ""),
@@ -81,6 +84,36 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
     },
   };
 
+  const createWeb: ToolDefinition = {
+    name: "watch_create_web",
+    description:
+      "Watch something on the open web (a price on a shop page, whether tickets are on sale): a browsing agent checks it at most once a day and reports one number or word, which code compares. " +
+      "Write one complete instruction naming what to find and where, with a page address if you have one. Include no personal details. The owner is asked to confirm; the first check runs right after.",
+    inputShape: {
+      name: z.string().describe("Short name the owner will recognise"),
+      instruction: z.string().describe("What value to find, in full"),
+      condition: z.object({ kind: z.enum(["lt", "lte", "gt", "gte", "eq", "neq", "changed"]), value: z.union([z.string(), z.number(), z.boolean()]).optional() }),
+      everyDays: z.number().describe("Days between checks, 1 to 7"),
+    },
+    async handler(args) {
+      if (!web?.enabled()) return refuse("Web tasks are off. The owner can see why on the Dashboard.");
+      if (session.tainted) return refuse("This conversation has read text from outside, so no watch can be set up now. Ask the owner to say it again after /new.");
+      const condition = args["condition"] as Condition;
+      const instruction = squash(String(args["instruction"] ?? ""));
+      const days = Number(args["everyDays"]);
+      const watch: NewWatch = { name: String(args["name"] ?? ""), target: { web: instruction }, path: "", condition, everyMinutes: days * 1440 };
+      const problem = checkWatch(watch) ?? (store.list().length >= MAX_WATCHES ? `there is room for ${MAX_WATCHES} watches; delete one first` : undefined);
+      if (problem) return refuse(`Not set up: ${problem}.`);
+      if (looksLikeSecret(instruction) || web.holdsPersonalData(instruction)) return refuse("Not set up: a watch must not hold passwords or personal details, because it is sent to websites again and again.");
+      const refused = recordOrRefuse(audit, { kind: "tool_call", tool: "watch_create_web", detail: { length: instruction.length } }, "The audit log cannot be written, so nothing was done.");
+      if (refused) return refused;
+      const often = days === 1 ? "once a day" : `every ${days} days`;
+      const summary = `watch "${watch.name}": ${often}, have the web agent do this: "${instruction}" and tell you when ${condition.kind === "changed" ? "the value changes" : `the value ${conditionWords(condition)}`}`;
+      const result = proposer.propose({ kind: WATCH_KIND.create, params: watch as unknown as Record<string, unknown>, summary, baseTier: 1, tainted: session.tainted, ...origin() });
+      return result.ok ? ok(WAITING) : refuse(result.error);
+    },
+  };
+
   const list: ToolDefinition = {
     name: "watch_list",
     description: "List the owner's watches with their id, state and how often they check.",
@@ -88,7 +121,7 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
     async handler() {
       const watches = store.list();
       if (watches.length === 0) return ok("There are no watches.");
-      return ok(watches.map((w) => `${w.id}: ${one(w.name, 60)} (${w.state}, every ${w.everyMinutes} minutes, ${w.target.connector}.${w.target.op} ${w.path})`).join("\n"));
+      return ok(watches.map((w) => `${w.id}: ${one(w.name, 60)} (${w.state}, every ${w.everyMinutes} minutes, ${"web" in w.target ? `web: ${one(w.target.web, 100)}` : `${w.target.connector}.${w.target.op} ${w.path}`})`).join("\n"));
     },
   };
 
@@ -105,5 +138,5 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
     },
   };
 
-  return [create, list, del];
+  return [create, ...(web ? [createWeb] : []), list, del];
 }

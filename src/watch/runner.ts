@@ -1,12 +1,8 @@
 import { squash } from "../text/squash.ts";
 import { evaluate, extractPath } from "./evaluate.ts";
-import type { Watch, WatchStore } from "./store.ts";
+import type { ReadTarget, Watch, WatchStore } from "./store.ts";
+import type { WebValue } from "./web-value.ts";
 
-interface ReadCall {
-  connector: string;
-  op: string;
-  params: Record<string, unknown>;
-}
 type ReadAnswer = { ok: true; data: unknown; tainted: boolean } | { ok: false; error: string };
 
 export interface WatchRunner {
@@ -39,7 +35,9 @@ function metNotice(name: string, value: unknown): string {
 export function createWatchRunner(deps: {
   store: WatchStore;
   now: () => number;
-  read: (call: ReadCall) => Promise<ReadAnswer>;
+  read: (call: ReadTarget) => Promise<ReadAnswer>;
+  /** How web watches are checked. Without it, or while not ready, they wait. */
+  web?: { ready(): boolean; value: (instruction: string) => Promise<WebValue> };
   notify: (text: string) => Promise<void>;
   /** Reads allowed per day across all watches (the daily budget). */
   maxReadsPerDay: number;
@@ -51,7 +49,12 @@ export function createWatchRunner(deps: {
   /** `at` is when this tick started: using it, not the time the read ended, keeps a 15-minute watch at 15 minutes. */
   const run = async (w: Watch, at: number): Promise<void> => {
     deps.store.countRead();
-    const answer = await deps.read(w.target);
+    const target = w.target;
+    let answer: ReadAnswer;
+    if ("web" in target) {
+      const found = await deps.web!.value(target.web);
+      answer = found.ok ? { ok: true, data: { value: found.value }, tainted: true } : { ok: false, error: "no value" };
+    } else answer = await deps.read(target);
     if (!stillThere(w.id)) return; // deleted while the read was running
     if (!answer.ok) {
       const failures = (w.failures ?? 0) + 1;
@@ -60,7 +63,7 @@ export function createWatchRunner(deps: {
       if (broken) await deps.notify(`Watch "${w.name}" cannot read its source any more. Tell me what to look at, or delete it.`);
       return;
     }
-    const value = extractPath(answer.data, w.path);
+    const value = extractPath(answer.data, "web" in target ? "value" : w.path);
     if (value === undefined) {
       if (w.state !== "broken") await deps.notify(`Watch "${w.name}" no longer works: the answer has no ${w.path}. Tell me what to look at, or delete it.`);
       deps.store.update(w.id, { lastRunAt: at, state: "broken", failures: 0 });
@@ -72,12 +75,14 @@ export function createWatchRunner(deps: {
     // Said once when the condition turns true, and again each time a 'changed' watch sees a change.
     // The state is saved only after the message went out, so a failed send is tried again next time.
     if (met && (w.state !== "met" || w.condition.kind === "changed")) await deps.notify(metNotice(w.name, value));
+    // A web watch cannot be tried before it is approved, so its first answer is shown: the owner sees it works.
+    else if ("web" in target && w.lastValue === undefined) await deps.notify(`Watch "${w.name}": first check done, the value is ${shown(value)}.`);
     deps.store.update(w.id, { lastRunAt: at, state: met ? "met" : "not_met", lastValue: comparable, failures: 0 });
   };
 
   const runDue = async (): Promise<void> => {
     const at = deps.now();
-    for (const w of deps.store.list().filter((x) => due(x, at))) {
+    for (const w of deps.store.list().filter((x) => due(x, at) && (!("web" in x.target) || deps.web?.ready() === true))) {
       if (deps.store.readsToday() >= deps.maxReadsPerDay) {
         const day = new Date(at).getDate();
         if (capNoticeDay !== day) {

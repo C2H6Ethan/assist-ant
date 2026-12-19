@@ -40,7 +40,7 @@ function hasRun(haystack: string[], needle: string[]): boolean {
  * appear in a row, or when two neighbouring words of it appear in a row and either one has a digit (a street with its house number)
  * or both are long words (a school name, a person and a place). A city or a street name on its own does not count. This is a best-effort check; the model is also told never to include these details.
  */
-function holdsPersonalData(instruction: string, facts: FactStore): boolean {
+export function holdsPersonalData(instruction: string, facts: FactStore): boolean {
   if (looksPersonal(instruction)) return true;
   const said = wordsOf(instruction);
   return facts

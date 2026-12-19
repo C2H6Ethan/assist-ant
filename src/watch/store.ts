@@ -6,9 +6,13 @@ import { FORBIDDEN_STEPS, type Condition } from "./evaluate.ts";
 
 export type WatchState = "unknown" | "met" | "not_met" | "broken";
 
+export type ReadTarget = { connector: string; op: string; params: Record<string, unknown> };
+/** What the web agent is asked to find out. */
+export type WebTarget = { web: string };
+
 export interface NewWatch {
   name: string;
-  target: { connector: string; op: string; params: Record<string, unknown> };
+  target: ReadTarget | WebTarget;
   /** Dotted path into the read result, found once by the model and then checked by code. */
   path: string;
   condition: Condition;
@@ -38,6 +42,9 @@ export interface WatchStore {
 export const MAX_WATCHES = 10;
 export const MIN_INTERVAL_MINUTES = 15;
 export const MAX_INTERVAL_MINUTES = 7 * 24 * 60;
+/** A web check costs a model run, so at most one a day. */
+export const MIN_WEB_INTERVAL_MINUTES = 24 * 60;
+export const MAX_WEB_INSTRUCTION = 500;
 const PATH = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
 
 interface FileShape {
@@ -54,13 +61,17 @@ const dayOf = (ms: number): string => {
 /** Checks a new watch. Returns an error sentence or undefined. Also used again when a confirmed watch is created. */
 export function checkWatch(w: NewWatch): string | undefined {
   if (squash(w.name) === "" || w.name.length > 60) return "the name must be 1 to 60 characters";
-  if (!PATH.test(w.path) || w.path.split(".").some((s) => FORBIDDEN_STEPS.has(s)) || w.path.length > 120) return "the path must be keys and positions joined by dots, such as item.price";
+  if (!("web" in w.target) && (!PATH.test(w.path) || w.path.split(".").some((s) => FORBIDDEN_STEPS.has(s)) || w.path.length > 120)) return "the path must be keys and positions joined by dots, such as item.price";
   if (!Number.isInteger(w.everyMinutes) || w.everyMinutes < MIN_INTERVAL_MINUTES) return `a watch checks at most every ${MIN_INTERVAL_MINUTES} minutes`;
   if (w.everyMinutes > MAX_INTERVAL_MINUTES) return "a watch checks at least once a week";
   const c = w.condition;
   if ((c.kind === "lt" || c.kind === "lte" || c.kind === "gt" || c.kind === "gte") && typeof c.value !== "number") return "this condition needs a number";
   if ((c.kind === "eq" || c.kind === "neq") && !["string", "number", "boolean"].includes(typeof c.value)) return "this condition needs a value";
-  if (!w.target.connector || !w.target.op) return "the watch needs a connector and a read operation";
+  if ("web" in w.target) {
+    if (w.target.web.trim() === "" || w.target.web.length > MAX_WEB_INSTRUCTION) return `say what to find out in 1 to ${MAX_WEB_INSTRUCTION} characters`;
+    if (w.everyMinutes < MIN_WEB_INTERVAL_MINUTES) return "a web page is checked at most once a day";
+    if (c.kind === "exists") return "a web watch needs a value to compare, or 'changed'";
+  } else if (!w.target.connector || !w.target.op) return "the watch needs a connector and a read operation";
   return undefined;
 }
 

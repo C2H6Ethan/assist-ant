@@ -217,3 +217,53 @@ describe("runner", () => {
     expect(readFileSync(join(dir, "watches.json.damaged"), "utf8")).toBe("{ not json");
   });
 });
+
+describe("a watch on a web page", () => {
+  const web = (over: Record<string, unknown> = {}) => job({ target: { web: "Find the price of Foo on shop.example" }, path: "", everyMinutes: 1440, ...over });
+  const rig = (answers: (number | string | undefined)[], ready = () => true) => {
+    const told: string[] = [];
+    const asked: string[] = [];
+    const runner = createWatchRunner({
+      store,
+      now: () => now,
+      read: async () => ({ ok: false, error: "not used" }),
+      web: { ready, value: async (instruction) => (asked.push(instruction), answers.length === 0 || answers[0] === undefined ? (answers.shift(), { ok: false }) : { ok: true, value: answers.shift()! }) },
+      notify: async (text) => void told.push(text),
+      maxReadsPerDay: 100,
+    });
+    return { runner, told, asked, nextDay: () => void (now += 24 * 60 * MIN) };
+  };
+
+  it("checks at most once a day", () => {
+    expect(store.add(web({ everyMinutes: 60 }))).toMatchObject({ ok: false, error: expect.stringContaining("once a day") });
+    expect(store.add(web()).ok).toBe(true);
+    expect(store.add(web({ condition: { kind: "exists" } })).ok).toBe(false);
+  });
+
+  it("says what it found the first time, then only when the condition turns true", async () => {
+    store.add(web());
+    const { runner, told, asked, nextDay } = rig([30, 25, 19]);
+    await runner.tick();
+    expect(told).toEqual(['Watch "price of Foo": first check done, the value is 30.']);
+    nextDay();
+    await runner.tick();
+    expect(told).toHaveLength(1);
+    nextDay();
+    await runner.tick();
+    expect(told[1]).toBe('Watch "price of Foo": the condition is met (19).');
+    expect(asked).toHaveLength(3);
+  });
+
+  it("waits while web tasks are not ready, and says after three failures that it does not work", async () => {
+    store.add(web());
+    const waiting = rig([10], () => false);
+    await waiting.runner.tick();
+    expect(waiting.asked).toEqual([]);
+    const failing = rig([undefined, undefined, undefined]);
+    for (let i = 0; i < 3; i++) {
+      await failing.runner.tick();
+      failing.nextDay();
+    }
+    expect(failing.told).toEqual([expect.stringContaining("cannot read its source")]);
+  });
+});

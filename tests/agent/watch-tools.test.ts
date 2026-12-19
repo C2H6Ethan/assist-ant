@@ -111,3 +111,46 @@ describe("watch executor", () => {
     expect(store.list()).toEqual([]);
   });
 });
+
+describe("watch_create_web", () => {
+  const webRig = (over: { enabled?: boolean; tainted?: boolean } = {}) => {
+    const dir = mkdtempSync(join(tmpdir(), "wt-web-"));
+    const store = createWatchStore(join(dir, "watches.json"));
+    const session = createSession();
+    session.tainted = over.tainted ?? false;
+    const proposals: ProposalInput[] = [];
+    const tools = createWatchTools({
+      store,
+      engine: {} as ConnectorEngine,
+      session,
+      audit: createAuditLog(join(dir, "audit.jsonl")),
+      proposer: { propose: (input) => (proposals.push(input), { ok: true, action: {} as never }) },
+      origin: () => ({ origin: "telegram" }),
+      web: { enabled: () => over.enabled ?? true, holdsPersonalData: (text) => text.includes("Bahnhofstrasse") },
+    });
+    return { create: tools.find((t) => t.name === "watch_create_web")!, store, proposals, tools };
+  };
+  const webArgs = (over: Record<string, unknown> = {}) => ({ name: "Foo price", instruction: "Find the price of Foo on shop.example", condition: { kind: "lt", value: 20 }, everyDays: 1, ...over });
+
+  it("reads the whole instruction back and waits for a yes", async () => {
+    const { create, proposals, store } = webRig();
+    expect((await create.handler(webArgs())).isError).toBe(false);
+    expect(proposals[0]!.summary).toBe('watch "Foo price": once a day, have the web agent do this: "Find the price of Foo on shop.example" and tell you when the value is below 20');
+    expect(store.list()).toEqual([]);
+  });
+
+  it.each([
+    ["web tasks are off", { enabled: false }, {}],
+    ["the conversation read outside text", { tainted: true }, {}],
+    ["the instruction holds personal details", {}, { instruction: "Is Bahnhofstrasse 1 in the list on shop.example" }],
+    ["more than once a day", {}, { everyDays: 0.5 }],
+  ])("refuses when %s", async (_, over, change) => {
+    const { create, proposals } = webRig(over);
+    expect((await create.handler(webArgs(change))).isError).toBe(true);
+    expect(proposals).toEqual([]);
+  });
+
+  it("is not offered without web tasks set up", () => {
+    expect(rig().store && webRig().tools.map((t) => t.name)).toContain("watch_create_web");
+  });
+});
