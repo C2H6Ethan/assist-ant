@@ -8,6 +8,11 @@ const line = (o: object) => JSON.stringify(o);
 const T = (iso: string) => Date.parse(iso);
 
 describe("history of changes", () => {
+  it("says a restore was approved on the Dashboard", () => {
+    const [entry] = buildChanges({ auditLines: [line({ time: "2026-12-19T18:42:00Z", kind: "action", op: "backup:restore", outcome: "ok", detail: { summary: "restore the backup", origin: "dashboard", message: "Done: restore the backup." } })], memoryChanges: [], limit: 10 });
+    expect(entry?.how).toBe("You approved it on the Dashboard");
+  });
+
   it("turns finished actions into plain sentences with how the owner agreed, newest first", () => {
     const changes = buildChanges({
       auditLines: [

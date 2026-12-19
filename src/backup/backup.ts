@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { writeAtomic } from "../storage/atomic-file.ts";
@@ -70,15 +70,25 @@ export function restoreBackup(backupPath: string, dataDir: string, options: { fo
   if (clashing.length && !options.force) return { ok: false, error: `these files already exist: ${clashing.join(", ")}. Use force to replace them (the old ones are kept aside).` };
   // A forced restore makes the data exactly what the backup holds: files made after it are set aside too, not left mixed in.
   const toSetAside = options.force ? [...new Set([...clashing, ...walk(dataDir).filter(isIncluded)])] : clashing;
-  let keptAside: string | undefined;
-  if (toSetAside.length) {
-    keptAside = `before-restore-${new Date((options.now ?? Date.now)()).toISOString().replace(/[:.]/g, "-")}`;
+  const keptAside = toSetAside.length ? `before-restore-${new Date((options.now ?? Date.now)()).toISOString().replace(/[:.]/g, "-")}` : undefined;
+  const moved: string[] = [];
+  const written: string[] = [];
+  try {
     for (const rel of toSetAside) {
-      const to = join(dataDir, keptAside, rel);
+      const to = join(dataDir, keptAside!, rel);
       mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
       renameSync(join(dataDir, rel), to);
+      moved.push(rel);
     }
+    for (const [rel, content] of entries) {
+      writeAtomic(join(dataDir, rel), Buffer.from(content as string, "base64"));
+      written.push(rel);
+    }
+  } catch {
+    // Go back to how it was: take away what was just written, then put the old files back.
+    for (const rel of written) rmSync(join(dataDir, rel), { force: true });
+    for (const rel of moved) renameSync(join(dataDir, keptAside!, rel), join(dataDir, rel));
+    return { ok: false, error: "the restore could not be finished, so nothing was changed" };
   }
-  for (const [rel, content] of entries) writeAtomic(join(dataDir, rel), Buffer.from(content as string, "base64"));
   return { ok: true, files: entries.map(([rel]) => rel), ...(keptAside ? { keptAside } : {}) };
 }

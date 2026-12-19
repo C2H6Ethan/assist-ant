@@ -59,7 +59,7 @@ export function createCore(deps: CoreDeps): Core {
   /** If the agent left an action waiting, say what it is, once. */
   const sendConfirmationTextIfNew = async (channel: Inbound["channel"]): Promise<boolean> => {
     const action = deps.confirmation.current();
-    if (!action || action.id === confirmationTextFor) return false;
+    if (!action || action.origin === "dashboard" || action.id === confirmationTextFor) return false; // a change started on the Dashboard is answered there
     confirmationTextFor = action.id;
     await deps.send({ kind: "confirmationText", text: deps.confirmation.confirmationText(originOf(channel), action.room) });
     return true;

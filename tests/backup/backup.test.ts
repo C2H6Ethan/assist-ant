@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -67,6 +67,29 @@ describe("backup", () => {
     const aside = readdirSync(target).find((n) => n.startsWith("before-restore-"))!;
     expect(readFileSync(join(target, aside, "skills/learned/made-later.md"), "utf8")).toBe("later");
     expect(readFileSync(join(target, "login.json"), "utf8")).toBe("keep me");
+  });
+
+  it("puts everything back if the restore fails halfway", () => {
+    createBackup(data, out); // holds facts.md and skills/learned/add-show.md
+    const target = mkdtempSync(join(tmpdir(), "bk-restore-"));
+    writeFileSync(join(target, "facts.md"), "- keep me\n");
+    mkdirSync(join(target, "skills/learned"), { recursive: true });
+    chmodSync(join(target, "skills/learned"), 0o500); // the skill cannot be written
+    try {
+      const result = restoreBackup(out, target, { force: true });
+      expect(result.ok).toBe(false);
+      expect(readFileSync(join(target, "facts.md"), "utf8")).toBe("- keep me\n");
+    } finally {
+      chmodSync(join(target, "skills/learned"), 0o700);
+    }
+  });
+
+  it("tells where the old files were kept", () => {
+    createBackup(data, out);
+    const target = mkdtempSync(join(tmpdir(), "bk-restore-"));
+    writeFileSync(join(target, "facts.md"), "x");
+    const result = restoreBackup(out, target, { force: true });
+    expect(result).toMatchObject({ ok: true, keptAside: expect.stringMatching(/^before-restore-/) });
   });
 
   it.each([

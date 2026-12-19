@@ -7,7 +7,7 @@ export interface HistoryEntry {
   how?: string;
 }
 
-const HOW: Record<string, string> = { telegram: "You said yes on Telegram", voice: "You said yes by voice" };
+const HOW: Record<string, string> = { telegram: "You said yes on Telegram", voice: "You said yes by voice", dashboard: "You approved it on the Dashboard" };
 const NOT_DONE: Record<string, string> = { expired: "Time ran out before you answered", cancelled: "You did not confirm it", denied: "You refused it on the Dashboard" };
 const words = (name: string): string => name.replace(/_/g, " ");
 

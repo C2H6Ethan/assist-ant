@@ -194,6 +194,21 @@ describe("core", () => {
       ]);
     });
 
+    it("says nothing in chat about a change that waits on the Dashboard", async () => {
+      const kit = build((c) => {
+        let first = true;
+        return new ScriptedAgentRunner(() => {
+          if (first) {
+            first = false;
+            c.propose({ kind: "backup:restore", params: {}, summary: "restore", baseTier: 3, tainted: false, origin: "dashboard" });
+          }
+          return { text: "Waiting.", sessionId: "s1" };
+        });
+      });
+      await kit.core.handle(msg("hello"));
+      expect(kit.sent.filter((m) => m.kind === "confirmationText")).toEqual([]);
+    });
+
     it("runs the action on 'yes' and never shows that message to the agent", async () => {
       const kit = build(proposesOnce);
       await kit.core.handle(msg("add a note milk"));

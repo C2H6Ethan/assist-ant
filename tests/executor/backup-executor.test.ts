@@ -25,6 +25,23 @@ describe("backup executor", () => {
     expect(readFileSync(join(dataDir, "facts.md"), "utf8")).toContain("one");
   });
 
+  it("runs only for a Dashboard action of tier 3", async () => {
+    const { dataDir, backups, executor } = rig();
+    const { name } = backups.create();
+    writeFileSync(join(dataDir, "facts.md"), "- changed\n");
+    for (const odd of [{ origin: "voice" as const }, { tier: 1 as const }]) {
+      expect(await executor.run({ ...action({ name }), ...odd })).toMatchObject({ ok: false });
+    }
+    expect(readFileSync(join(dataDir, "facts.md"), "utf8")).toContain("changed");
+  });
+
+  it("says where the replaced files went", async () => {
+    const { backups, executor, dataDir } = rig();
+    const { name } = backups.create();
+    writeFileSync(join(dataDir, "facts.md"), "- changed\n");
+    expect(await executor.run(action({ name }))).toMatchObject({ ok: true, message: expect.stringContaining("before-restore-") });
+  });
+
   it("fails without changing anything for a name that is not a listed backup", async () => {
     const { dataDir, executor } = rig();
     expect(await executor.run(action({ name: "../facts.md" }))).toMatchObject({ ok: false });
