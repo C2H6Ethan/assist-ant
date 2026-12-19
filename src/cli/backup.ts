@@ -19,7 +19,7 @@ if (command === "create") {
     console.error(result.error);
     process.exit(1);
   }
-  console.log(`restored ${result.files.length} files${result.keptAside ? `; the old ones are in ${result.keptAside}` : ""}`);
+  console.log(`restored ${result.files.length} files (stop the assistant first, or it may overwrite them)${result.keptAside ? `; the old ones are in ${result.keptAside}` : ""}`);
 } else {
   console.error("usage: node src/cli/backup.ts create [file] | restore <file> [--force]");
   process.exit(2);

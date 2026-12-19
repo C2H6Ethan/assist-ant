@@ -3,6 +3,8 @@ import { dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { writeAtomic } from "../storage/atomic-file.ts";
 
+/** A backup of notes and skills is small; a bigger one is refused instead of filling the memory. */
+const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 const FORMAT = "nas-assistant-backup";
 
 /** What a backup holds: the owner's notes, learned skills, watches and their histories. Never secrets, the audit log or agent sessions. */
@@ -46,7 +48,7 @@ export type RestoreResult = { ok: true; files: string[]; keptAside?: string } | 
 export function restoreBackup(backupPath: string, dataDir: string, options: { force?: boolean; now?: () => number } = {}): RestoreResult {
   let bundle: { format?: unknown; version?: unknown; files?: unknown };
   try {
-    bundle = JSON.parse(gunzipSync(readFileSync(backupPath)).toString("utf8"));
+    bundle = JSON.parse(gunzipSync(readFileSync(backupPath), { maxOutputLength: MAX_BACKUP_BYTES }).toString("utf8"));
   } catch {
     return { ok: false, error: "that is not a backup file" };
   }
@@ -55,6 +57,14 @@ export function restoreBackup(backupPath: string, dataDir: string, options: { fo
   // Every name is checked before anything is written: one bad entry means nothing is restored.
   for (const [rel, content] of entries) {
     if (typeof content !== "string" || rel.includes("..") || rel.startsWith("/") || rel.includes("\\") || !isIncluded(rel)) return { ok: false, error: `the backup holds a file that is not allowed: ${rel.slice(0, 60)}` };
+  }
+  // A symbolic link in the data folder must not lead the restore somewhere else.
+  for (const [rel] of entries) {
+    const parts = rel.split("/").slice(0, -1);
+    for (let i = 1; i <= parts.length; i++) {
+      const dir = join(dataDir, ...parts.slice(0, i));
+      if (existsSync(dir) && !lstatSync(dir).isDirectory()) return { ok: false, error: `${parts.slice(0, i).join("/")} is not a normal folder` };
+    }
   }
   const clashing = entries.map(([rel]) => rel).filter((rel) => existsSync(join(dataDir, rel)));
   if (clashing.length && !options.force) return { ok: false, error: `these files already exist: ${clashing.join(", ")}. Use force to replace them (the old ones are kept aside).` };

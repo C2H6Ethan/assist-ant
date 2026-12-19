@@ -11,8 +11,8 @@
   },
   "reads": [
     {
-      "id": "list_states",
-      "description": "Every device and sensor in the home with its current state (names such as light.kitchen)",
+      "id": "list_lights",
+      "description": "Every light with its state (on, off or unavailable), such as light.kitchen",
       "method": "GET",
       "path": "/api/states",
       "params": {},
@@ -20,27 +20,31 @@
         "entity_id",
         "state"
       ],
-      "untrusted": []
+      "untrusted": [],
+      "filter": {
+        "field": "entity_id",
+        "prefixes": [
+          "light."
+        ]
+      }
     },
     {
-      "id": "get_state",
-      "description": "The state of one device or sensor",
+      "id": "list_switches",
+      "description": "Every switch (plug or relay) with its state, such as switch.coffee_machine",
       "method": "GET",
-      "path": "/api/states/{entity_id}",
-      "params": {
-        "entity_id": {
-          "type": "string",
-          "in": "path",
-          "required": true,
-          "maxLength": 100
-        }
-      },
+      "path": "/api/states",
+      "params": {},
       "keep": [
         "entity_id",
-        "state",
-        "last_changed"
+        "state"
       ],
-      "untrusted": []
+      "untrusted": [],
+      "filter": {
+        "field": "entity_id",
+        "prefixes": [
+          "switch."
+        ]
+      }
     }
   ],
   "writes": [
@@ -62,7 +66,7 @@
         {
           "kind": "oneOf",
           "param": "entity_id",
-          "read": "list_states",
+          "read": "list_lights",
           "valuePath": "entity_id",
           "labelPath": "entity_id"
         }
@@ -88,7 +92,7 @@
         {
           "kind": "oneOf",
           "param": "entity_id",
-          "read": "list_states",
+          "read": "list_lights",
           "valuePath": "entity_id",
           "labelPath": "entity_id"
         }
@@ -114,7 +118,7 @@
         {
           "kind": "oneOf",
           "param": "entity_id",
-          "read": "list_states",
+          "read": "list_switches",
           "valuePath": "entity_id",
           "labelPath": "entity_id"
         }
@@ -140,7 +144,7 @@
         {
           "kind": "oneOf",
           "param": "entity_id",
-          "read": "list_states",
+          "read": "list_switches",
           "valuePath": "entity_id",
           "labelPath": "entity_id"
         }

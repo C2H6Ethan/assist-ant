@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -72,5 +72,23 @@ describe("backup", () => {
     const junk = join(mkdtempSync(join(tmpdir(), "bk-bad-")), "junk");
     writeFileSync(junk, "hello");
     expect(restoreBackup(junk, mkdtempSync(join(tmpdir(), "bk-restore-"))).ok).toBe(false);
+  });
+});
+
+describe("restore safety", () => {
+  it("refuses a restore when a folder on the way is a symbolic link", () => {
+    createBackup(data, out);
+    const target = mkdtempSync(join(tmpdir(), "bk-restore-"));
+    const elsewhere = mkdtempSync(join(tmpdir(), "bk-elsewhere-"));
+    mkdirSync(join(target, "skills"));
+    symlinkSync(elsewhere, join(target, "skills", "learned"));
+    expect(restoreBackup(out, target).ok).toBe(false);
+    expect(readdirSync(elsewhere)).toEqual([]);
+  });
+
+  it("refuses a bomb that unpacks far too large", () => {
+    const bomb = join(mkdtempSync(join(tmpdir(), "bk-bad-")), "bomb.nasbackup");
+    writeFileSync(bomb, gzipSync(Buffer.alloc(60 * 1024 * 1024, 32)));
+    expect(restoreBackup(bomb, mkdtempSync(join(tmpdir(), "bk-restore-"))).ok).toBe(false);
   });
 });

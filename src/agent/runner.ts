@@ -107,7 +107,11 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
         })) {
           if (msg.type === "result") {
             sessionId = msg.session_id;
-            options.onUsage?.({ profile: req.profile, costUsd: typeof msg.total_cost_usd === "number" ? msg.total_cost_usd : 0 });
+            try {
+              options.onUsage?.({ profile: req.profile, costUsd: typeof msg.total_cost_usd === "number" ? msg.total_cost_usd : 0 });
+            } catch {
+              // Keeping the usage figures is not worth losing the answer.
+            }
             if (msg.subtype === "success" && !msg.is_error) text = msg.result;
             else error = msg.subtype === "success" ? "api_error" : msg.subtype; // an API error text is never shown to the owner
           }

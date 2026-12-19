@@ -45,6 +45,8 @@ const readOperation = z.strictObject({
   keep: z.array(z.string().min(1)).min(1),
   /** Kept fields that hold free text from outside. Returning one taints the session. */
   untrusted: z.array(z.string().min(1)),
+  /** For an answer that is a list: keep only the entries whose top-level text field starts with one of the prefixes (such as Home Assistant's `light.`). */
+  filter: z.strictObject({ field: secretName, prefixes: z.array(z.string().min(1).max(40)).min(1).max(10) }).optional(),
 });
 
 const primitive = z.union([z.string(), z.number(), z.boolean()]);

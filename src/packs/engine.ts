@@ -72,6 +72,13 @@ function valueAt(value: unknown, path: string): unknown {
   return current;
 }
 
+/** An entry passes when its named top-level field is text that starts with one of the allowed prefixes. */
+function matchesFilter(item: unknown, filter: { field: string; prefixes: string[] }): boolean {
+  if (typeof item !== "object" || item === null || !Object.hasOwn(item, filter.field)) return false;
+  const value = (item as Record<string, unknown>)[filter.field];
+  return typeof value === "string" && filter.prefixes.some((prefix) => value.startsWith(prefix));
+}
+
 export function createPackEngine(deps: PackEngineDeps): PackEngine {
   let evidenceCounter = 0;
 
@@ -91,7 +98,8 @@ export function createPackEngine(deps: PackEngineDeps): PackEngine {
       return { ok: false, error: "the service did not answer with JSON" };
     }
 
-    const kept = keepFields(parsed, [...op.keep, ...op.untrusted]);
+    const entries = op.filter && Array.isArray(parsed) ? parsed.filter((item) => matchesFilter(item, op.filter!)) : parsed;
+    const kept = keepFields(entries, [...op.keep, ...op.untrusted]);
     const clean = sanitize(kept, secretForms(deps.secrets.allValues()));
     let tainted = false;
     for (const path of op.untrusted) {
