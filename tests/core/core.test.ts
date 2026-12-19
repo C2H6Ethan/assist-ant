@@ -286,13 +286,28 @@ describe("core", () => {
   });
 
   describe("web tasks", () => {
-    const withWeb = (web: (req: { prompt: string; sessionId?: string; signal: AbortSignal }) => Promise<{ text: string; sessionId: string; error?: string }>, extra: { webTimeoutMs?: number } = {}) => {
+    type WebRun = (req: { prompt: string; sessionId?: string; signal: AbortSignal }, confirmation: Confirmations) => Promise<{ text: string; sessionId: string; error?: string }>;
+    const withWeb = (web: WebRun, extra: { webTimeoutMs?: number; lanes?: { turn?: string | undefined; confirmed?: string | undefined }; homeProposes?: boolean; executorQueues?: string } = {}) => {
       const sent: Outbound[] = [];
-      let queued: string | undefined = "find sushi near Kreis 4";
-      const runner = new ScriptedAgentRunner((req) => (req.profile === "web" ? web(req) : { text: "Looking it up.", sessionId: "home-1" }));
-      const confirmation = createConfirmation({ now: Date.now, newId: () => "a1", executor: { run: async () => ({ ok: true, message: "Done." }) } });
-      const core = createCore({ runner, send: async (m) => void sent.push(m), confirmation, takeWebTask: () => ((q) => ((queued = undefined), q))(queued), ...extra });
-      return { core, runner, sent };
+      const lanes: { turn?: string | undefined; confirmed?: string | undefined } = { turn: "find sushi near Kreis 4", ...extra.lanes };
+      const confirmation: Confirmations = createConfirmation({
+        now: Date.now,
+        newId: () => "a1",
+        executor: { run: async () => ((lanes.confirmed = extra.executorQueues), { ok: true, message: "Done." }) },
+      });
+      const runner = new ScriptedAgentRunner((req) => {
+        if (req.profile === "web") return web(req, confirmation);
+        if (extra.homeProposes) confirmation.propose(proposal);
+        return { text: "Looking it up.", sessionId: "home-1" };
+      });
+      const core = createCore({
+        runner,
+        send: async (m) => void sent.push(m),
+        confirmation,
+        takeWebTask: (lane = "turn") => ((t) => ((lanes[lane] = undefined), t))(lanes[lane]),
+        ...(extra.webTimeoutMs ? { webTimeoutMs: extra.webTimeoutMs } : {}),
+      });
+      return { core, runner, sent, confirmation, lanes };
     };
 
     it("runs the queued task after the home reply, with only the instruction and no earlier conversation", async () => {
@@ -301,7 +316,29 @@ describe("core", () => {
       expect(runner.requests.map((r) => r.profile)).toEqual(["home", "web"]);
       expect(runner.requests[1]).toMatchObject({ profile: "web", prompt: "find sushi near Kreis 4" });
       expect(runner.requests[1]?.sessionId).toBeUndefined();
-      expect(sent.map((m) => m.text)).toEqual(["Looking it up.", "From the web:\nSushi Zen, 4.8 stars."]);
+      expect(sent.map((m) => m.text)).toEqual(["Looking it up.", "From the web (a summary of pages, not from me):\nSushi Zen, 4.8 stars."]);
+    });
+
+    it("cuts a long answer, so it always arrives as one message with its label", async () => {
+      const { core, sent } = withWeb(async () => ({ text: "x".repeat(5000), sessionId: "w1" }));
+      await core.handle(msg("find me sushi"));
+      const last = sent.at(-1)?.text ?? "";
+      expect(last.startsWith("From the web (a summary of pages, not from me):")).toBe(true);
+      expect(last.length).toBeLessThan(1700);
+    });
+
+    it("does not start the task while a change waits for the owner, and says so", async () => {
+      const { core, runner, sent } = withWeb(async () => ({ text: "never", sessionId: "w1" }), { homeProposes: true });
+      await core.handle(msg("create a note and find sushi"));
+      expect(runner.requests.map((r) => r.profile)).toEqual(["home"]);
+      expect(sent.map((m) => m.text).join("\n")).toContain("web task was not started");
+    });
+
+    it("warns, when a change starts waiting while the web task runs, that yes belongs to that change", async () => {
+      const { core, sent } = withWeb(async (_req, confirmation) => (confirmation.propose(proposal), { text: "Reply yes to see more", sessionId: "w1" }));
+      await core.handle(msg("find me sushi"));
+      const last = sent.map((m) => m.text).join("\n");
+      expect(last).toContain("still waiting for your OK");
     });
 
     it("says so when the web task fails, and never shows the raw error", async () => {
@@ -326,6 +363,28 @@ describe("core", () => {
       expect(sent.map((m) => m.text)).toContain("Stopped.");
       expect(sent.map((m) => m.text)).not.toContain("The web task took too long and was stopped.");
     });
+
+    it("runs the task a confirmed action left, and not the task of a request", async () => {
+      const { core, runner, confirmation, lanes } = withWeb(async () => ({ text: "Done it.", sessionId: "w1" }), { lanes: { turn: undefined }, executorQueues: "find sushi at langstrasse 12" });
+      confirmation.propose({ ...proposal, kind: "web:share", baseTier: 1 });
+      confirmation.confirmationText("telegram"); // a yes counts only after the text was shown
+      await core.handle(msg("yes"));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(runner.requests.map((r) => r.prompt)).toEqual(["find sushi at langstrasse 12"]);
+      expect(lanes.turn).toBeUndefined();
+    });
+
+    it("counts a confirmed web task as busy, so the night job cannot start beside it", async () => {
+      let release: () => void = () => {};
+      const { core, confirmation } = withWeb(() => new Promise((resolve) => (release = () => resolve({ text: "ok", sessionId: "w" }))), { lanes: { turn: undefined }, executorQueues: "task" });
+      confirmation.propose({ ...proposal, kind: "web:share", baseTier: 1 });
+      confirmation.confirmationText("telegram"); // a yes counts only after the text was shown
+      await core.handle(msg("yes"));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(core.isIdle()).toBe(false);
+      release();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(core.isIdle()).toBe(true);
+    });
   });
 });
-

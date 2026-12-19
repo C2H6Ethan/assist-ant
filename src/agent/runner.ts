@@ -21,6 +21,8 @@ export interface ClaudeAgentRunnerOptions {
   audit: AuditLog;
   /** Told after every finished run, with the estimated cost the SDK reports. */
   onUsage?: (use: { profile: string; costUsd: number }) => void;
+  /** Keep the conversation on disk so it can be resumed. The web agent turns this off: its pages and any shared details are not worth keeping. Default true. */
+  keepSession?: boolean;
   /** The web profile: an HTTP address of the browser server, and the built-in tools the model also gets (such as WebSearch). */
   browser?: { url: string; builtinTools: string[] };
   /** A folder the agent process may use for its own session files. */
@@ -98,7 +100,7 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
             },
             maxTurns: options.maxTurns,
             maxBudgetUsd: options.maxBudgetUsd,
-            persistSession: true,
+            persistSession: options.keepSession ?? true,
             ...(req.sessionId ? { resume: req.sessionId } : {}),
             abortController: abort,
             cwd: join(options.workDir, "cwd"),

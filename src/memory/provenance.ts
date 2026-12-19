@@ -16,12 +16,17 @@ export function textFollowsQuote(text: string, quote: string): boolean {
 
 const PERSONAL: RegExp[] = [
   /[\w.+-]+@[\w-]+\.[\w.-]+/, // e-mail address
-  /(?:\+|00)?\d[\d\s().-]{7,}\d/, // phone-like or card-like digit runs
   /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,}/, // IBAN
   /\p{L}+(?:strasse|straße|gasse|weg|platz|street|road|avenue|lane|rue)\s*\d+/iu, // street and number in one word
   /\b\d{1,4}\s+\p{L}+\s+(?:street|st|road|rd|avenue|ave|lane|ln|strasse|straße)\b/iu, // 12 Main Street
   /\p{L}+\s+(?:street|road|avenue|lane|strasse|straße|gasse|weg|platz)\s+\d+/iu, // Main Street 12
+  /\b(?:rue|via|chemin|strada|calle|avenue|boulevard)\b(?:\s+\p{L}+){1,3}\s+\d+/iu, // Rue du Lac 5, Via Roma 12
 ];
 
+/** A run of digits with spaces and dashes that is long enough to be a phone or card number and is not a date or a time. */
+function hasNumberRun(text: string): boolean {
+  return [...text.matchAll(/(?:\+|00)?\d[\d\s().-]{7,}\d/g)].some((m) => !/\d{4}-\d{2}-\d{2}/.test(m[0]) && !/\d{1,2}:\d{2}/.test(text.slice(m.index, m.index + m[0].length + 3)));
+}
+
 /** Text that looks like contact or address data. Such a fact is never stored as shareable, whatever the model says. */
-export const looksPersonal = (text: string): boolean => PERSONAL.some((pattern) => pattern.test(text));
+export const looksPersonal = (text: string): boolean => hasNumberRun(text) || PERSONAL.some((pattern) => pattern.test(text));

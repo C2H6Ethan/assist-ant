@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { originOf } from "./core/channel.ts";
 import { homeSystemPrompt, reflectSystemPrompt, webSystemPrompt } from "./agent/prompt.ts";
+import type { AgentRunner } from "./core/agent-runner.ts";
 import { createClaudeAgentRunner } from "./agent/runner.ts";
 import { createSession, connectorProposeTool, connectorReadTool } from "./agent/tools.ts";
 import { createAuditLog } from "./audit/log.ts";
@@ -122,7 +123,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
       ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
-      ...createWebTools({ queue: webTasks, facts, session, audit, proposer, origin: () => context, enabled: () => webHealth.status().enabled }),
+      ...createWebTools({ queue: webTasks, facts, session, audit, proposer, origin: () => context, enabled: () => webHealth.status().enabled, waiting: () => confirmation.current() !== undefined }),
     ],
     audit,
     workDir: join(dataDir, "agent"),
@@ -139,13 +140,20 @@ export async function createApp(options: AppOptions): Promise<App> {
         systemPrompt: webSystemPrompt(),
         tools: [],
         browser: { url: config.web.browserUrl, builtinTools: ["WebSearch"] },
+        keepSession: false,
         audit,
         workDir: join(dataDir, "agent-web"),
         onUsage: usage.record,
         env: options.claudeEnv,
       })
     : undefined;
-  const runner = { run: (req: Parameters<typeof homeRunner.run>[0]) => (req.profile === "web" && webRunner ? webRunner : homeRunner).run(req) };
+  const runner: AgentRunner = {
+    run(req) {
+      if (req.profile !== "web") return homeRunner.run(req);
+      if (!webRunner) throw new Error("web tasks are not set up");
+      return webRunner.run(req);
+    },
+  };
 
   const telegram = new TelegramChannel({
     token: options.telegramToken,
@@ -174,7 +182,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       prompt = buildPrompt();
     },
     takeNotices: () => session.notices.splice(0),
-    takeWebTask: () => webTasks.take(),
+    takeWebTask: (lane) => webTasks.take(lane),
     dailyRequestCap: config.limits.dailyRequestCap,
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",

@@ -11,6 +11,7 @@ All checks green: 547 tests, lint, types, CI on Linux.
 | S12 | Nightly reflection (changes at most 5 skills, tells you by code) and a weekly digest (`/digest`) |
 | S14 (part 1) | Watches: "tell me when X": code checks one value on a schedule, you confirm creating one (`/watches`) |
 | S15 (parts) | Backup and restore without secrets (`node src/cli/backup.ts`), `/usage`, daily request cap, `/connectors` |
+| S13 (Docker path) | Web tasks: browser and filtering proxy containers, network self-test, start-up check that turns web tasks off, `start_web_task`, tier 2 for personal details |
 | Example | Home Assistant connector: lights and switches only |
 | S7 input | 15 Dashboard mockups in `docs/mockups/` (open `index.html`) |
 | S17 input | `docs/naming.md`: name and plain-word research |

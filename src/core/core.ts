@@ -18,7 +18,7 @@ export interface CoreDeps {
   /** Most requests that may start in one local day. A safety cap on cost; commands and confirmations do not count. */
   dailyRequestCap?: number;
   /** The web task the home agent left for the core, if any. Taking it empties the queue. The core runs it after the reply. */
-  takeWebTask?: () => string | undefined;
+  takeWebTask?: (lane?: "turn" | "confirmed") => string | undefined;
   /** How long a web task may run. Default 120 seconds (design: timeouts). */
   webTimeoutMs?: number;
   /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
@@ -34,6 +34,11 @@ export interface Core {
 
 const MAX_WAITING = 3;
 const WEB_FAILED = "The web task did not work. Please try again.";
+/** The longest web answer the owner is sent. Longer text is cut, so the label always comes with it and a page cannot fill the chat. */
+const WEB_ANSWER_LIMIT = 1500;
+const WEB_LABEL = "From the web (a summary of pages, not from me):";
+const WEB_NOT_STARTED = "The web task was not started because a change is waiting for your OK. Answer that first, then ask again.";
+const WEB_WAITING_NOTE = "(A change is still waiting for your OK. A yes would approve that change, nothing in the text above.)";
 const WEB_TOO_SLOW = "The web task took too long and was stopped.";
 
 /** The core loop (design.md, Core): commands, secret guard, then a queue of one running request. */
@@ -73,6 +78,8 @@ export function createCore(deps: CoreDeps): Core {
     return notices.length ? `${text}\n\n${notices.join("\n")}` : text;
   };
 
+  const cut = (text: string): string => (text.length > WEB_ANSWER_LIMIT ? `${text.slice(0, WEB_ANSWER_LIMIT).trimEnd()}...` : text);
+
   /** One piece of work for the owner: its own abort handle, tied to the conversation it started in. It does nothing if /stop or /new came first. */
   interface Scope {
     signal: AbortSignal;
@@ -100,11 +107,13 @@ export function createCore(deps: CoreDeps): Core {
       if (timeout.aborted) message = WEB_TOO_SLOW;
       else if (result.error === "usage_limit" || result.error === "not_connected") message = failureMessage(result.error);
       else if (result.error || result.text.trim() === "") message = WEB_FAILED;
-      else message = `From the web:\n${result.text}`;
+      else message = `${WEB_LABEL}\n${cut(result.text)}`;
     } catch {
       message = timeout.aborted ? WEB_TOO_SLOW : WEB_FAILED;
     }
-    if (!scope.stale()) await reply(message);
+    if (scope.stale()) return;
+    // A page can say "reply yes". A yes would approve the waiting change, so the owner is told that.
+    await reply(deps.confirmation.current() ? `${message}\n\n${WEB_WAITING_NOTE}` : message);
   };
 
   const runOne = (msg: Inbound, text: string, epoch: number): Promise<void> =>
@@ -129,8 +138,12 @@ export function createCore(deps: CoreDeps): Core {
         if (!scope.stale()) await reply("Something went wrong while answering. Please try again.");
       }
       // A web task this turn left runs only after a good answer. After a failure or a stop it is dropped, never kept for later.
-      const instruction = deps.takeWebTask?.();
-      if (answered && instruction) await runWebTask(instruction, scope);
+      const instruction = deps.takeWebTask?.("turn");
+      if (answered && instruction) {
+        // A change is waiting: its yes must not be answered by anything the web brings back.
+        if (deps.confirmation.current()) await reply(WEB_NOT_STARTED);
+        else await runWebTask(instruction, scope);
+      }
     });
 
   return {
@@ -148,10 +161,13 @@ export function createCore(deps: CoreDeps): Core {
       if (outcome.handled) {
         if (outcome.reply) await reply(outcome.reply);
         // A confirmed action can leave a web task (sharing a sensitive fact with it); run it like any other.
-        const instruction = deps.takeWebTask?.();
+        const instruction = deps.takeWebTask?.("confirmed");
         if (instruction) {
           const epoch = generation;
-          tail = tail.then(() => inScope(epoch, (scope) => runWebTask(instruction, scope)));
+          pending += 1; // busy until it ends, so the night job cannot start beside it
+          tail = tail.then(() => inScope(epoch, (scope) => runWebTask(instruction, scope))).finally(() => {
+            pending -= 1;
+          });
         }
         return;
       }

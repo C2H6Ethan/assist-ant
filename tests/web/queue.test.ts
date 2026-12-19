@@ -37,4 +37,14 @@ describe("web task queue", () => {
     queue.take();
     expect(queue.add("three").ok).toBe(false); // the first one used the cap
   });
+
+  it("keeps the tasks of a request and of a confirmed action apart, under one daily cap", () => {
+    const queue = createWebTaskQueue({ dailyCap: 2 });
+    expect(queue.add("from the agent", "turn").ok).toBe(true);
+    expect(queue.add("from a confirmed action", "confirmed").ok).toBe(true);
+    expect(queue.take("confirmed")).toBe("from a confirmed action");
+    expect(queue.take("turn")).toBe("from the agent");
+    expect(queue.add("third").ok).toBe(false); // the cap counts both
+  });
 });
+

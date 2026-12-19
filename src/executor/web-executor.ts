@@ -9,7 +9,7 @@ export function createWebExecutor(queue: WebTaskQueue): Executor {
     async run(action) {
       const instruction = action.params["instruction"];
       if (action.kind !== WEB_KIND.share || typeof instruction !== "string" || instruction.trim() === "") return FAILED;
-      const queued = queue.add(instruction);
+      const queued = queue.add(instruction, "confirmed");
       return queued.ok ? done("started the web task") : { ok: false, message: queued.error };
     },
   };

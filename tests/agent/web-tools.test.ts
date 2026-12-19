@@ -10,10 +10,11 @@ import { createFactStore } from "../../src/memory/facts.ts";
 import { createWebTaskQueue } from "../../src/web/queue.ts";
 import { createWebExecutor } from "../../src/executor/web-executor.ts";
 
-function rig(over: { enabled?: boolean; tainted?: boolean } = {}) {
+function rig(over: { enabled?: boolean; tainted?: boolean; waiting?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "web-"));
   const facts = createFactStore(join(dir, "facts.md"));
   facts.save({ key: "home_address", text: "Langstrasse 12 in Zurich", label: "sensitive" });
+  facts.save({ key: "child_school", text: "Daughter Mia goes to Schulhaus Kornhaus.", label: "sensitive" });
   facts.save({ key: "delivery_area", text: "Kreis 4", label: "shareable" });
   const session = createSession();
   session.tainted = over.tainted ?? false;
@@ -27,6 +28,7 @@ function rig(over: { enabled?: boolean; tainted?: boolean } = {}) {
     proposer: { propose: (input) => (proposals.push(input), { ok: true, action: {} as never }) },
     origin: () => ({ origin: "telegram" }),
     enabled: () => over.enabled ?? true,
+    waiting: () => over.waiting ?? false,
   });
   return { start: start!, queue, proposals, session };
 }
@@ -61,6 +63,31 @@ describe("start_web_task", () => {
     await start.handler({ instruction: "Find sushi in Zurich, near Langstrasse" });
     expect(proposals).toHaveLength(0);
     expect(queue.take()).toBeDefined();
+  });
+
+  it("asks when two long words of a saved fact appear together, such as a school name", async () => {
+    const { start, proposals } = rig();
+    await start.handler({ instruction: "Find after-school clubs near Schulhaus Kornhaus" });
+    expect(proposals).toHaveLength(1);
+  });
+
+  it("matches without regard to accents, capitals or punctuation", async () => {
+    const { start, proposals } = rig();
+    await start.handler({ instruction: "restaurants near LÅNGSTRASSE-12 please".replace("Å", "A") });
+    expect(proposals).toHaveLength(1);
+  });
+
+  it("does not ask for a date or a time", async () => {
+    const { start, queue, proposals } = rig();
+    await start.handler({ instruction: "Is there a table for two on 2026-12-19 at 18:00 at a sushi place in Kreis 4?" });
+    expect(proposals).toHaveLength(0);
+    expect(queue.take()).toBeDefined();
+  });
+
+  it("refuses while a change is waiting for the owner", async () => {
+    const r = rig({ waiting: true });
+    expect((await r.start.handler({ instruction: "find sushi" })).isError).toBe(true);
+    expect(r.queue.take()).toBeUndefined();
   });
 
   it("also asks when the instruction holds personal data such as an e-mail or phone number", async () => {
@@ -103,7 +130,8 @@ describe("web executor", () => {
     const queue = createWebTaskQueue({ dailyCap: 5 });
     const result = await createWebExecutor(queue).run({ kind: "web:share", params: { instruction: "find sushi at langstrasse 12" } } as never);
     expect(result.ok).toBe(true);
-    expect(queue.take()).toBe("find sushi at langstrasse 12");
+    expect(queue.take("confirmed")).toBe("find sushi at langstrasse 12");
+    expect(queue.take("turn")).toBeUndefined();
   });
 
   it("refuses odd params", async () => {

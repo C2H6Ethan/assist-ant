@@ -19,13 +19,16 @@ interface WebToolDeps {
   origin(): Where;
   /** False when no safe browser is set up (not configured, or the browser self-test has not passed). Asked on every call. */
   enabled(): boolean;
+  /** True while a change waits for the owner. No web task may start then: its answer could be read as a reply to that change. */
+  waiting(): boolean;
 }
 
 const MAX_INSTRUCTION = 1000;
 /** A confirmation must read out everything that is shared, so a sensitive instruction has to stay short enough to say. */
 const MAX_SENSITIVE_INSTRUCTION = 300;
 
-const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** Lowercase words and numbers, with accents and the German sharp s folded away, so "Zürich" and "Zurich" compare equal. */
+const wordsOf = (text: string): string[] => text.normalize("NFKC").toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\p{M}/gu, "").match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** True when `needle` appears in `haystack` as consecutive words. */
 function hasRun(haystack: string[], needle: string[]): boolean {
@@ -34,8 +37,8 @@ function hasRun(haystack: string[], needle: string[]): boolean {
 
 /**
  * True when the instruction holds a saved sensitive fact or looks like personal data. A fact counts when all of its words
- * appear in a row, or when two neighbouring words of it appear in a row and one has a digit (a street with its house number).
- * A city or a street name on its own does not count. This is a best-effort check; the model is also told never to include these details.
+ * appear in a row, or when two neighbouring words of it appear in a row and either one has a digit (a street with its house number)
+ * or both are long words (a school name, a person and a place). A city or a street name on its own does not count. This is a best-effort check; the model is also told never to include these details.
  */
 function holdsPersonalData(instruction: string, facts: FactStore): boolean {
   if (looksPersonal(instruction)) return true;
@@ -46,12 +49,16 @@ function holdsPersonalData(instruction: string, facts: FactStore): boolean {
     .some((f) => {
       const words = wordsOf(f.text);
       if (hasRun(said, words)) return true;
-      return words.slice(0, -1).some((w, i) => (/\d/.test(w) || /\d/.test(words[i + 1]!)) && hasRun(said, [w, words[i + 1]!]));
+      return words.slice(0, -1).some((w, i) => {
+        const next = words[i + 1]!;
+        const distinctive = /\d/.test(w) || /\d/.test(next) || (w.length >= 4 && next.length >= 4);
+        return distinctive && hasRun(said, [w, next]);
+      });
     });
 }
 
 /** `start_web_task`. It only leaves an instruction for the core; the web agent runs after this reply, in its own conversation (design: web tasks). */
-export function createWebTools({ queue, facts, session, audit, proposer, origin, enabled }: WebToolDeps): ToolDefinition[] {
+export function createWebTools({ queue, facts, session, audit, proposer, origin, enabled, waiting }: WebToolDeps): ToolDefinition[] {
   const start: ToolDefinition = {
     name: "start_web_task",
     description:
@@ -62,6 +69,7 @@ export function createWebTools({ queue, facts, session, audit, proposer, origin,
     inputShape: { instruction: z.string().describe("What to find out, in full") },
     async handler(args) {
       if (!enabled()) return refuse("Web tasks are off. The owner can see why on the Dashboard.");
+      if (waiting()) return refuse("A change is waiting for the owner. Do not start a web task now; the owner can ask again afterwards.");
       if (session.tainted) return refuse("This conversation has read text from outside, so no web task can start now. Ask the owner to say it again after /new.");
       const instruction = squash(String(args["instruction"] ?? ""));
       if (instruction === "") return refuse("The instruction is empty.");
@@ -75,7 +83,7 @@ export function createWebTools({ queue, facts, session, audit, proposer, origin,
         const result = proposer.propose({
           kind: WEB_KIND.share,
           params: { instruction },
-          summary: `give the web agent this instruction, which includes personal details: "${instruction}"`,
+          summary: `give the web agent this instruction, which includes personal details, and any site it visits may see them: "${instruction}"`,
           baseTier: 2,
           phraseKind: "share",
           tainted: session.tainted,

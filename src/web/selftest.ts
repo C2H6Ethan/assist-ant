@@ -40,8 +40,11 @@ export async function selfTestBrowser({ browserUrl, canary, mustFail }: Options)
     await fetch(browserUrl, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }), signal: AbortSignal.timeout(10_000) }).then((r) => r.text());
 
     let id = 2;
-    /** True when the browser really showed the page: no tool error and no HTTP error status from the proxy or the site. */
-    const opens = async (url: string): Promise<boolean> => {
+    /**
+     * What happened when the browser was asked to open `url`: "loaded" (the page showed), "refused" (the browser reported an error,
+     * or the proxy answered 407, which is how it says no) or "other" (any other status: the request got through to something).
+     */
+    const open = async (url: string): Promise<"loaded" | "refused" | "other"> => {
       const res = await fetch(browserUrl, {
         method: "POST",
         headers,
@@ -50,11 +53,13 @@ export async function selfTestBrowser({ browserUrl, canary, mustFail }: Options)
       });
       const result = (await readAnswer(res)).result;
       const text = result?.content?.map((c) => c.text ?? "").join("\n") ?? "";
-      return !result?.isError && /Page URL:/.test(text) && !/HTTP status: [45]\d\d/.test(text);
+      if (result?.isError) return "refused";
+      if (/HTTP status: 407\b/.test(text)) return "refused";
+      return /Page URL:/.test(text) && !/HTTP status: [45]\d\d/.test(text) ? "loaded" : "other";
     };
 
-    if (!(await opens(canary))) problems.push(`The public test page ${canary} did not load, so the browser's network could not be checked.`);
-    else for (const url of mustFail) if (await opens(url)) problems.push(`The browser could open ${url}, which must stay out of reach.`);
+    if ((await open(canary)) !== "loaded") problems.push(`The public test page ${canary} did not load, so the browser's network could not be checked.`);
+    else for (const url of mustFail) if ((await open(url)) !== "refused") problems.push(`The browser was not refused at ${url}, which must stay out of reach.`);
   } catch {
     problems.push("The browser could not be reached or did not answer the test.");
   }

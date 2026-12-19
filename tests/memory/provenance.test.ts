@@ -17,7 +17,7 @@ describe("textFollowsQuote", () => {
 });
 
 describe("looksPersonal", () => {
-  it.each(["call me on +41 79 123 45 67", "mail is anna@example.com", "IBAN CH93 0076 2011 6238 5295 7", "lives at Bahnhofstrasse 12", "12 Main Street", "Main Street 12"])("flags %j", (text) =>
+  it.each(["call me on +41 79 123 45 67", "mail is anna@example.com", "IBAN CH93 0076 2011 6238 5295 7", "lives at Bahnhofstrasse 12", "12 Main Street", "Main Street 12", "Rue du Lac 5", "Via Roma 12", "Avenue de la Gare 10", "Chemin des Fleurs 3"])("flags %j", (text) =>
     expect(looksPersonal(text)).toBe(true));
-  it.each(["likes 720p", "lives in Kreis 4, Zurich", "vegetarian", "prefers subtitles in English"])("does not flag %j", (text) => expect(looksPersonal(text)).toBe(false));
+  it.each(["likes 720p", "lives in Kreis 4, Zurich", "vegetarian", "prefers subtitles in English", "tonight 2026-12-19 18:00 for two", "open until 22:30, call before 18:00"])("does not flag %j", (text) => expect(looksPersonal(text)).toBe(false));
 });

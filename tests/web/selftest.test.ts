@@ -46,6 +46,16 @@ describe("browser self-test", () => {
     expect(result.problems.join(" ")).toContain("http://10.0.0.1/");
   });
 
+  it("fails when a private address answers with anything but the proxy's refusal, such as a LAN device's own error page or a gateway error", async () => {
+    for (const status of ["403 Forbidden", "502 Bad Gateway", "504 Gateway Timeout", "500 Internal Server Error"]) {
+      const url = await fakeBrowser({ "https://example.com/": loaded("https://example.com/"), "http://10.0.0.1/": { text: `### Page\n- Page URL: http://10.0.0.1/\n- HTTP status: ${status}` }, "file:///etc/passwd": { text: "x", isError: true } });
+      const result = await selfTestBrowser(options(url));
+      expect(result.ok, status).toBe(false);
+      await new Promise<void>((r) => server!.close(() => r()));
+      server = undefined;
+    }
+  });
+
   it("fails when the public page does not load, since a refusal then proves nothing", async () => {
     const url = await fakeBrowser({ "http://10.0.0.1/": refused, "file:///etc/passwd": { text: "x", isError: true } });
     const result = await selfTestBrowser(options(url));
