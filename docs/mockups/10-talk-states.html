@@ -9,22 +9,25 @@
 <body>
 <div class="note">Mockup 10 of 15, low fidelity. Talk page: ready, listening, thinking, speaking. The hold button is 96px or larger. <a href="index.html">All mockups</a></div>
 <div class="shell">
+<nav class="side" aria-label="Main">
+<input type="checkbox" id="menu" class="menu-toggle" aria-label="Show menu">
+<div class="bar"><a class="brand" href="04-home.html">Assistant</a><label for="menu" class="menu-btn">Menu</label></div>
+<ul>
+<li><a href="04-home.html">Home</a></li>
+<li><a href="02-connect-claude.html">Connect Claude</a></li>
+<li><a href="05-integrations.html">Integrations</a></li>
+<li><a href="09-devices.html">Rooms and audio</a></li>
+<li><a href="10-talk-states.html" aria-current="page">Talk</a></li>
+<li><a href="08-approvals.html">Needs your OK<span class="count" aria-label="1 waiting">1</span></a></li>
+<li><a href="13-backup.html">Backup &amp; Activity</a></li>
+<li><a href="14-updates.html">Updates</a></li>
+</ul></nav>
 <main id="main">
 
 <h1>Talk</h1>
 <p class="state">State: ready</p><div class="talk"><div class="stateline" aria-live="polite"><span class="st st-neutral"><span class="shape sh-ring" aria-hidden="true"></span>Ready</span></div><button class="hold" type="button">Hold to talk</button><label class="check"><input type="checkbox"> Tap to start, tap to stop</label><ul class="transcript" aria-label="Conversation"><li><span class="who">You</span><span>What is on my watchlist?</span></li></ul><form method="post" action="#" class="typed"><div class="field"><label for="t1">Or type it</label><input id="t1" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Continue</button></form><p class="privacy">Your browser may send audio to its speech service. <a href="#">Change the speech engine in Devices</a></p></div><p class="state">State: listening</p><div class="talk"><div class="stateline" aria-live="polite"><span class="st st-neutral"><span class="shape sh-dot" aria-hidden="true"></span>Listening...</span></div><button class="hold is-down" type="button">Release to send</button><label class="check"><input type="checkbox"> Tap to start, tap to stop</label><p class="muted">Heard so far: <q>What is on my watchlist</q></p><ul class="transcript" aria-label="Conversation"><li><span class="who">You</span><span>What is on my watchlist?</span></li></ul><form method="post" action="#" class="typed"><div class="field"><label for="t2">Or type it</label><input id="t2" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Continue</button></form><p class="privacy">Your browser may send audio to its speech service. <a href="#">Change the speech engine in Devices</a></p></div><p class="state">State: thinking</p><div class="talk"><div class="stateline" aria-live="polite"><span class="st st-neutral"><span class="shape sh-dash" aria-hidden="true"></span>Thinking...</span></div><button class="hold" type="button" disabled>Hold to talk</button><label class="check"><input type="checkbox"> Tap to start, tap to stop</label><ul class="transcript" aria-label="Conversation"><li><span class="who">You</span><span>What is on my watchlist?</span></li></ul><form method="post" action="#" class="typed"><div class="field"><label for="t3">Or type it</label><input id="t3" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Continue</button></form><p class="privacy">Your browser may send audio to its speech service. <a href="#">Change the speech engine in Devices</a></p></div><p class="state">State: speaking</p><div class="talk"><div class="stateline" aria-live="polite"><span class="st st-neutral"><span class="shape sh-play" aria-hidden="true"></span>Speaking</span></div><button class="hold" type="button" disabled>Speaking</button><label class="check"><input type="checkbox"> Tap to start, tap to stop</label><ul class="transcript" aria-label="Conversation"><li><span class="who">You</span><span>What is on my watchlist?</span></li><li><span class="who">Assistant</span><span>You have 3 shows: Severance, Slow Horses and Andor.</span></li></ul><form method="post" action="#" class="typed"><div class="field"><label for="t4">Or type it</label><input id="t4" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Continue</button></form><p class="privacy">Your browser may send audio to its speech service. <a href="#">Change the speech engine in Devices</a></p></div>
 </main>
-<nav aria-label="Main"><h2>Menu</h2>
-<ul>
-<li><a href="#">Home</a></li>
-<li><a href="#">Connect Claude</a></li>
-<li><a href="#">Integrations</a></li>
-<li><a href="#">Devices</a></li>
-<li><a href="#" aria-current="page">Talk</a></li>
-<li><a href="#">Approvals<span class="count" aria-label="1 waiting">1</span></a></li>
-<li><a href="#">Backup &amp; Activity</a></li>
-<li><a href="#">Updates</a></li>
-</ul></nav>
+
 </div>
 </body>
 </html>

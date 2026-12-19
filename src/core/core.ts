@@ -1,4 +1,5 @@
 import type { Confirmation } from "../confirm/confirmation.ts";
+import { failureMessage } from "../agent/failure.ts";
 import type { AgentRunner } from "./agent-runner.ts";
 import { originOf, type Inbound, type Outbound } from "./channel.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
@@ -85,7 +86,7 @@ export function createCore(deps: CoreDeps): Core {
       }
       if (result.error || result.text.trim() === "") {
         // A proposal made before the failure still gets its readback, or it would wait unseen.
-        if (!(await sendReadbackIfNew(channel))) await reply("Something went wrong while answering. Please try again.");
+        if (!(await sendReadbackIfNew(channel))) await reply(failureMessage(result.error ?? ""));
         return;
       }
       sessionId = result.sessionId;

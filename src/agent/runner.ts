@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { classifyFailure } from "./failure.ts";
 import { join } from "node:path";
 import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
 import type { AuditLog } from "../audit/log.ts";
@@ -113,12 +114,12 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
               // Keeping the usage figures is not worth losing the answer.
             }
             if (msg.subtype === "success" && !msg.is_error) text = msg.result;
-            else error = msg.subtype === "success" ? "api_error" : msg.subtype; // an API error text is never shown to the owner
+            else error = classifyFailure("result" in msg && typeof msg.result === "string" ? msg.result : "errors" in msg && Array.isArray(msg.errors) ? msg.errors.join(" ") : undefined); // only the class is kept, never the text
           }
         }
       } catch (e) {
         // Only the kind of failure is kept: the message could carry a credential.
-        error = e instanceof Error ? e.name : "error";
+        error = classifyFailure(e instanceof Error ? e.message : undefined);
       }
       return { text, sessionId, ...(error ? { error } : {}) };
     },
