@@ -4,6 +4,7 @@ A voice and text assistant harness: the core knows nothing about specific apps; 
 
 ## Rules
 - Code slices: test first (`tdd` skill), small interfaces (`codebase-design` skill), `code-review` after each slice.
+- Every slice ends with a cleanup step: no file doing several jobs, no state spread over many flags, no duplicated logic. Behavior and tests stay the same; run the standards review on the result. Do it before the next slice starts.
 - Never print, log or commit secrets. The Claude token lives in `~/.config/nas-assistant/token`; never read its contents.
 - Hardcode only safety limits. The model works things out from live data.
 - Every design decision goes in `docs/research.md` (with real sources) and, if hard to reverse, in an ADR.
