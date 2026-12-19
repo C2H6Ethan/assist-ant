@@ -11,7 +11,9 @@ const OLD_BACKUP_DAYS = 10;
 export function homePage(claude: ClaudeStatus, overview: Overview, clock: { now: number; timeZone: string }, chrome: Chrome): string {
   const { web, requestsToday: today, knows, connectors } = overview;
   const rows: Row[] = [
-    claude.connected
+    claude.connected && claude.expiresSoon
+      ? { label: "Claude", state: "Key expires soon", hint: "A subscription key lasts one year. Make a new one with claude setup-token and paste it on the Claude page.", href: "/claude", problem: true }
+      : claude.connected
       ? { label: "Claude", state: "Key saved", hint: `Used ${STATE[claude.kind]}.`, href: "/claude" }
       : { label: "Claude", state: "Not connected", hint: "AssistAnt can't answer until Claude is connected. Add your key.", href: "/claude", problem: true },
     !web.configured

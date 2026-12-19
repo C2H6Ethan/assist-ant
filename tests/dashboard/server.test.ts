@@ -58,7 +58,7 @@ const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { slowCheck?: Promise<void>; verdict?: "ok" | "refused" | "unknown"; connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean } = {}) {
+async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; verdict?: "ok" | "refused" | "unknown"; connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
@@ -66,7 +66,7 @@ async function start(over: { slowCheck?: Promise<void>; verdict?: "ok" | "refuse
       await over.slowCheck;
       return over.verdict ?? "ok";
     },
-    status: () => (connected ? { connected: true, kind: "subscription" } : { connected: false }),
+    status: () => (connected ? { connected: true, kind: "subscription", ...(over.expiresSoon ? { expiresSoon: true } : {}) } : { connected: false }),
     save: (kind, value) => {
       saved.push({ kind, value });
       connected = true;
@@ -230,6 +230,13 @@ describe("dashboard: first visit and login", () => {
 });
 
 describe("dashboard: connecting Claude", () => {
+  it("says on Home when the key is about to expire", async () => {
+    const { go, signUp } = await start({ connected: true, expiresSoon: true });
+    const html = await (await go("/", { cookie: await signUp() })).text();
+    expect(html).toContain("Key expires soon");
+    expect(html).toContain("claude setup-token");
+  });
+
   const connect = async (verdict: "ok" | "refused" | "unknown") => {
     const rig = await start({ verdict });
     const cookie = await rig.signUp();

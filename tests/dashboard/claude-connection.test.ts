@@ -65,3 +65,31 @@ describe("Claude connection", () => {
     expect(fresh(join(tmpdir(), "does-not-exist-xyz")).claude.status()).toEqual({ connected: false });
   });
 });
+
+describe("an old subscription key", () => {
+  const DAY = 86_400_000;
+  const rig = () => {
+    const dir = mkdtempSync(join(tmpdir(), "claude-age-"));
+    let time = 0;
+    const claude = createClaudeConnection({ store: createFileSecretStore(join(dir, "secrets")), stampFile: join(dir, "claude-key.json"), now: () => time });
+    return { claude, advance: (days: number) => void (time += days * DAY) };
+  };
+
+  it("is flagged in its last month, since it lasts one year", () => {
+    const { claude, advance } = rig();
+    claude.save("subscription", OAT);
+    advance(330);
+    expect(claude.status()).toEqual({ connected: true, kind: "subscription" });
+    advance(10);
+    expect(claude.status()).toEqual({ connected: true, kind: "subscription", expiresSoon: true });
+    claude.save("subscription", OAT);
+    expect(claude.status()).toEqual({ connected: true, kind: "subscription" });
+  });
+
+  it("never flags a pay-per-use key", () => {
+    const { claude, advance } = rig();
+    claude.save("api", API);
+    advance(1000);
+    expect(claude.status()).toEqual({ connected: true, kind: "api" });
+  });
+});

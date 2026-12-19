@@ -2,7 +2,7 @@ import { notice, pageHead } from "./layout.ts";
 import { appPage, esc, field, postForm, type Chrome } from "../html.ts";
 
 export type ClaudeKind = "subscription" | "api";
-export type ClaudeStatus = { connected: false } | { connected: true; kind: ClaudeKind };
+export type ClaudeStatus = { connected: false } | { connected: true; kind: ClaudeKind; expiresSoon?: boolean };
 
 /** How a key of each kind starts. The page tells the owner, and the server checks it. */
 export const KEY_START: Record<ClaudeKind, string> = { subscription: "sk-ant-oat01-", api: "sk-ant-api" };

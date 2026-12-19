@@ -26,7 +26,7 @@ function secretFromFile(variable: string): string | undefined {
 }
 
 const secrets = createFileSecretStore(join(config.paths.dataDir, "secrets"));
-const claude = createClaudeConnection({ store: secrets, ...(process.env["CLAUDE_TOKEN_FILE"] ? { legacyTokenFile: process.env["CLAUDE_TOKEN_FILE"] } : {}) });
+const claude = createClaudeConnection({ store: secrets, stampFile: join(config.paths.dataDir, "claude-key.json"), ...(process.env["CLAUDE_TOKEN_FILE"] ? { legacyTokenFile: process.env["CLAUDE_TOKEN_FILE"] } : {}) });
 
 // The Dashboard needs the running app for what it shows, so the app is built first. (A broken config stops the start before anything listens, and says why.)
 // Without a Telegram token the assistant has no chat channel, but everything else (and the Dashboard) still runs (decision 31).
