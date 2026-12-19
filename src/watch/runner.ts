@@ -3,7 +3,7 @@ import { evaluate, extractPath } from "./evaluate.ts";
 import type { Watch, WatchStore } from "./store.ts";
 
 interface ReadCall {
-  pack: string;
+  connector: string;
   op: string;
   params: Record<string, unknown>;
 }

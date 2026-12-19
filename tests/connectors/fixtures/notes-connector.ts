@@ -1,4 +1,4 @@
-/** A small non-media pack used to prove the engine: a notes service with an API key. */
+/** A small non-media connector used to prove the engine: a notes service with an API key. */
 export const notesManifest = {
   id: "notes",
   version: 1,
@@ -17,7 +17,7 @@ export const notesManifest = {
       },
       fixed: { body: { source: "assistant" } },
       checks: [{ kind: "oneOf", param: "colorId", read: "list_colors", valuePath: "id", labelPath: "name" }],
-      readback: "create the note '{title}' in {colorId.label}",
+      confirmationText: "create the note '{title}' in {colorId.label}",
       risk: 1,
     },
     {
@@ -28,7 +28,7 @@ export const notesManifest = {
       params: { id: { type: "integer", in: "path", required: true, min: 1 } },
       fixed: { query: { purge: false } },
       checks: [{ kind: "fill", name: "noteTitle", read: "get_note", readParams: { id: "{id}" }, path: "title" }],
-      readback: "delete the note '{noteTitle}' and keep its attachments",
+      confirmationText: "delete the note '{noteTitle}' and keep its attachments",
       risk: 1,
       reversible: true,
     },
@@ -40,7 +40,7 @@ export const notesManifest = {
       params: { id: { type: "integer", in: "path", required: true, min: 1 } },
       fixed: { query: { purge: true } },
       checks: [{ kind: "fill", name: "noteTitle", read: "get_note", readParams: { id: "{id}" }, path: "title" }],
-      readback: "delete the note '{noteTitle}' and all its attachments from disk",
+      confirmationText: "delete the note '{noteTitle}' and all its attachments from disk",
       risk: 2,
       destructive: true,
       phraseKind: "delete",

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { API_KEY, json, setup, type SetupOptions } from "./engine-kit.ts";
 
-describe("PackEngine.read", () => {
+describe("ConnectorEngine.read", () => {
   it("runs a read: builds the request, sends the secret to its host, and keeps only declared fields", async () => {
     const { engine, requests } = setup({
       respond: () =>
         json({ id: 7, title: "Groceries", internalFlags: ["x"], tags: [{ name: "home", color: "red" }] }),
     });
-    const result = await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } });
+    const result = await engine.read({ connector: "notes", op: "get_note", params: { id: 7 } });
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
       method: "GET",
@@ -23,7 +23,7 @@ describe("PackEngine.read", () => {
   describe("parameters", () => {
     const refused = async (op: string, params: Record<string, unknown>) => {
       const { engine, requests } = setup();
-      const result = await engine.read({ pack: "notes", op, params });
+      const result = await engine.read({ connector: "notes", op, params });
       expect(result.ok).toBe(false);
       expect(requests).toHaveLength(0); // nothing was sent
       return result.ok ? "" : result.error;
@@ -44,7 +44,7 @@ describe("PackEngine.read", () => {
     });
     it("keeps query text in the query: encoded, never able to change the path or host", async () => {
       const { engine, requests } = setup();
-      await engine.read({ pack: "notes", op: "search_notes", params: { q: "a&admin=1#/../x", sort: "new" } });
+      await engine.read({ connector: "notes", op: "search_notes", params: { q: "a&admin=1#/../x", sort: "new" } });
       const url = requests[0]!.url;
       expect(url.pathname).toBe("/api/notes");
       expect(url.host).toBe("notes.lan:8080");
@@ -56,11 +56,11 @@ describe("PackEngine.read", () => {
   describe("where requests may go", () => {
     const read = (o: SetupOptions) => {
       const kit = setup(o);
-      return { ...kit, run: () => kit.engine.read({ pack: "notes", op: "get_note", params: { id: 7 } }) };
+      return { ...kit, run: () => kit.engine.read({ connector: "notes", op: "get_note", params: { id: 7 } }) };
     };
 
     it.each(["169.254.169.254", "169.254.10.1", "fe80::1", "fd00:ec2::254", "0.0.0.0"])(
-      "never connects to %s, even for a LAN pack",
+      "never connects to %s, even for a LAN connector",
       async (address) => {
         const { run, requests } = read({ resolve: () => [address] });
         expect((await run()).ok).toBe(false);
@@ -69,7 +69,7 @@ describe("PackEngine.read", () => {
     );
 
     it.each(["192.168.1.5", "10.0.0.8", "172.16.3.4", "127.0.0.1", "::1", "fd12:3456::1"])(
-      "refuses %s for an internet pack (a public name must not lead into the home network)",
+      "refuses %s for an internet connector (a public name must not lead into the home network)",
       async (address) => {
         const { run, requests } = read({ install: { network: "internet" }, resolve: () => [address] });
         expect((await run()).ok).toBe(false);
@@ -77,7 +77,7 @@ describe("PackEngine.read", () => {
       },
     );
 
-    it("lets an internet pack reach a public address", async () => {
+    it("lets an internet connector reach a public address", async () => {
       const { run } = read({ install: { network: "internet", baseUrl: "https://notes.example.com" }, resolve: () => ["93.184.216.34"] });
       expect((await run()).ok).toBe(true);
     });
@@ -91,9 +91,9 @@ describe("PackEngine.read", () => {
     it("checks the address again on every call, so a changed DNS answer is caught", async () => {
       let answer = "93.184.216.34";
       const { engine, requests } = setup({ install: { network: "internet", baseUrl: "https://notes.example.com" }, resolve: () => [answer] });
-      expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 1 } })).ok).toBe(true);
+      expect((await engine.read({ connector: "notes", op: "get_note", params: { id: 1 } })).ok).toBe(true);
       answer = "169.254.169.254";
-      expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 1 } })).ok).toBe(false);
+      expect((await engine.read({ connector: "notes", op: "get_note", params: { id: 1 } })).ok).toBe(false);
       expect(requests).toHaveLength(1);
     });
 
@@ -107,7 +107,7 @@ describe("PackEngine.read", () => {
 
   describe("results", () => {
     const run = (respond: NonNullable<SetupOptions["respond"]>, op = "get_note", params: Record<string, unknown> = { id: 7 }) =>
-      setup({ respond }).engine.read({ pack: "notes", op, params });
+      setup({ respond }).engine.read({ connector: "notes", op, params });
 
     it("reports a failing service by status only, without echoing its body", async () => {
       const result = await run(() => ({ status: 500, headers: {}, body: "stack trace with password=hunter2" }));
@@ -119,7 +119,7 @@ describe("PackEngine.read", () => {
       expect((await run(() => ({ status: 200, headers: {}, body: "<html>login</html>" }))).ok).toBe(false);
     });
 
-    it("never returns the pack's own secret, even if the service echoes it", async () => {
+    it("never returns the connector's own secret, even if the service echoes it", async () => {
       const result = await run(() => json({ id: 7, title: `your key is ${API_KEY}` }));
       expect(JSON.stringify(result)).not.toContain(API_KEY);
     });
@@ -157,22 +157,22 @@ describe("PackEngine.read", () => {
 
     it("gives each result its own evidence reference", async () => {
       const { engine } = setup();
-      const a = await engine.read({ pack: "notes", op: "get_note", params: { id: 1 } });
-      const b = await engine.read({ pack: "notes", op: "get_note", params: { id: 2 } });
+      const a = await engine.read({ connector: "notes", op: "get_note", params: { id: 1 } });
+      const b = await engine.read({ connector: "notes", op: "get_note", params: { id: 2 } });
       expect([a, b].map((r) => (r.ok ? r.evidence : ""))).toEqual(["r1", "r2"]);
     });
 
-    it("refuses an unknown pack or operation", async () => {
+    it("refuses an unknown connector or operation", async () => {
       const { engine, requests } = setup();
-      expect((await engine.read({ pack: "nope", op: "get_note", params: {} })).ok).toBe(false);
-      expect((await engine.read({ pack: "notes", op: "delete_note", params: {} })).ok).toBe(false);
+      expect((await engine.read({ connector: "nope", op: "get_note", params: {} })).ok).toBe(false);
+      expect((await engine.read({ connector: "notes", op: "delete_note", params: {} })).ok).toBe(false);
       expect(requests).toHaveLength(0);
     });
   });
 
   it("keeps declared fields of every item when the service answers with a plain list", async () => {
     const { engine } = setup({ respond: () => json([{ id: 1, name: "yellow", extra: "x" }, { id: 2, name: "blue", extra: "y" }]) });
-    const result = await engine.read({ pack: "notes", op: "list_colors", params: {} });
+    const result = await engine.read({ connector: "notes", op: "list_colors", params: {} });
     expect(result).toMatchObject({ ok: true, data: [{ id: 1, name: "yellow" }, { id: 2, name: "blue" }] });
     expect(JSON.stringify(result)).not.toContain("extra");
   });
@@ -195,15 +195,15 @@ describe("PackEngine.read", () => {
   describe("review fixes", () => {
     it("keeps a path prefix of the base URL", async () => {
       const { engine, requests } = setup({ install: { baseUrl: "http://notes.lan:8080/homeassistant/" } });
-      await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } });
+      await engine.read({ connector: "notes", op: "get_note", params: { id: 7 } });
       expect(requests[0]!.url.href).toBe("http://notes.lan:8080/homeassistant/api/notes/7");
     });
 
     it("accepts a string path value but refuses one that tries to leave the path", async () => {
       const { engine, requests } = setup();
-      expect((await engine.read({ pack: "notes", op: "get_note_by_slug", params: { slug: "my-note.v2" } })).ok).toBe(true);
+      expect((await engine.read({ connector: "notes", op: "get_note_by_slug", params: { slug: "my-note.v2" } })).ok).toBe(true);
       for (const slug of ["..", ".", "a/b", "a%2fb", "evil.com/x", "a?b", "a#b", "a\\b", ""]) {
-        expect((await engine.read({ pack: "notes", op: "get_note_by_slug", params: { slug } })).ok).toBe(false);
+        expect((await engine.read({ connector: "notes", op: "get_note_by_slug", params: { slug } })).ok).toBe(false);
       }
       expect(requests).toHaveLength(1);
     });
@@ -211,13 +211,13 @@ describe("PackEngine.read", () => {
     it("works with an IPv6 base URL", async () => {
       const seen: string[] = [];
       const { engine } = setup({ install: { baseUrl: "http://[fd12::5]:8080", allowedAddresses: ["fd12::5"] }, resolve: (h) => (seen.push(h), ["fd12::5"]) });
-      expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 1 } })).ok).toBe(true);
+      expect((await engine.read({ connector: "notes", op: "get_note", params: { id: 1 } })).ok).toBe(true);
       expect(seen).toEqual(["fd12::5"]);
     });
 
-    it("lets a LAN pack reach only the addresses the owner pinned for it", async () => {
+    it("lets a LAN connector reach only the addresses the owner pinned for it", async () => {
       const { engine, requests } = setup({ resolve: () => ["192.168.1.1"] }); // the router, not the pinned 192.168.1.20
-      expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } })).ok).toBe(false);
+      expect((await engine.read({ connector: "notes", op: "get_note", params: { id: 7 } })).ok).toBe(false);
       expect(requests).toHaveLength(0);
     });
 
@@ -227,28 +227,28 @@ describe("PackEngine.read", () => {
       "198.18.0.1", "192.0.2.5", "198.51.100.7", "203.0.113.9", "192.0.0.8",
     ])("treats %s as forbidden, whatever the spelling", async (address) => {
       const { engine, requests } = setup({ install: { allowedAddresses: [address] }, resolve: () => [address] });
-      expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } })).ok).toBe(false);
+      expect((await engine.read({ connector: "notes", op: "get_note", params: { id: 7 } })).ok).toBe(false);
       expect(requests).toHaveLength(0);
     });
 
     it.each(["::ffff:7f00:1", "0:0:0:0:0:0:0:1", "::127.0.0.1", "64:ff9b::c0a8:105", "2002:c0a8:105::1"])(
-      "treats %s as a private address (blocked for an internet pack)",
+      "treats %s as a private address (blocked for an internet connector)",
       async (address) => {
         const { engine } = setup({ install: { network: "internet", baseUrl: "https://notes.example.com" }, resolve: () => [address] });
-        expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } })).ok).toBe(false);
+        expect((await engine.read({ connector: "notes", op: "get_note", params: { id: 7 } })).ok).toBe(false);
       },
     );
 
     it("taints and truncates an untrusted field even when the manifest keeps its parent whole", async () => {
       const { engine } = setup({ respond: () => json({ total: 1, items: [{ body: "x".repeat(900), name: "n" }] }) });
-      const result = await engine.read({ pack: "notes", op: "list_items", params: {} });
+      const result = await engine.read({ connector: "notes", op: "list_items", params: {} });
       expect(result).toMatchObject({ ok: true, tainted: true });
       if (result.ok) expect(JSON.stringify(result.data).length).toBeLessThan(700);
     });
 
     it("truncates every string inside an untrusted array", async () => {
       const { engine } = setup({ respond: () => json({ id: 1, comments: ["y".repeat(5000), "z".repeat(5000)] }) });
-      const result = await engine.read({ pack: "notes", op: "get_comments", params: {} });
+      const result = await engine.read({ connector: "notes", op: "get_comments", params: {} });
       expect(result).toMatchObject({ ok: true, tainted: true });
       if (result.ok) expect(JSON.stringify(result.data).length).toBeLessThan(1200);
     });
@@ -257,7 +257,7 @@ describe("PackEngine.read", () => {
       const { engine } = setup({
         respond: () => json({ theme: "dark", mail: { host: "h", password: "p" }, pwd: "1", cookie: "c", private_key: "k", session_id: "s" }),
       });
-      const result = await engine.read({ pack: "notes", op: "get_settings", params: {} });
+      const result = await engine.read({ connector: "notes", op: "get_settings", params: {} });
       expect(result.ok).toBe(true);
       const text = JSON.stringify(result);
       for (const leaked of ["pwd", "cookie", "private_key", "session_id"]) expect(text).not.toContain(leaked);
@@ -271,8 +271,8 @@ describe("PackEngine.read", () => {
         secrets: { "notes.apiKey": short, "notes.other": long },
         respond: () => json({ id: 7, title: `k=${long} b=${b64} u=${encodeURIComponent(long)}`, tags: [{ name: short }] }),
       });
-      // second secret declared for the pack through its manifest
-      const result = await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } });
+      // second secret declared for the connector through its manifest
+      const result = await engine.read({ connector: "notes", op: "get_note", params: { id: 7 } });
       const text = JSON.stringify(result);
       expect(text).not.toContain(short);
       expect(text).not.toContain(b64);

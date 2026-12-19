@@ -71,7 +71,7 @@
           "labelPath": "entity_id"
         }
       ],
-      "readback": "turn on the light {entity_id}",
+      "confirmationText": "turn on the light {entity_id}",
       "risk": 1
     },
     {
@@ -97,7 +97,7 @@
           "labelPath": "entity_id"
         }
       ],
-      "readback": "turn off the light {entity_id}",
+      "confirmationText": "turn off the light {entity_id}",
       "risk": 1
     },
     {
@@ -123,7 +123,7 @@
           "labelPath": "entity_id"
         }
       ],
-      "readback": "turn on the switch {entity_id}",
+      "confirmationText": "turn on the switch {entity_id}",
       "risk": 1
     },
     {
@@ -149,7 +149,7 @@
           "labelPath": "entity_id"
         }
       ],
-      "readback": "turn off the switch {entity_id}",
+      "confirmationText": "turn off the switch {entity_id}",
       "risk": 1
     }
   ]

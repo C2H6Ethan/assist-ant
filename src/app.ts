@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { originOf } from "./core/channel.ts";
 import { homeSystemPrompt, reflectSystemPrompt } from "./agent/prompt.ts";
 import { createClaudeAgentRunner } from "./agent/runner.ts";
-import { createSession, packProposeTool, packReadTool } from "./agent/tools.ts";
+import { createSession, connectorProposeTool, connectorReadTool } from "./agent/tools.ts";
 import { createAuditLog } from "./audit/log.ts";
 import { TelegramChannel } from "./channels/telegram/channel.ts";
 import type { Config } from "./config/schema.ts";
@@ -10,7 +10,7 @@ import { createConfirmation } from "./confirm/confirmation.ts";
 import type { Where } from "./confirm/proposer.ts";
 import { createCore } from "./core/core.ts";
 import { createExecutor } from "./executor/index.ts";
-import { loadInstalls } from "./packs/installs.ts";
+import { loadInstalls } from "./connectors/installs.ts";
 import { createDayLog } from "./reflect/day-log.ts";
 import { createNightlyJob } from "./reflect/nightly.ts";
 import { createReflection } from "./reflect/reflection.ts";
@@ -27,8 +27,8 @@ import { createSkillStore } from "./skills/store.ts";
 import { createSkillTools } from "./agent/skill-tools.ts";
 import { createMemoryTools } from "./agent/memory-tools.ts";
 import { newActionId } from "./executor/action-id.ts";
-import { createPackEngine, createPackWriter } from "./packs/engine.ts";
-import { createHttpClient, systemResolver } from "./packs/net.ts";
+import { createConnectorEngine, createConnectorWriter } from "./connectors/engine.ts";
+import { createHttpClient, systemResolver } from "./connectors/net.ts";
 import { createFileSecretStore } from "./secrets/store.ts";
 
 export interface AppOptions {
@@ -38,7 +38,7 @@ export interface AppOptions {
   telegramApiRoot?: string;
   /** Environment for the agent process: the Claude credential, or a test API address. */
   claudeEnv: Record<string, string>;
-  /** Secrets to store at start: pack id, then secret name. The panel replaces this later. */
+  /** Secrets to store at start: connector id, then secret name. The dashboard replaces this later. */
   secrets?: Record<string, Record<string, string>>;
   log?: (line: string) => void;
 }
@@ -48,7 +48,7 @@ export interface App {
   stop(): Promise<void>;
 }
 
-/** Puts the parts together: Telegram, the core, the agent, the pack engine, secrets and the audit log. */
+/** Puts the parts together: Telegram, the core, the agent, the connector engine, secrets and the audit log. */
 /** The night job may change at most this many skills a night (a safety cap). */
 const MAX_NIGHT_CHANGES = 5;
 /** All watches together may read this often in a day (the daily budget; reads cost no model tokens). */
@@ -61,12 +61,12 @@ export async function createApp(options: AppOptions): Promise<App> {
   const dataDir = config.paths.dataDir;
 
   const secrets = createFileSecretStore(join(dataDir, "secrets"));
-  for (const [pack, values] of Object.entries(options.secrets ?? {})) {
-    for (const [name, value] of Object.entries(values)) secrets.set(pack, name, value);
+  for (const [connector, values] of Object.entries(options.secrets ?? {})) {
+    for (const [name, value] of Object.entries(values)) secrets.set(connector, name, value);
   }
   const audit = createAuditLog(join(dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() });
 
-  const installs = loadInstalls(config.packs);
+  const installs = loadInstalls(config.connectors);
   const changes = createChangeLog(join(dataDir, "changes.jsonl"));
   const facts = createFactStore(join(dataDir, "facts.md"), { onChange: changes.record, maxFacts: config.limits.maxFacts });
   const skills = createSkillStore({
@@ -80,13 +80,13 @@ export async function createApp(options: AppOptions): Promise<App> {
   const usage = createUsageLog(join(dataDir, "usage.json"));
   const dayLog = createDayLog(join(dataDir, "daylog.jsonl"));
   const undoLast = createUndoLast([facts, skills]);
-  const packDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
-  const engine = createPackEngine(packDeps);
+  const connectorDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
+  const engine = createConnectorEngine(connectorDeps);
   // The writer is held only by the executor, which only a confirmation can reach (ADR 0003).
   const confirmation = createConfirmation({
     now: Date.now,
     newId: newActionId,
-    executor: createExecutor({ packs: createPackWriter(packDeps), facts, undoLast, watches }),
+    executor: createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches }),
   });
   let context: Where = { origin: "telegram" };
 
@@ -101,8 +101,8 @@ export async function createApp(options: AppOptions): Promise<App> {
     maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
     systemPrompt: () => prompt,
     tools: [
-      packReadTool({ engine, session, audit, dayLog }),
-      packProposeTool({ engine, session, audit, proposer, origin: () => context }),
+      connectorReadTool({ engine, session, audit, dayLog }),
+      connectorProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast }),
       ...createWatchTools({ store: watches, engine, session, audit, proposer, origin: () => context }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
@@ -144,8 +144,8 @@ export async function createApp(options: AppOptions): Promise<App> {
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
       "/usage": () => describeUsage(usage.days(7), new Date().toLocaleDateString("sv"), config.limits.dailyRequestCap),
-      "/packs": () =>
-        installs.map((i) => `- ${i.manifest.id}: ${i.manifest.title} (${i.manifest.reads.length} reads, ${i.manifest.writes.length} changes that need your OK)`).join("\n") || "No packs are installed.",
+      "/connectors": () =>
+        installs.map((i) => `- ${i.manifest.id}: ${i.manifest.title} (${i.manifest.reads.length} reads, ${i.manifest.writes.length} changes that need your OK)`).join("\n") || "No connectors are installed.",
       "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${w.state}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
       "/digest": () => digest() || "Nothing changed this week.",
       "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",

@@ -13,9 +13,9 @@ const action = (kind: string, params: Record<string, unknown>, summary = "rememb
 describe("executor routing", () => {
   const rig = () => {
     const store = createFactStore(join(mkdtempSync(join(tmpdir(), "mx-")), "facts.md"));
-    const packCalls: string[] = [];
-    const executor = createExecutor({ packs: { execute: async (c) => (packCalls.push(`${c.pack}.${c.op}`), { ok: true }) }, facts: store, undoLast: { undo: () => store.undo(), peek: () => store.peek() }, watches: {} as never });
-    return { store, packCalls, executor };
+    const connectorCalls: string[] = [];
+    const executor = createExecutor({ connectors: { execute: async (c) => (connectorCalls.push(`${c.connector}.${c.op}`), { ok: true }) }, facts: store, undoLast: { undo: () => store.undo(), peek: () => store.peek() }, watches: {} as never });
+    return { store, connectorCalls, executor };
   };
 
   it("saves a confirmed fact", async () => {
@@ -40,9 +40,9 @@ describe("executor routing", () => {
     expect(store.list()).toEqual([]);
   });
 
-  it("sends everything else to the pack writer", async () => {
-    const { executor, packCalls } = rig();
-    await executor.run(action("notes.create_note", { pack: "notes", op: "create_note", params: {} }));
-    expect(packCalls).toEqual(["notes.create_note"]);
+  it("sends everything else to the connector writer", async () => {
+    const { executor, connectorCalls } = rig();
+    await executor.run(action("notes.create_note", { connector: "notes", op: "create_note", params: {} }));
+    expect(connectorCalls).toEqual(["notes.create_note"]);
   });
 });

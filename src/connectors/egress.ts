@@ -19,10 +19,10 @@ export function canonicalAddress(address: string): string | undefined {
 }
 
 /**
- * Where a pack's request may go. Forbidden always: link-local (which holds the cloud
+ * Where a connector's request may go. Forbidden always: link-local (which holds the cloud
  * metadata address), unspecified, multicast, reserved and documentation ranges, and
  * every IPv6 form that wraps one of those. Private (home network, loopback, Tailscale)
- * only for packs the owner marked "lan". Everything else is public.
+ * only for connectors the owner marked "lan". Everything else is public.
  */
 export function classifyAddress(address: string): AddressClass {
   const bytes = addressBytes(address);

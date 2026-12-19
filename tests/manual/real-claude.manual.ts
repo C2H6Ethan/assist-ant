@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../../src/app.ts";
 import { parseConfig } from "../../src/config/load.ts";
-import { notesManifest } from "../packs/fixtures/notes-pack.ts";
+import { notesManifest } from "../connectors/fixtures/notes-connector.ts";
 import { FakeTelegram } from "../telegram/fake-telegram.ts";
 
 const tokenFile = process.env["CLAUDE_TOKEN_FILE"];
@@ -28,7 +28,7 @@ await telegram.listen();
 writeFileSync(join(dir, "notes.json"), JSON.stringify(notesManifest));
 const example = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "config", "config.example.json"), "utf8"));
 const config = parseConfig(
-  JSON.stringify({ ...example, ownerTelegramId: OWNER, paths: { ...example.paths, dataDir: join(dir, "data") }, packs: [{ manifestPath: join(dir, "notes.json"), baseUrl: `http://127.0.0.1:${(notes.address() as AddressInfo).port}`, network: "lan", allowedAddresses: ["127.0.0.1"] }] }),
+  JSON.stringify({ ...example, ownerTelegramId: OWNER, paths: { ...example.paths, dataDir: join(dir, "data") }, connectors: [{ manifestPath: join(dir, "notes.json"), baseUrl: `http://127.0.0.1:${(notes.address() as AddressInfo).port}`, network: "lan", allowedAddresses: ["127.0.0.1"] }] }),
   "manual",
 );
 const app = await createApp({ config, telegramToken: "123:test", telegramApiRoot: telegram.apiRoot, claudeEnv: { CLAUDE_CODE_OAUTH_TOKEN: readFileSync(tokenFile, "utf8").trim() }, secrets: { notes: { apiKey: "sk-notes-secret-0001" } }, log: console.log });

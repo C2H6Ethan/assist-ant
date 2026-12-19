@@ -12,7 +12,7 @@ export default tseslint.config(
   {
     // Code the model can reach through tools: it may propose a write but never
     // confirm or execute one (ADR 0003). It gets only the narrow `Proposer`.
-    files: ["src/tools/**/*.ts", "src/agent/**/*.ts", "src/packs/**/*.ts"],
+    files: ["src/tools/**/*.ts", "src/agent/**/*.ts", "src/connectors/**/*.ts"],
     rules: {
       "no-restricted-imports": [
         "error",

@@ -118,11 +118,11 @@ describe("core", () => {
     "ha token eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhYmMifQ.abcdefghijklmnop",
     "my password is hunter22",
     "the api key is abcd1234efgh",
-  ])("refuses text that looks like a secret and points to the panel: %s", async (text) => {
+  ])("refuses text that looks like a secret and points to the dashboard: %s", async (text) => {
     const { core, runner, sent } = build();
     await core.handle(msg(text));
     expect(runner.requests).toHaveLength(0);
-    expect(sent[0]!.text).toContain("panel");
+    expect(sent[0]!.text).toContain("dashboard");
   });
 
   it.each(["update all containers except jellyfin", "is there a new season of Severance", "what is the weather in Zurich at 10:30"])(
@@ -186,11 +186,11 @@ describe("core", () => {
       });
     };
 
-    it("sends the readback after the agent proposed something", async () => {
+    it("sends the confirmationText after the agent proposed something", async () => {
       const kit = build(proposesOnce);
       await kit.core.handle(msg("add a note milk"));
       expect(kit.sent.map((m) => [m.kind, m.text])).toEqual([
-        ["readback", "I will create the note 'Milk'.\nReply yes within 2 minutes."],
+        ["confirmationText", "I will create the note 'Milk'.\nReply yes within 2 minutes."],
       ]);
     });
 
@@ -211,11 +211,11 @@ describe("core", () => {
       expect(kit.runner.requests.map((r) => r.prompt)).toEqual(["add a note milk", "what is the weather"]);
     });
 
-    it("does not read the same readback out twice", async () => {
+    it("does not read the same confirmationText out twice", async () => {
       const kit = build(proposesOnce);
       await kit.core.handle(msg("add a note milk"));
       await kit.core.handle(msg("/stop")); // nothing running; the action keeps waiting
-      expect(kit.sent.filter((m) => m.kind === "readback")).toHaveLength(1);
+      expect(kit.sent.filter((m) => m.kind === "confirmationText")).toHaveLength(1);
     });
 
     it("a stopped request leaves no waiting action behind", async () => {
@@ -241,7 +241,7 @@ describe("core", () => {
         return { text: "", error: "max_turns", sessionId: "s1" };
       }));
       await kit.core.handle(msg("add a note"));
-      expect(kit.sent.map((m) => m.kind)).toEqual(["readback"]);
+      expect(kit.sent.map((m) => m.kind)).toEqual(["confirmationText"]);
     });
 
     it("a yes written by the agent cannot confirm: only the owner's own message is looked at", async () => {

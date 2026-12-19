@@ -1,24 +1,24 @@
 import { canonicalAddress, classifyAddress } from "./egress.ts";
 import type { Manifest, ParamSpec } from "./manifest.ts";
 
-/** One installed pack: the manifest plus what the owner told us at install time. */
+/** One installed connector: the manifest plus what the owner told us at install time. */
 export interface Install {
   manifest: Manifest;
-  /** The one host this pack may call, named by the owner. */
+  /** The one host this connector may call, named by the owner. */
   baseUrl: string;
-  /** "lan" packs may reach private addresses; "internet" packs may not. */
+  /** "lan" connectors may reach private addresses; "internet" connectors may not. */
   network: "lan" | "internet";
   /**
-   * For a "lan" pack: the addresses the owner confirmed at install time. The pack may reach
+   * For a "lan" connector: the addresses the owner confirmed at install time. The connector may reach
    * only these, so a changed DNS answer cannot send its secret to the router or another device.
    */
   allowedAddresses?: string[];
-  /** How long to wait for this pack's answers. Long operations (a stack update) need more than the default. */
+  /** How long to wait for this connector's answers. Long operations (a stack update) need more than the default. */
   timeoutMs?: number;
 }
 
 export interface SecretReader {
-  get(pack: string, name: string): string | undefined;
+  get(connector: string, name: string): string | undefined;
   /** Every stored secret value, so results can be scrubbed of any of them. */
   allValues(): string[];
 }
@@ -47,7 +47,7 @@ export type HttpClient = (req: HttpRequest) => Promise<HttpResponse>;
 export type Resolver = (hostname: string) => Promise<string[]>;
 
 /** What both the reading engine and the writer need. */
-export interface PackEngineDeps {
+export interface ConnectorEngineDeps {
   installs: Install[];
   secrets: SecretReader;
   http: HttpClient;
@@ -66,9 +66,9 @@ export interface RequestSpec {
 }
 
 /** The one place a request is built, checked and sent: address rules, secret injection, no redirects. */
-export async function sendRequest(deps: PackEngineDeps, install: Install, req: RequestSpec): Promise<{ ok: true; response: HttpResponse } | { ok: false; error: string }> {
+export async function sendRequest(deps: ConnectorEngineDeps, install: Install, req: RequestSpec): Promise<{ ok: true; response: HttpResponse } | { ok: false; error: string }> {
   const url = buildUrl(install.baseUrl, req.path, req.specs, req.values, req.fixedQuery ?? {});
-  if (!url) return { ok: false, error: "the request would leave the pack's own host" };
+  if (!url) return { ok: false, error: "the request would leave the connector's own host" };
   const addresses = await deps.resolve(url.hostname.replace(/^\[|\]$/g, ""));
   const [address] = addresses;
   if (!address) return { ok: false, error: `cannot resolve ${url.hostname}` };
@@ -79,7 +79,7 @@ export async function sendRequest(deps: PackEngineDeps, install: Install, req: R
       kind === "forbidden" ||
       (kind === "private" && install.network !== "lan") ||
       (install.network === "lan" && !pinned.has(canonicalAddress(a)));
-    if (refused) return { ok: false, error: `${url.hostname} resolves to an address this pack may not reach` };
+    if (refused) return { ok: false, error: `${url.hostname} resolves to an address this connector may not reach` };
   }
 
   const headers: Record<string, string> = {};

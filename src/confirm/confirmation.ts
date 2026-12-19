@@ -1,6 +1,6 @@
 /**
  * The confirmation state machine (ADR 0003, 0013). A write becomes a pending action.
- * Only a reply from the owner, checked here, or the panel's approval can run it.
+ * Only a reply from the owner, checked here, or the dashboard's approval can run it.
  * The model can only call `propose`.
  */
 
@@ -21,7 +21,7 @@ export interface ProposalInput {
   phraseKind?: PhraseKind;
   /** A destructive parameter value, such as deleting files. */
   destructive?: boolean;
-  /** A write from a generated pack. */
+  /** A write from a generated connector. */
   generated?: boolean;
   /** The model's own words about the impact. Shown on its own line. */
   impactNote?: string;
@@ -59,8 +59,8 @@ export interface OwnerReply {
   text: string;
   at: number;
   room?: string;
-  /** Voice: when the readback finished playing, including the measured output delay. */
-  readbackEndedAt?: number;
+  /** Voice: when the confirmationText finished playing, including the measured output delay. */
+  confirmationEndedAt?: number;
 }
 
 export type Outcome = { handled: false } | { handled: true; reply?: string };
@@ -71,11 +71,11 @@ export interface Confirmation {
   propose(input: ProposalInput): ProposeResult;
   current(): PendingAction | undefined;
   /** The text to send or speak for the current action. */
-  readback(channel: "telegram" | "voice", room?: string): string;
+  confirmationText(channel: "telegram" | "voice", room?: string): string;
   /** The owner's next message while an action may be waiting. */
   respond(reply: OwnerReply): Promise<Outcome>;
-  approveOnPanel(id: string): Promise<Outcome>;
-  denyOnPanel(id: string): Promise<Outcome>;
+  approveOnDashboard(id: string): Promise<Outcome>;
+  denyOnDashboard(id: string): Promise<Outcome>;
   cancel(reason: string): void;
   setStrictMode(on: boolean): void;
 }
@@ -91,9 +91,9 @@ const VOICE_WINDOW_MS = { 1: 15_000, 2: 30_000 } as const;
 const PANEL_WINDOW_MS = 10 * 60_000;
 const VOICE_QUIET_GAP_MS = 500;
 const NOTE_LIMIT = 200;
-// Voice replies are accepted a little after the window, to cover the readback itself playing out.
+// Voice replies are accepted a little after the window, to cover the confirmationText itself playing out.
 const VOICE_GRACE_MS = 60_000;
-// Without a measured end of the readback, assume it takes this long from when it was handed out.
+// Without a measured end of the confirmationText, assume it takes this long from when it was handed out.
 const ASSUMED_VOICE_READBACK_MS = 3_000;
 
 // Only one trailing "." or "!" is ignored, so "yes?" and "yes!!!" are not a confirmation.
@@ -118,7 +118,7 @@ function windowFor(tier: Tier, origin: Origin): number {
 export function createConfirmation(deps: ConfirmationDeps): Confirmation {
   let pending: PendingAction | undefined;
   let strict = false;
-  // When the readback was handed out. A confirmation counts only after the owner could have seen it.
+  // When the confirmationText was handed out. A confirmation counts only after the owner could have seen it.
   let shown: { id: string; at: number } | undefined;
 
   // The action that just ran out of time, so a late "yes" can be answered instead of reaching the agent.
@@ -134,7 +134,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
     }
   };
 
-  const panelOnly = (a: PendingAction): boolean => a.tier === 3 || (strict && a.tier === 2);
+  const dashboardOnly = (a: PendingAction): boolean => a.tier === 3 || (strict && a.tier === 2);
 
   const run = async (action: PendingAction): Promise<Outcome> => {
     clear(); // cleared before running, so a second confirmation cannot run it again
@@ -163,12 +163,12 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       if (pending) return { ok: false, error: "Another action is waiting for the owner. Do not ask again." };
 
       const note = oneLine(input.impactNote ?? "") ? oneLine(input.impactNote ?? "").slice(0, NOTE_LIMIT) : undefined;
-      // "yes" in the readback would let a stray yes confirm: such an action needs a phrase instead.
+      // "yes" in the confirmationText would let a stray yes confirm: such an action needs a phrase instead.
       const saysYes = /\byes\b/i.test(input.summary);
       const tier = tierFor(input, Boolean(note) || saysYes);
 
       const phrase = tier === 2 ? PHRASES[input.phraseKind ?? "generic"] : undefined;
-      // No readback may contain a confirm phrase other than its own (ADR 0013).
+      // No confirmationText may contain a confirm phrase other than its own (ADR 0013).
       const text = `${input.summary} ${note ?? ""}`.toLowerCase();
       const foreign = Object.values(PHRASES).find((p) => p !== phrase && text.includes(p));
       if (foreign) return { ok: false, error: `The action text contains the confirm phrase "${foreign}".` };
@@ -186,7 +186,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
         origin: input.origin,
         ...(input.room ? { room: input.room } : {}),
         createdAt,
-        // Panel approval has its own, longer window; voice windows are also checked against the readback end.
+        // Dashboard approval has its own, longer window; voice windows are also checked against the confirmationText end.
         expiresAt: createdAt + (strict && tier === 2 ? PANEL_WINDOW_MS : window + (input.origin === "voice" ? VOICE_GRACE_MS : 0)),
       };
       pending = action;
@@ -198,13 +198,13 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       return pending;
     },
 
-    readback(channel) {
+    confirmationText(channel) {
       sweep();
       if (!pending) return "";
       if (shown?.id !== pending.id) shown = { id: pending.id, at: deps.now() };
       const lines = [`I will ${pending.summary}.`];
       if (pending.note) lines.push(`Note from the assistant: ${pending.note}`);
-      if (panelOnly(pending)) lines.push("Approve it on the panel.");
+      if (dashboardOnly(pending)) lines.push("Approve it on the dashboard.");
       else if (channel === "telegram") lines.push("Reply yes within 2 minutes.");
       else if (pending.tier === 2 && pending.phrase) lines.push(`Say '${pending.phrase}' to confirm.`);
       else lines.push("Shall I?");
@@ -217,16 +217,16 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       if (!action) return lateAnswer(reply.text);
       expired = undefined;
       const text = normalise(reply.text);
-      // Nothing counts before the readback went out: a "yes" meant for something else must not confirm this.
+      // Nothing counts before the confirmationText went out: a "yes" meant for something else must not confirm this.
       if (shown?.id !== action.id) return { handled: false };
 
       if (isNo(reply.text)) {
         clear();
         return { handled: true, reply: "Cancelled." };
       }
-      if (panelOnly(action)) {
+      if (dashboardOnly(action)) {
         return text === "yes" || (action.phrase !== undefined && text === action.phrase)
-          ? { handled: true, reply: "Open the panel to approve this." }
+          ? { handled: true, reply: "Open the dashboard to approve this." }
           : { handled: false };
       }
 
@@ -238,10 +238,10 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
         }
         if (text === "yes") return run(action);
       } else {
-        // Voice: same room, after the readback and a quiet gap, inside the window.
+        // Voice: same room, after the confirmationText and a quiet gap, inside the window.
         if (action.origin !== "voice" || reply.room !== action.room) return { handled: true };
-                // An end time from before this readback was handed out belongs to an older readback.
-        const ended = reply.readbackEndedAt !== undefined && reply.readbackEndedAt >= shown.at ? reply.readbackEndedAt : shown.at + ASSUMED_VOICE_READBACK_MS;
+                // An end time from before this confirmationText was handed out belongs to an older confirmationText.
+        const ended = reply.confirmationEndedAt !== undefined && reply.confirmationEndedAt >= shown.at ? reply.confirmationEndedAt : shown.at + ASSUMED_VOICE_READBACK_MS;
         if (reply.at < ended + VOICE_QUIET_GAP_MS) return { handled: true }; // the speaker hearing itself, or too early
         const window = VOICE_WINDOW_MS[action.tier === 1 ? 1 : 2];
         if (reply.at - ended > window) {
@@ -266,13 +266,13 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       return { handled: false };
     },
 
-    async approveOnPanel(id) {
+    async approveOnDashboard(id) {
       sweep();
       if (!pending || pending.id !== id) return { handled: false };
       return run(pending);
     },
 
-    async denyOnPanel(id) {
+    async denyOnDashboard(id) {
       if (pending?.id === id) pending = undefined;
       return { handled: true, reply: "Cancelled." };
     },

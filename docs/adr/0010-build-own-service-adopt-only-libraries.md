@@ -21,8 +21,8 @@ Keep our own small service on the Agent SDK. Adopt only libraries and isolated c
 - We watch these projects for ideas, not for code.
 
 ## Amendment 2026-12-18 (third draft)
-- The Sonarr and Radarr tools become the first built-in pack (ADR 0011). We still write and review its manifest; no third-party arr server is used.
-- ~~If one is ever used, it is pinned by version and image digest, read only, on its own network, and every write still goes through our executor after a "yes".~~ Made concrete as trust tier 3, a later milestone: an external MCP server only if listed in our catalogue, pinned by image digest, on its own network behind the egress proxy, memory-capped, started on demand, its tools classified as read or write by the catalogue, writes wrapped as proposals. It never gets the Docker socket or another pack's secrets.
+- The Sonarr and Radarr tools become the first built-in connector (ADR 0011). We still write and review its manifest; no third-party arr server is used.
+- ~~If one is ever used, it is pinned by version and image digest, read only, on its own network, and every write still goes through our executor after a "yes".~~ Made concrete as trust tier 3, a later milestone: an external MCP server only if listed in our catalogue, pinned by image digest, on its own network behind the egress proxy, memory-capped, started on demand, its tools classified as read or write by the catalogue, writes wrapped as proposals. It never gets the Docker socket or another connector's secrets.
 
 ## Sources
 docs/research.md, D14 and D15.

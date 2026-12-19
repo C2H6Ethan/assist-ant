@@ -62,7 +62,7 @@ const check = z.discriminatedUnion("kind", [
     valuePath: z.string().min(1),
     labelPath: z.string().min(1),
   }),
-  // A value taken from a read operation (such as a title) for the body and the readback.
+  // A value taken from a read operation (such as a title) for the body and the confirmationText.
   z.strictObject({
     kind: z.literal("fill"),
     name: secretName,
@@ -89,7 +89,7 @@ const writeOperation = z.strictObject({
     .default({}),
   checks: z.array(check).default([]),
   /** What will happen, to be read aloud after "I will". `{param}`, `{param.label}` and `{fillName}`. */
-  readback: z.string().min(1).max(300),
+  confirmationText: z.string().min(1).max(300),
   risk: z.union([z.literal(1), z.literal(2)]),
   destructive: z.boolean().optional(),
   /** A DELETE that can be undone (it keeps the data). Without this, a DELETE must be destructive. */
@@ -107,7 +107,7 @@ export const manifestSchema = z.strictObject({
   id: name,
   version: z.number().int().positive(),
   title: z.string().min(1).max(80),
-  /** Secret names this pack needs. Each is bound to the pack's host only. */
+  /** Secret names this connector needs. Each is bound to the connector's host only. */
   secrets: z.array(secretName),
   auth,
   reads: z.array(readOperation).min(1),
@@ -197,7 +197,7 @@ function writeRules(m: Manifest): string[] {
     const labelled = new Set<string>();
     const filled = new Set<string>();
     for (const c of w.checks) {
-      if (!readIds.has(c.read)) errors.push(`${where}: check reads "${c.read}", which this pack does not have`);
+      if (!readIds.has(c.read)) errors.push(`${where}: check reads "${c.read}", which this connector does not have`);
       if (c.kind === "oneOf") {
         if (!Object.hasOwn(w.params, c.param)) errors.push(`${where}: check on unknown parameter "${c.param}"`);
         labelled.add(c.param);
@@ -209,20 +209,20 @@ function writeRules(m: Manifest): string[] {
         if (!Object.hasOwn(w.params, ref)) errors.push(`${where}: check refers to unknown parameter {${ref}}`);
       }
     }
-    for (const ph of placeholdersOf(w.readback)) {
+    for (const ph of placeholdersOf(w.confirmationText)) {
       const [base, suffix, ...extra] = ph.split(".");
       const known =
         extra.length === 0 &&
         base !== undefined &&
         (suffix === undefined ? Object.hasOwn(w.params, base) || filled.has(base) : suffix === "label" && labelled.has(base));
-      if (!known) errors.push(`${where}: readback names {${ph}}, which does not exist`);
+      if (!known) errors.push(`${where}: confirmationText names {${ph}}, which does not exist`);
     }
-    // Everything the model can set must be visible in the readback, directly or through a looked-up name.
-    const shownText = w.readback;
+    // Everything the model can set must be visible in the confirmationText, directly or through a looked-up name.
+    const shownText = w.confirmationText;
     for (const key of Object.keys(w.params)) {
       const direct = new RegExp(`\\{${key}(\\.label)?\\}`).test(shownText);
       const viaFill = w.checks.some((c) => c.kind === "fill" && shownText.includes(`{${c.name}}`) && Object.values(c.readParams ?? {}).some((t) => t.includes(`{${key}}`)));
-      if (!direct && !viaFill) errors.push(`${where}: parameter "${key}" is not shown in the readback`);
+      if (!direct && !viaFill) errors.push(`${where}: parameter "${key}" is not shown in the confirmationText`);
     }
     if (w.destructive && (w.risk !== 2 || !w.phraseKind)) errors.push(`${where}: a destructive write must be risk 2 and name a phrase kind`);
     if (w.risk === 2 && !w.phraseKind) errors.push(`${where}: a risk 2 write must name a phrase kind`);

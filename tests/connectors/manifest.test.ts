@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parseManifest } from "../../src/packs/manifest.ts";
-import { notesManifest } from "./fixtures/notes-pack.ts";
+import { parseManifest } from "../../src/connectors/manifest.ts";
+import { notesManifest } from "./fixtures/notes-connector.ts";
 
 describe("parseManifest", () => {
-  it("accepts a valid pack and returns it with its read operations", () => {
+  it("accepts a valid connector and returns it with its read operations", () => {
     const result = parseManifest(structuredClone(notesManifest));
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.manifest.reads.map((r) => r.id)).toEqual(["list_colors", "get_note", "search_notes", "get_note_by_slug", "list_items", "get_comments", "get_settings"]);
@@ -21,7 +21,7 @@ describe("parseManifest", () => {
     expect(bad((m) => (m.reads[1].method = "DELETE")).ok).toBe(false);
   });
 
-  it("refuses keys it does not know (a pack cannot smuggle in extra powers)", () => {
+  it("refuses keys it does not know (a connector cannot smuggle in extra powers)", () => {
     expect(bad((m) => (m.admin = true)).ok).toBe(false);
     expect(bad((m) => (m.reads[1].followRedirects = true)).ok).toBe(false);
   });
@@ -31,7 +31,7 @@ describe("parseManifest", () => {
     expect(bad((m) => (m.reads[1].path = "/api/notes/{id}?admin=1")).ok).toBe(false);
   });
 
-  it("refuses an auth secret that the pack does not declare", () => {
+  it("refuses an auth secret that the connector does not declare", () => {
     expect(bad((m) => (m.auth.secret = "otherKey")).ok).toBe(false);
   });
 
@@ -68,11 +68,11 @@ describe("parseManifest", () => {
       expect(bad((m) => (m.writes[0].method = "GET")).ok).toBe(false);
       expect(bad((m) => (m.writes[2].phraseKind = "wipe it")).ok).toBe(false);
     });
-    it("refuses a readback that names something that does not exist", () => {
-      expect(bad((m) => (m.writes[0].readback = "create {nothing}")).ok).toBe(false);
-      expect(bad((m) => (m.writes[0].readback = "create {title.label}")).ok).toBe(false); // only checked params have labels
+    it("refuses a confirmationText that names something that does not exist", () => {
+      expect(bad((m) => (m.writes[0].confirmationText = "create {nothing}")).ok).toBe(false);
+      expect(bad((m) => (m.writes[0].confirmationText = "create {title.label}")).ok).toBe(false); // only checked params have labels
     });
-    it("refuses a check that reads an operation the pack does not have, or checks an unknown parameter", () => {
+    it("refuses a check that reads an operation the connector does not have, or checks an unknown parameter", () => {
       expect(bad((m) => (m.writes[0].checks[0].read = "nope")).ok).toBe(false);
       expect(bad((m) => (m.writes[0].checks[0].param = "ghost")).ok).toBe(false);
     });
@@ -92,7 +92,7 @@ describe("parseManifest", () => {
 
   describe("write rules added after the S5 review", () => {
     const write = (m: Loose, id: string) => (m["writes"] as Loose[]).find((w) => w["id"] === id) as Loose;
-    it("refuses a parameter the readback does not show", () => {
+    it("refuses a parameter the confirmationText does not show", () => {
       const result = bad((m) => (write(m, "create_note").params.content = { type: "string", in: "body", maxLength: 50 }));
       expect(result.ok === false && result.errors.join()).toContain('"content" is not shown');
     });

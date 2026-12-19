@@ -12,7 +12,7 @@ let now: number;
 let store: WatchStore;
 const job = (over: Record<string, unknown> = {}) => ({
   name: "price of Foo",
-  target: { pack: "shop", op: "get_item", params: { id: 7 } },
+  target: { connector: "shop", op: "get_item", params: { id: 7 } },
   path: "item.price",
   condition: { kind: "lt" as const, value: 20 },
   everyMinutes: 60,
@@ -101,7 +101,7 @@ describe("runner", () => {
       store,
       now: () => now,
       read: async (call) => {
-        calls.push(`${call.pack}.${call.op}`);
+        calls.push(`${call.connector}.${call.op}`);
         const next = reads.shift() ?? { ok: false as const, error: "no more" };
         return next.ok ? { ok: true as const, data: next.data, tainted: next.tainted ?? false } : next;
       },

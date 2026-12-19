@@ -1,4 +1,4 @@
-/** The confirm phrases of ADR 0013. Fixed in code; a pack can pick a kind but cannot invent a phrase. */
+/** The confirm phrases of ADR 0013. Fixed in code; a connector can pick a kind but cannot invent a phrase. */
 export const PHRASES = {
   delete: "delete it",
   update: "update it",

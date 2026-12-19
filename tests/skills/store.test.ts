@@ -46,7 +46,7 @@ describe("saving", () => {
     expect(store.list()).toEqual([]);
   });
 
-  it("refuses a name used by a pack and a name of an authored skill", () => {
+  it("refuses a name used by a connector and a name of an authored skill", () => {
     reserved = ["sonarr"];
     expect(store.save({ ...good, name: "sonarr" }).ok).toBe(false);
     mkdirSync(join(dir, "authored"), { recursive: true });

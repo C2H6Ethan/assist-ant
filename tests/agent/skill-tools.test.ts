@@ -76,7 +76,7 @@ describe("save_skill", () => {
     expect(store.list()).toEqual([]);
   });
 
-  it("cannot overwrite a pack name", async () => {
+  it("cannot overwrite a connector name", async () => {
     const { save } = rig();
     expect((await save.handler(skill({ name: "sonarr" }))).isError).toBe(true);
   });

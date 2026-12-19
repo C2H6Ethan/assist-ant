@@ -20,7 +20,7 @@ Two agent profiles in separate sessions. The home agent has NAS read tools, writ
 - Sonarr and Radarr metadata (titles, overviews from TVDB and TMDB) is also outside text, and it does reach the home agent. The tools pass only titles, years and IDs, and confirmation covers the rest.
 
 ## Note 2026-12-18 (third draft)
-Two later features touch this rule. A price watch is a use of scheduled tasks (design, S14, not a pack); its answer still goes only to the owner and a scheduled task starts no write by itself. Generated packs (ADR 0011, later milestone) are drafted from documentation that may come from the web. When they are built, this ADR gets an amendment: the draft is untrusted data, checked by code, read only at first, approved on the panel, and never runs code or becomes evidence.
+Two later features touch this rule. A price watch is a use of scheduled tasks (design, S14, not a connector); its answer still goes only to the owner and a scheduled task starts no write by itself. Generated connectors (ADR 0011, later milestone) are drafted from documentation that may come from the web. When they are built, this ADR gets an amendment: the draft is untrusted data, checked by code, read only at first, approved on the Dashboard, and never runs code or becomes evidence.
 
 ## Sources
 docs/research.md, D2 and D6. Threat model in docs/design.md.

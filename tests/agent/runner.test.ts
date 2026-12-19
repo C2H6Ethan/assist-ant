@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAuditLog } from "../../src/audit/log.ts";
 import { createClaudeAgentRunner } from "../../src/agent/runner.ts";
-import { createSession, packReadTool } from "../../src/agent/tools.ts";
+import { createSession, connectorReadTool } from "../../src/agent/tools.ts";
 import { homeSystemPrompt } from "../../src/agent/prompt.ts";
-import { json, setup } from "../packs/engine-kit.ts";
+import { json, setup } from "../connectors/engine-kit.ts";
 import { startFakeMessagesApi } from "./fake-messages-api.ts";
 import type { FakeMessagesApi, Turn } from "./fake-messages-api.ts";
 
@@ -32,7 +32,7 @@ async function build(script: Turn[], respond = () => json({ id: 7, title: "Groce
     maxTurns: 4,
     maxBudgetUsd: 1,
     systemPrompt: homeSystemPrompt({ operationIndex: kit.engine.index() }),
-    tools: [packReadTool({ engine: kit.engine, session, audit })],
+    tools: [connectorReadTool({ engine: kit.engine, session, audit })],
     audit,
     workDir: join(dir, "work"),
     env: { ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "test-key", DISABLE_TELEMETRY: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1" },
@@ -44,20 +44,20 @@ async function build(script: Turn[], respond = () => json({ id: 7, title: "Groce
 const toolNames = (body: Record<string, unknown> | undefined) => ((body?.["tools"] ?? []) as { name: string }[]).map((t) => t.name).filter((n) => n !== "DeferredToolPlaceholder");
 
 describe("ClaudeAgentRunner (real SDK, fake Messages API)", () => {
-  it("answers, and offers the model only pack_read, with the operation index in the system prompt", async () => {
+  it("answers, and offers the model only connector_read, with the operation index in the system prompt", async () => {
     const { run, api: fake } = await build([{ text: "Hello" }]);
     const result = await run("hi");
     expect(result).toMatchObject({ text: "Hello" });
     expect(result.error).toBeUndefined();
     expect(result.sessionId).toMatch(/\S+/);
     const first = fake.turnRequests()[0];
-    expect(toolNames(first)).toEqual(["mcp__nas__pack_read"]);
+    expect(toolNames(first)).toEqual(["mcp__nas__connector_read"]);
     expect(JSON.stringify(first?.["system"])).toContain("notes.get_note(id: integer, required)");
   }, 60_000);
 
-  it("runs pack_read through the engine and gives the result back to the model", async () => {
+  it("runs connector_read through the engine and gives the result back to the model", async () => {
     const { run, kit, session, api: fake } = await build([
-      { toolUse: { name: "mcp__nas__pack_read", input: { pack: "notes", op: "get_note", params: { id: 7 } } } },
+      { toolUse: { name: "mcp__nas__connector_read", input: { connector: "notes", op: "get_note", params: { id: 7 } } } },
       { text: "Your note is Groceries" },
     ]);
     const result = await run("show note 7");
@@ -84,7 +84,7 @@ describe("ClaudeAgentRunner (real SDK, fake Messages API)", () => {
       { text: "done" },
     ]);
     const audit = createAuditLog(join(dir, "gate-audit.jsonl"));
-    const tools = ["pack_read", "secret_tool"].map((name) => ({
+    const tools = ["connector_read", "secret_tool"].map((name) => ({
       name,
       description: name,
       inputShape: {},
@@ -92,7 +92,7 @@ describe("ClaudeAgentRunner (real SDK, fake Messages API)", () => {
     }));
     const runner = createClaudeAgentRunner({
       model: "claude-haiku-5-5", maxTurns: 3, maxBudgetUsd: 1, systemPrompt: "x", tools, audit,
-      gateAllows: ["pack_read"],
+      gateAllows: ["connector_read"],
       workDir: join(dir, "gate-work"),
       env: { ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "test-key", DISABLE_TELEMETRY: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1" },
     });

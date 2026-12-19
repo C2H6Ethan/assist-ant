@@ -41,7 +41,7 @@ describe("tools must not import the executor (ADR 0003)", () => {
 describe("model-reachable code may only propose (ADR 0003)", () => {
   const confirm = 'import { createConfirmation } from "../confirm/confirmation.ts";\nexport const x = createConfirmation;\n';
   const executor = 'import { newActionId } from "../executor/action-id.ts";\nexport const x = newActionId;\n';
-  for (const folder of ["src/tools", "src/agent", "src/packs"]) {
+  for (const folder of ["src/tools", "src/agent", "src/connectors"]) {
     it(`${folder} cannot import the executor`, async () => {
       expect(await lint(executor, `${folder}/fixture.ts`)).toHaveLength(1);
     });

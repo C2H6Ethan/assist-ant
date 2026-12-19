@@ -65,7 +65,7 @@
           "labelPath": "name"
         }
       ],
-      "readback": "restart the container {name}",
+      "confirmationText": "restart the container {name}",
       "risk": 1
     },
     {
@@ -91,7 +91,7 @@
           "labelPath": "name"
         }
       ],
-      "readback": "update the container {name}: pull its newest image and recreate it",
+      "confirmationText": "update the container {name}: pull its newest image and recreate it",
       "risk": 2,
       "phraseKind": "update"
     },
@@ -118,7 +118,7 @@
           "labelPath": "name"
         }
       ],
-      "readback": "restart every container of the stack {stack}",
+      "confirmationText": "restart every container of the stack {stack}",
       "risk": 2,
       "phraseKind": "restart"
     },
@@ -145,7 +145,7 @@
           "labelPath": "name"
         }
       ],
-      "readback": "update the stack {stack}: pull newer images and recreate what changed",
+      "confirmationText": "update the stack {stack}: pull newer images and recreate what changed",
       "risk": 2,
       "phraseKind": "update"
     }

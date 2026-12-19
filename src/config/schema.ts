@@ -36,16 +36,16 @@ export const configSchema = z.strictObject({
     digestDay: z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]),
     digestTime: hhmm,
   }),
-  /** Installed packs: the manifest file, the one host it may call, and where that host is. */
-  packs: z
+  /** Installed connectors: the manifest file, the one host it may call, and where that host is. */
+  connectors: z
     .array(
       z.strictObject({
         manifestPath: z.string().min(1),
         baseUrl: url,
         network: z.enum(["lan", "internet"]),
-        /** The addresses the owner confirmed for a "lan" pack. */
+        /** The addresses the owner confirmed for a "lan" connector. */
         allowedAddresses: z.array(z.string().min(1)).optional(),
-        /** Wait this long for answers (ms). The Docker pack needs about 330000 for a stack update. Default 15000. */
+        /** Wait this long for answers (ms). The Docker connector needs about 330000 for a stack update. Default 15000. */
         timeoutMs: z.number().int().min(1000).max(600_000).optional(),
       }),
     )

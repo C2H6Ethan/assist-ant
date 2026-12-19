@@ -1,6 +1,6 @@
-import { createPackEngine, createPackWriter, type HttpRequest, type HttpResponse, type Install, type PackEngineDeps } from "../../src/packs/engine.ts";
-import { parseManifest } from "../../src/packs/manifest.ts";
-import { notesManifest } from "./fixtures/notes-pack.ts";
+import { createConnectorEngine, createConnectorWriter, type HttpRequest, type HttpResponse, type Install, type ConnectorEngineDeps } from "../../src/connectors/engine.ts";
+import { parseManifest } from "../../src/connectors/manifest.ts";
+import { notesManifest } from "./fixtures/notes-connector.ts";
 
 export const API_KEY = "sk-test-key-123456";
 
@@ -15,10 +15,10 @@ export function setup(opts: SetupOptions = {}) {
   const requests: HttpRequest[] = [];
   const parsed = parseManifest(structuredClone(notesManifest));
   if (!parsed.ok) throw new Error(parsed.errors.join("; "));
-  const deps: PackEngineDeps = {
+  const deps: ConnectorEngineDeps = {
     installs: [{ manifest: parsed.manifest, baseUrl: "http://notes.lan:8080", network: "lan", allowedAddresses: ["192.168.1.20"], ...opts.install }],
     secrets: {
-      get: (pack, name) => (opts.secrets ?? { "notes.apiKey": API_KEY })[`${pack}.${name}`],
+      get: (connector, name) => (opts.secrets ?? { "notes.apiKey": API_KEY })[`${connector}.${name}`],
       allValues: () => Object.values(opts.secrets ?? { "notes.apiKey": API_KEY }),
     },
     resolve: async (host) => (opts.resolve ?? (() => ["192.168.1.20"]))(host),
@@ -27,8 +27,8 @@ export function setup(opts: SetupOptions = {}) {
       return (opts.respond ?? (() => json({ id: 7, title: "Groceries" })))(req);
     },
   };
-  const engine = createPackEngine(deps);
-  const writer = createPackWriter(deps);
+  const engine = createConnectorEngine(deps);
+  const writer = createConnectorWriter(deps);
   return { engine, writer, requests };
 }
 

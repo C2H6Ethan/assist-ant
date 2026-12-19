@@ -3,7 +3,7 @@
 Status: accepted by the owner, 2026-12-19 (fourth draft). Amends ADR 0013 (spoken replies and the half-duplex rule). Replaces the plan in the third draft that Home Assistant Assist with a Voice PE satellite is the voice path.
 
 ## Context
-The third draft made Home Assistant the only voice path. That excludes everyone who does not run Home Assistant and ties the first voice test to buying a speaker. The owner decided that the browser Talk page is the first voice interface, before any speaker hardware, and that microphones and speakers should be connected and chosen on the panel, per room.
+The third draft made Home Assistant the only voice path. That excludes everyone who does not run Home Assistant and ties the first voice test to buying a speaker. The owner decided that the browser Talk page is the first voice interface, before any speaker hardware, and that microphones and speakers should be connected and chosen on the Dashboard, per room.
 
 ## Decision
 **Plug-in interfaces** (pseudo-TypeScript, shape only):
@@ -18,7 +18,7 @@ SpeechToText, TextToSpeech   // separate providers: browser, local, cloud
 
 A **room** pairs inputs with the outputs they can hear. A confirmation binds to the room it was asked in (ADR 0013).
 
-**Self-hearing rule.** Ignore that room's input from playback start until playback end plus the measured delay plus a quiet gap. An output that does not report the end of playback gets a longer gap. AirPlay streams for realtime use have about 2 seconds of delay (reported in the research for this draft, not re-opened). The Devices page measures the delay by calibration (ADR 0012).
+**Self-hearing rule.** Ignore that room's input from playback start until playback end plus the measured delay plus a quiet gap. An output that does not report the end of playback gets a longer gap. AirPlay streams for realtime use have about 2 seconds of delay (reported in the research for this draft, not re-opened). The Rooms and audio page measures the delay by calibration (ADR 0012).
 
 **Voice front ends, in order of build:**
 1. **Browser or phone Talk page**, push-to-talk. `getUserMedia` works only in a secure context: a page on `localhost` (same machine) or HTTPS. On a phone that means HTTPS through Tailscale Serve (research D24). The browser's `SpeechRecognition` and `speechSynthesis` cost nothing, but `SpeechRecognition` may send audio to a server; the browser decides, and the page says so. Fallback: speech to text on the core.
@@ -27,7 +27,7 @@ A **room** pairs inputs with the outputs they can hear. A confirmation binds to 
 4. **HomePod: output only**, over AirPlay (pyatv or OwnTone; fragile and experimental). There is no third-party microphone access. A Siri Shortcut as input is clumsy, experimental and trusts the iPhone with no room identity. Never the main path.
 5. **Cast, Sonos and Bluetooth outputs** as plug-ins later.
 
-**Speech engines.** The owner picks one on the Devices page with a plain line on privacy and cost. Options recorded: cloud `gpt-4o-mini-transcribe` at about 0.003 dollars per minute; local whisper.cpp (base about 388 MB RAM, small about 852 MB); Piper text to speech at `OHF-Voice/piper1-gpl` is GPL-3.0, which matters if we ever bundle it. Real latency of every option on our hardware is unmeasured.
+**Speech engines.** The owner picks one on the Rooms and audio page with a plain line on privacy and cost. Options recorded: cloud `gpt-4o-mini-transcribe` at about 0.003 dollars per minute; local whisper.cpp (base about 388 MB RAM, small about 852 MB); Piper text to speech at `OHF-Voice/piper1-gpl` is GPL-3.0, which matters if we ever bundle it. Real latency of every option on our hardware is unmeasured.
 
 **Amendment to ADR 0013.** A spoken reply counts only if it comes from the same room, after playback end plus delay plus gap. The tiers, the action phrases and the half-duplex rule stay.
 
@@ -39,7 +39,7 @@ A **room** pairs inputs with the outputs they can hear. A confirmation binds to 
 
 ## Consequences
 - Voice work splits in the roadmap: browser voice first, then the Home Assistant channel, then our satellite, then HomePod, Cast and Sonos outputs.
-- The first voice slice needs a phone or a laptop and no speaker. Half-duplex is still needed on the Talk page when the speaker is next to the microphone, and the Devices page calibration covers it.
+- The first voice slice needs a phone or a laptop and no speaker. Half-duplex is still needed on the Talk page when the speaker is next to the microphone, and the Rooms and audio page calibration covers it.
 - Action-phrase accuracy in browser speech recognition is a spike (S1).
 - Windows and Mac have echo cancellation in the browser's `getUserMedia` constraints (not checked in this draft); a bad speaker position can still defeat it, so the rule above does not rely on it.
 

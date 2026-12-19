@@ -5,7 +5,7 @@ import { scrubDeep, secretForms } from "../secrets/scrub.ts";
 export interface AuditEvent {
   kind: string;
   tool?: string;
-  pack?: string;
+  connector?: string;
   op?: string;
   outcome: string;
   detail?: unknown;

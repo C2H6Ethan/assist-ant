@@ -22,9 +22,9 @@ Playwright MCP runs in its own container on an internal Docker network with no r
 Isolation now has two backends, chosen by the platform adapter (ADR 0015):
 - **Docker** where present: the design above, unchanged.
 - **Anthropic's sandbox-runtime (`srt`)** otherwise, wrapping the browser process. By default all network access is denied and traffic goes through a host-side proxy; writes are denied except allowed paths.
-- **Neither works:** web tasks are OFF and the panel says why.
+- **Neither works:** web tasks are OFF and the Dashboard says why.
 
-**Self-test.** At start-up and after each update the core runs a test and shows the result on the panel: browser requests to the LAN, the router and the host must fail. A failed test turns web tasks off.
+**Self-test.** At start-up and after each update the core runs a test and shows the result on the Dashboard: browser requests to the LAN, the router and the host must fail. A failed test turns web tasks off.
 
 **srt caveats to record:**
 - It is a "Beta Research Preview"; its docs say APIs and configuration formats may evolve. Windows support is alpha (it needs a one-time elevated install step).

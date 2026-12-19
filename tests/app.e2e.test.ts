@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, type App } from "../src/app.ts";
 import { parseConfig } from "../src/config/load.ts";
-import { notesManifest } from "./packs/fixtures/notes-pack.ts";
+import { notesManifest } from "./connectors/fixtures/notes-connector.ts";
 import { startFakeMessagesApi, type FakeMessagesApi } from "./agent/fake-messages-api.ts";
 import { FakeTelegram } from "./telegram/fake-telegram.ts";
 
@@ -62,7 +62,7 @@ function config() {
       ...example,
       ownerTelegramId: OWNER,
       paths: { ...example.paths, dataDir: join(dir, "data") },
-      packs: [{ manifestPath: join(dir, "notes.json"), baseUrl: `http://127.0.0.1:${port}`, network: "lan", allowedAddresses: ["127.0.0.1"] }],
+      connectors: [{ manifestPath: join(dir, "notes.json"), baseUrl: `http://127.0.0.1:${port}`, network: "lan", allowedAddresses: ["127.0.0.1"] }],
     }),
     "test",
   );
@@ -73,9 +73,9 @@ const until = async (cond: () => boolean, ms = 40_000) => {
 };
 
 describe("whole app", () => {
-  it("answers the owner on Telegram using the agent and a pack, and keeps the secret away from the model", async () => {
+  it("answers the owner on Telegram using the agent and a connector, and keeps the secret away from the model", async () => {
     claude = await startFakeMessagesApi([
-      { toolUse: { name: "mcp__nas__pack_read", input: { pack: "notes", op: "get_note", params: { id: 7 } } } },
+      { toolUse: { name: "mcp__nas__connector_read", input: { connector: "notes", op: "get_note", params: { id: 7 } } } },
       { text: "Note 7 is Groceries." },
     ]);
     app = await createApp({
@@ -118,18 +118,18 @@ describe("whole app", () => {
     expect(claude.turnRequests()).toHaveLength(0);
   }, 90_000);
 
-  it("refuses to start with the same pack installed twice, or an internet pack over plain http", async () => {
+  it("refuses to start with the same connector installed twice, or an internet connector over plain http", async () => {
     const base = config();
-    const entry = base.packs[0]!;
-    await expect(createApp({ config: { ...base, packs: [entry, entry] }, telegramToken: "1:t", claudeEnv: {}, log: () => {} })).rejects.toThrow(/twice/);
+    const entry = base.connectors[0]!;
+    await expect(createApp({ config: { ...base, connectors: [entry, entry] }, telegramToken: "1:t", claudeEnv: {}, log: () => {} })).rejects.toThrow(/twice/);
     await expect(
-      createApp({ config: { ...base, packs: [{ ...entry, network: "internet", baseUrl: "http://example.com" }] }, telegramToken: "1:t", claudeEnv: {}, log: () => {} }),
+      createApp({ config: { ...base, connectors: [{ ...entry, network: "internet", baseUrl: "http://example.com" }] }, telegramToken: "1:t", claudeEnv: {}, log: () => {} }),
     ).rejects.toThrow(/https/);
   });
 
-  it("changes something only after the owner confirms: proposal, readback, yes, executed", async () => {
+  it("changes something only after the owner confirms: proposal, confirmationText, yes, executed", async () => {
     claude = await startFakeMessagesApi([
-      { toolUse: { name: "mcp__nas__pack_propose", input: { pack: "notes", op: "create_note", params: { title: "Milk", colorId: 2 } } } },
+      { toolUse: { name: "mcp__nas__connector_propose", input: { connector: "notes", op: "create_note", params: { title: "Milk", colorId: 2 } } } },
       { text: "I prepared the note." },
       { text: "Anything else?" },
     ]);
@@ -253,11 +253,11 @@ describe("whole app", () => {
     }, 90_000);
   });
 
-  it("lists the installed packs with /packs", async () => {
+  it("lists the installed connectors with /connectors", async () => {
     claude = await startFakeMessagesApi([]);
     app = await createApp({ config: config(), telegramToken: "123:test", telegramApiRoot: telegram.apiRoot, claudeEnv: { ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: "test-key", DISABLE_TELEMETRY: "1", CLAUDE_CONFIG_DIR: "", DISABLE_AUTOUPDATER: "1" }, secrets: { notes: { apiKey: "sk-notes-secret-0001" } }, log: () => {} });
     await app.start();
-    telegram.push(FakeTelegram.message(OWNER, OWNER, "/packs"));
+    telegram.push(FakeTelegram.message(OWNER, OWNER, "/connectors"));
     await until(() => telegram.sent.length >= 1);
     expect(telegram.sent[0]?.text).toMatch(/^- notes: .* \(\d+ reads, \d+ changes that need your OK\)$/);
   }, 90_000);

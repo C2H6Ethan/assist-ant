@@ -6,12 +6,12 @@ import { MIN_SECRET_LENGTH } from "./scrub.ts";
 const SAFE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 
 export interface SecretStore {
-  get(pack: string, name: string): string | undefined;
-  set(pack: string, name: string, value: string): void;
-  remove(pack: string, name: string): void;
-  removePack(pack: string): void;
-  /** The last four characters, for the panel ("ends in 5678"). Never the whole value. */
-  hint(pack: string, name: string): string | undefined;
+  get(connector: string, name: string): string | undefined;
+  set(connector: string, name: string, value: string): void;
+  remove(connector: string, name: string): void;
+  removeConnector(connector: string): void;
+  /** The last four characters, for the dashboard ("ends in 5678"). Never the whole value. */
+  hint(connector: string, name: string): string | undefined;
   /** Every stored value, so other output can be scrubbed. Never shown. */
   allValues(): string[];
 }
@@ -21,9 +21,9 @@ export function createFileSecretStore(dir: string): SecretStore {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
 
-  const fileFor = (pack: string, name: string): string => {
-    if (!SAFE_NAME.test(pack) || !SAFE_NAME.test(name)) throw new Error("invalid pack or secret name");
-    return join(dir, `${pack}.${name}`);
+  const fileFor = (connector: string, name: string): string => {
+    if (!SAFE_NAME.test(connector) || !SAFE_NAME.test(name)) throw new Error("invalid connector or secret name");
+    return join(dir, `${connector}.${name}`);
   };
   const read = (path: string): string | undefined => {
     try {
@@ -34,22 +34,22 @@ export function createFileSecretStore(dir: string): SecretStore {
   };
 
   return {
-    get: (pack, name) => read(fileFor(pack, name)),
-    set(pack, name, value) {
-      const path = fileFor(pack, name);
+    get: (connector, name) => read(fileFor(connector, name)),
+    set(connector, name, value) {
+      const path = fileFor(connector, name);
       if (value.length < MIN_SECRET_LENGTH) throw new Error(`a secret must be at least ${MIN_SECRET_LENGTH} characters`);
       const temp = `${path}.${randomUUID()}.tmp`;
       writeFileSync(temp, value, { mode: 0o600 });
       chmodSync(temp, 0o600);
       renameSync(temp, path);
     },
-    remove: (pack, name) => rmSync(fileFor(pack, name), { force: true }),
-    removePack(pack) {
-      if (!SAFE_NAME.test(pack)) throw new Error("invalid pack name");
-      for (const file of readdirSync(dir)) if (file.startsWith(`${pack}.`)) rmSync(join(dir, file), { force: true });
+    remove: (connector, name) => rmSync(fileFor(connector, name), { force: true }),
+    removeConnector(connector) {
+      if (!SAFE_NAME.test(connector)) throw new Error("invalid connector name");
+      for (const file of readdirSync(dir)) if (file.startsWith(`${connector}.`)) rmSync(join(dir, file), { force: true });
     },
-    hint(pack, name) {
-      const value = read(fileFor(pack, name));
+    hint(connector, name) {
+      const value = read(fileFor(connector, name));
       return value === undefined ? undefined : `…${value.slice(-4)}`;
     },
     allValues: () =>

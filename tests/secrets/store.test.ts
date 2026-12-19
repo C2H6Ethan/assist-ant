@@ -17,7 +17,7 @@ describe("file secret store", () => {
     expect(createFileSecretStore(freshDir()).get("notes", "apiKey")).toBeUndefined();
   });
 
-  it("keeps secrets per pack", () => {
+  it("keeps secrets per connector", () => {
     const store = createFileSecretStore(freshDir());
     store.set("notes", "apiKey", "value-one-111");
     store.set("calendar", "apiKey", "value-two-222");
@@ -41,12 +41,12 @@ describe("file secret store", () => {
     expect(store.get("notes", "apiKey")).toBeUndefined();
   });
 
-  it("removes every secret of a pack when the pack is removed", () => {
+  it("removes every secret of a connector when the connector is removed", () => {
     const store = createFileSecretStore(freshDir());
     store.set("notes", "apiKey", "value-aaaaaa");
     store.set("notes", "other", "value-bbbbbb");
     store.set("calendar", "apiKey", "value-cccccc");
-    store.removePack("notes");
+    store.removeConnector("notes");
     expect([store.get("notes", "apiKey"), store.get("notes", "other"), store.get("calendar", "apiKey")]).toEqual([undefined, undefined, "value-cccccc"]);
   });
 
@@ -59,7 +59,7 @@ describe("file secret store", () => {
     expect(() => store.get("notes", "a/b")).toThrow();
   });
 
-  it("shows only the last four characters as a hint for the panel", () => {
+  it("shows only the last four characters as a hint for the dashboard", () => {
     const store = createFileSecretStore(freshDir());
     store.set("notes", "apiKey", "sk-abc-12345678");
     expect(store.hint("notes", "apiKey")).toBe("…5678");

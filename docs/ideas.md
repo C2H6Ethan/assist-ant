@@ -3,7 +3,7 @@
 Add to this list whenever something good comes up. Nothing here is promised.
 
 - **Other model providers.** For now Anthropic only (Console API key or a `setup-token` subscription token). Others could follow behind the same agent runner interface, if the safety tests pass the same way.
-- **Create a quality profile.** A write kind for when no profile fits ("no profile allows 720p, create one?"), with a readback of the allowed qualities. Today the assistant asks instead.
+- **Create a quality profile.** A write kind for when no profile fits ("no profile allows 720p, create one?"), with a confirmation of the allowed qualities. Today the assistant asks instead.
 - **Questions from MCP servers.** When tier 3 MCP containers exist, servers that ask questions back could route them to the owner through the SDK's elicitation callback (not checked yet).
 - **Tool search.** Turn it on for the home profile once it has more than about ten tools.
 - **Own wake word.** Train a custom name instead of "hey jarvis" or "okay nabu".
@@ -12,20 +12,20 @@ Add to this list whenever something good comes up. Nothing here is promised.
 - **More rooms.** A cheap satellite or a spare phone for another room (our own satellite program, ADR 0016).
 - **Long answers to the phone.** Speak a short summary and send the full menu or list to Telegram.
 - **Download finished messages.** Tell the owner when a show or movie finishes downloading, or when a download is stuck.
-- **More write actions for downloads.** Pause, resume or remove items in qBittorrent and SABnzbd, approve Seerr requests. Each one with a readback and a "yes".
+- **More write actions for downloads.** Pause, resume or remove items in qBittorrent and SABnzbd, approve Seerr requests. Each one with a confirmation and a "yes".
 - **Web answer to action, with the owner in between.** After a web task, offer "add this movie?" as a normal proposal built from the owner's own reply, never from page text.
 - **Skills for the web agent.** Authored how-tos for sites the owner uses often. Learned web skills stay out, since web text is never evidence.
 - **Remember past orders and what was watched.** Needs a clear source rule like owner facts have today.
 - **Usage report.** A weekly line with requests, plan usage and the slowest answers, added to the weekly digest.
 - **Self-update with a safe path.** Let the assistant update its own stack through a two-step restart that survives the core going down. Now a later milestone in the roadmap.
-- **Scheduled tasks (price watch).** "Tell me when this drops below 200 francs": a generic scheduler that runs a web task or a pack read on a schedule and notifies the owner when a condition is met. Not a pack. Caps on the number of jobs and on frequency; results go through the channel; no write without the normal confirmation. Planned for S14.
+- **Scheduled tasks (price watch).** "Tell me when this drops below 200 francs": a generic scheduler that runs a web task or a connector read on a schedule and notifies the owner when a condition is met. Not a connector. Caps on the number of jobs and on frequency; results go through the channel; no write without the normal confirmation. Planned for S14.
 - **OneDrive files.** Reach the owner's files for school projects without moving them to the NAS. The OneDrive is the owner's personal Microsoft account, not a school tenant, so the school consent block does not apply. Should work with a one-time personal app registration (a client ID) made by the owner, then the device-code flow or the rclone route. Untested. File content is untrusted text: read in its own restricted profile with no write tools.
-- **Calendar and mail packs.** Added later as packs when the engine supports them: needs an adapter for CalDAV XML and IMAP, or Google Calendar through a personal-mode OAuth project. Mail bodies would be untrusted fields. Not in the milestones.
-- **Passkey for tier 3.** A passkey check on the panel before installs and key changes.
+- **Calendar and mail connectors.** Added later as connectors when the engine supports them: needs an adapter for CalDAV XML and IMAP, or Google Calendar through a personal-mode OAuth project. Mail bodies would be untrusted fields. Not in the milestones.
+- **Passkey for tier 3.** A passkey check on the Dashboard before installs and key changes.
 - **Spoken PIN or random words.** Other tier 2 options if the action phrase proves too weak (ADR 0013).
-- **Home Assistant link to the panel.** A sidebar link in Home Assistant that opens the panel.
-- **Host control for more platforms.** launchctl, brew services and Windows services packs, only on demand (ADR 0015).
-- **Adapters with code.** A QuickJS WebAssembly sandbox for pack code, only if a real pack needs it (ADR 0017).
+- **Home Assistant link to the Dashboard.** A sidebar link in Home Assistant that opens the Dashboard.
+- **Host control for more platforms.** launchctl, brew services and Windows services connectors, only on demand (ADR 0015).
+- **Adapters with code.** A QuickJS WebAssembly sandbox for connector code, only if a real connector needs it (ADR 0017).
 - **Cast, Sonos, Bluetooth and HomePod outputs.** HomePod over AirPlay is experimental and output only (ADR 0016).
 - **Wake word on the Talk page.** Push-to-talk first; a wake word needs a local engine.
 - **Speech engine comparison.** Measure latency and action-phrase accuracy of browser, whisper.cpp and cloud engines.
@@ -35,13 +35,13 @@ Add to this list whenever something good comes up. Nothing here is promised.
 ## Done or moved into the design
 
 - ~~Long-term memory~~: now owner facts and skills (ADR 0009).
-- ~~Setup wizard~~: now a first-run setup chat in a later milestone, with the panel for keys (ADR 0012).
-- ~~Write operations defined in config~~: now packs (ADR 0011), installed by the owner on the panel instead of through git.
+- ~~Setup wizard~~: now a first-run setup chat in a later milestone, with the Dashboard for keys (ADR 0012).
+- ~~Write operations defined in config~~: now connectors (ADR 0011), installed by the owner on the Dashboard instead of through git.
 - ~~Pinned third-party MCP servers, read only~~: now trust tier 3 in a later milestone (ADR 0011).
 - ~~Yes and No buttons~~: now the Telegram button for strict mode (ADR 0013).
-- ~~Share authored skills~~: now skill text inside catalogue packs (ADR 0011).
+- ~~Share authored skills~~: now skill text inside catalogue connectors (ADR 0011).
 - ~~Notes by chat~~: replaced by owner facts, saved from the owner's own words without a confirmation (ADR 0009).
 - **Improvement proposals from measured evidence.** When the assistant sees, from code-measured facts (timings, exit codes, counts), that another existing tool or approach is faster or more reliable, it sends the owner a proposal with the numbers. New tools or scripts are only added after the owner approves, through git. Free text from tools, packages or web pages never counts as evidence.
 - **Payments.** Not planned for now. If ever added: a single-use or spending-limited virtual card kept in code only, never shown to the model, typed only on a checked shop domain after the owner's "yes" in Telegram, in its own tested slice. Until then the assistant sends the checkout link and the owner pays.
-- ~~**Pack gallery.** later.~~ Now required before the sibling uses the product (ADR 0012 amendment, S15): a page in the panel where the owner browses reviewed packs with a plain description, sees what each could read or change, and switches on the ones they want. Needs the signed catalogue.
+- ~~**Connector gallery.** later.~~ Now required before the sibling uses the product (ADR 0012 amendment, S15): a page in the Dashboard where the owner browses reviewed connectors with a plain description, sees what each could read or change, and switches on the ones they want. Needs the signed catalogue.
 - **Watches for anything on the web.** Beyond prices: stock, new episodes, changed notices, new listings. Same scheduler (S14), with the learned deterministic check to keep runs cheap.

@@ -40,14 +40,14 @@ export function createCore(deps: CoreDeps): Core {
   let generation = 0;
 
   const reply = (text: string) => deps.send({ kind: "reply", text });
-  let readbackFor: string | undefined; // the action whose readback was already sent
+  let confirmationTextFor: string | undefined; // the action whose confirmationText was already sent
 
   /** If the agent left an action waiting, say what it is, once. */
-  const sendReadbackIfNew = async (channel: Inbound["channel"]): Promise<boolean> => {
+  const sendConfirmationTextIfNew = async (channel: Inbound["channel"]): Promise<boolean> => {
     const action = deps.confirmation.current();
-    if (!action || action.id === readbackFor) return false;
-    readbackFor = action.id;
-    await deps.send({ kind: "readback", text: deps.confirmation.readback(originOf(channel), action.room) });
+    if (!action || action.id === confirmationTextFor) return false;
+    confirmationTextFor = action.id;
+    await deps.send({ kind: "confirmationText", text: deps.confirmation.confirmationText(originOf(channel), action.room) });
     return true;
   };
 
@@ -85,13 +85,13 @@ export function createCore(deps: CoreDeps): Core {
         return;
       }
       if (result.error || result.text.trim() === "") {
-        // A proposal made before the failure still gets its readback, or it would wait unseen.
-        if (!(await sendReadbackIfNew(channel))) await reply(failureMessage(result.error ?? ""));
+        // A proposal made before the failure still gets its confirmationText, or it would wait unseen.
+        if (!(await sendConfirmationTextIfNew(channel))) await reply(failureMessage(result.error ?? ""));
         return;
       }
       sessionId = result.sessionId;
-      // When the agent proposed something, the readback replaces its own closing text (design: one voice).
-      if (!(await sendReadbackIfNew(channel))) await reply(withNotices(result.text));
+      // When the agent proposed something, the confirmationText replaces its own closing text (design: one voice).
+      if (!(await sendConfirmationTextIfNew(channel))) await reply(withNotices(result.text));
     } catch {
       if (!controller.signal.aborted && queuedIn === generation) await reply("Something went wrong while answering. Please try again.");
     } finally {
@@ -109,7 +109,7 @@ export function createCore(deps: CoreDeps): Core {
         text,
         at: (deps.now ?? Date.now)(),
         ...(msg.room ? { room: msg.room } : {}),
-        ...(msg.readbackEndedAt !== undefined ? { readbackEndedAt: msg.readbackEndedAt } : {}),
+        ...(msg.confirmationEndedAt !== undefined ? { confirmationEndedAt: msg.confirmationEndedAt } : {}),
       });
       if (outcome.handled) {
         if (outcome.reply) await reply(outcome.reply);
@@ -140,7 +140,7 @@ export function createCore(deps: CoreDeps): Core {
         return;
       }
       if (looksLikeSecret(text)) {
-        await reply("That looks like a password or key. I did not read it. Add secrets on the panel instead.");
+        await reply("That looks like a password or key. I did not read it. Add secrets on the dashboard instead.");
         return;
       }
       if (pending >= 1 + MAX_WAITING) {

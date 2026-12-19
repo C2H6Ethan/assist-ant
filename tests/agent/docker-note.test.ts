@@ -2,12 +2,12 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createSession, packProposeTool } from "../../src/agent/tools.ts";
+import { createSession, connectorProposeTool } from "../../src/agent/tools.ts";
 import { homeSystemPrompt } from "../../src/agent/prompt.ts";
 import { createAuditLog } from "../../src/audit/log.ts";
 import { createConfirmation } from "../../src/confirm/confirmation.ts";
-import { createPackEngine } from "../../src/packs/engine.ts";
-import { parseManifest } from "../../src/packs/manifest.ts";
+import { createConnectorEngine } from "../../src/connectors/engine.ts";
+import { parseManifest } from "../../src/connectors/manifest.ts";
 
 const manifest = (() => {
   const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "catalogue", "docker.json"), "utf8")));
@@ -17,7 +17,7 @@ const manifest = (() => {
 
 function rig() {
   const confirmation = createConfirmation({ now: Date.now, newId: () => "a1", executor: { run: async () => ({ ok: true, message: "" }) } });
-  const engine = createPackEngine({
+  const engine = createConnectorEngine({
     installs: [{ manifest, baseUrl: "http://172.28.0.2:8080", network: "lan", allowedAddresses: ["172.28.0.2"] }],
     secrets: { get: () => "r".repeat(32), allValues: () => ["r".repeat(32)] },
     resolve: async () => ["172.28.0.2"],
@@ -27,7 +27,7 @@ function rig() {
       body: JSON.stringify([{ name: "sonarr", assistant: false }, { name: "tailscale", assistant: false }]),
     }),
   });
-  const tool = packProposeTool({
+  const tool = connectorProposeTool({
     engine,
     session: createSession(),
     audit: createAuditLog(join(mkdtempSync(join(tmpdir(), "audit-")), "a.jsonl")),
@@ -40,21 +40,21 @@ function rig() {
 describe("restarting a container that matters (S6 manual check, automated)", () => {
   it("a plain restart is tier 1: spoken yes", async () => {
     const { tool, confirmation } = rig();
-    await tool.handler({ pack: "docker", op: "restart_container", params: { name: "sonarr" } });
+    await tool.handler({ connector: "docker", op: "restart_container", params: { name: "sonarr" } });
     expect(confirmation.current()).toMatchObject({ tier: 1 });
-    expect(confirmation.readback("voice", "kitchen")).toBe("I will restart the container sonarr.\nShall I?");
+    expect(confirmation.confirmationText("voice", "kitchen")).toBe("I will restart the container sonarr.\nShall I?");
   });
 
   it("with the model's impact note about Tailscale it becomes tier 2, shows the note on its own line, and needs 'do it'", async () => {
     const { tool, confirmation } = rig();
     await tool.handler({
-      pack: "docker",
+      connector: "docker",
       op: "restart_container",
       params: { name: "tailscale" },
       impactNote: "Tailscale is your remote access; you may lose the connection to the NAS for a minute.",
     });
     expect(confirmation.current()).toMatchObject({ tier: 2, phrase: "do it" });
-    expect(confirmation.readback("voice", "kitchen")).toBe(
+    expect(confirmation.confirmationText("voice", "kitchen")).toBe(
       "I will restart the container tailscale.\nNote from the assistant: Tailscale is your remote access; you may lose the connection to the NAS for a minute.\nSay 'do it' to confirm.",
     );
   });

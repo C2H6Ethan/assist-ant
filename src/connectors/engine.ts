@@ -2,13 +2,13 @@ import { capResult } from "../tools/cap.ts";
 import { secretForms } from "../secrets/scrub.ts";
 import type { PhraseKind } from "../confirm/phrases.ts";
 import { paramList, validateParams } from "./params.ts";
-import { sendRequest, type PackEngineDeps } from "./request.ts";
+import { sendRequest, type ConnectorEngineDeps } from "./request.ts";
 import { atPath, keepFields, limitUntrusted, sanitize } from "./shape.ts";
 
-export type { HttpClient, HttpRequest, HttpResponse, Install, PackEngineDeps, Resolver, SecretReader } from "./request.ts";
+export type { HttpClient, HttpRequest, HttpResponse, Install, ConnectorEngineDeps, Resolver, SecretReader } from "./request.ts";
 
 export interface ReadCall {
-  pack: string;
+  connector: string;
   op: string;
   params: Record<string, unknown>;
 }
@@ -17,12 +17,12 @@ export type ReadResult =
   | { ok: false; error: string };
 
 export interface PreparedWrite {
-  /** "pack.operation", the kind of the pending action. */
+  /** "connector.operation", the kind of the pending action. */
   kind: string;
-  pack: string;
+  connector: string;
   op: string;
   params: Record<string, unknown>;
-  /** Values taken from the service for the request body and the readback. */
+  /** Values taken from the service for the request body and the confirmationText. */
   fills: Record<string, string>;
   /** What will happen, built from the manifest template and live data. Completes "I will ...". */
   summary: string;
@@ -34,18 +34,18 @@ export interface PreparedWrite {
 }
 export type PrepareResult = { ok: true; prepared: PreparedWrite } | { ok: false; error: string; tainted?: boolean };
 
-export interface PackEngine {
+export interface ConnectorEngine {
   read(call: ReadCall): Promise<ReadResult>;
   /** One line per read operation, for the system prompt. */
   index(): string[];
   /** One line per write operation, for the system prompt. */
   writeIndex(): string[];
-  /** Check a write against live data and build its readback. Reads only; changes nothing. */
+  /** Check a write against live data and build its confirmationText. Reads only; changes nothing. */
   prepareWrite(call: ReadCall): Promise<PrepareResult>;
 }
 
 export interface WriteCall {
-  pack: string;
+  connector: string;
   op: string;
   params: Record<string, unknown>;
   fills?: Record<string, string>;
@@ -53,14 +53,14 @@ export interface WriteCall {
 export type WriteResult = { ok: true } | { ok: false; error: string };
 
 /** Sends confirmed writes. Only the executor holds this (ADR 0003). */
-export interface PackWriter {
+export interface ConnectorWriter {
   execute(call: WriteCall): Promise<WriteResult>;
 }
 
 const READBACK_VALUE_LIMIT = 80;
 const RESULT_LIMIT_BYTES = 8192;
 
-const findInstall = (deps: PackEngineDeps, pack: string) => deps.installs.find((i) => i.manifest.id === pack);
+const findInstall = (deps: ConnectorEngineDeps, connector: string) => deps.installs.find((i) => i.manifest.id === connector);
 
 /** A value at a dot path, looking inside the first element when given a list. */
 function valueAt(value: unknown, path: string): unknown {
@@ -79,13 +79,13 @@ function matchesFilter(item: unknown, filter: { field: string; prefixes: string[
   return typeof value === "string" && filter.prefixes.some((prefix) => value.startsWith(prefix));
 }
 
-export function createPackEngine(deps: PackEngineDeps): PackEngine {
+export function createConnectorEngine(deps: ConnectorEngineDeps): ConnectorEngine {
   let evidenceCounter = 0;
 
   const read = async (call: ReadCall): Promise<ReadResult> => {
-    const install = findInstall(deps, call.pack);
+    const install = findInstall(deps, call.connector);
     const op = install?.manifest.reads.find((r) => r.id === call.op);
-    if (!install || !op) return { ok: false, error: `unknown operation ${call.pack}.${call.op}` };
+    if (!install || !op) return { ok: false, error: `unknown operation ${call.connector}.${call.op}` };
 
     const checked = validateParams(op.params, call.params);
     if (!checked.ok) return { ok: false, error: checked.error };
@@ -124,9 +124,9 @@ export function createPackEngine(deps: PackEngineDeps): PackEngine {
       ),
 
     async prepareWrite(call) {
-      const install = findInstall(deps, call.pack);
+      const install = findInstall(deps, call.connector);
       const op = install?.manifest.writes.find((w) => w.id === call.op);
-      if (!install || !op) return { ok: false, error: `unknown write operation ${call.pack}.${call.op}` };
+      if (!install || !op) return { ok: false, error: `unknown write operation ${call.connector}.${call.op}` };
       const checked = validateParams(op.params, call.params);
       if (!checked.ok) return { ok: false, error: checked.error };
 
@@ -139,7 +139,7 @@ export function createPackEngine(deps: PackEngineDeps): PackEngine {
           const only = /^\{([^}]+)\}$/.exec(template);
           lookupParams[key] = only?.[1] !== undefined ? checked.values[only[1]] : template.replace(/\{([^}]+)\}/g, (_, k: string) => String(checked.values[k]));
         }
-        const result = await read({ pack: call.pack, op: check.read, params: lookupParams });
+        const result = await read({ connector: call.connector, op: check.read, params: lookupParams });
         if (!result.ok) return { ok: false, error: `could not check ${op.id}: ${result.error}`, tainted };
         if (result.tainted) tainted = true;
         const items = Array.isArray(result.data) ? result.data : [result.data];
@@ -163,7 +163,7 @@ export function createPackEngine(deps: PackEngineDeps): PackEngine {
         const line = value.replace(/[\p{C}\s]+/gu, " ").trim();
         return line.length > READBACK_VALUE_LIMIT ? `${line.slice(0, READBACK_VALUE_LIMIT)}...` : line;
       };
-      const summary = op.readback.replace(/\{([^}]+)\}/g, (_, ph: string) => {
+      const summary = op.confirmationText.replace(/\{([^}]+)\}/g, (_, ph: string) => {
         const [base = "", suffix] = ph.split(".");
         if (suffix === "label") return plain(labels[base] ?? "");
         return plain(fills[base] ?? String(checked.values[base] ?? ""));
@@ -171,8 +171,8 @@ export function createPackEngine(deps: PackEngineDeps): PackEngine {
       return {
         ok: true,
         prepared: {
-          kind: `${call.pack}.${op.id}`,
-          pack: call.pack,
+          kind: `${call.connector}.${op.id}`,
+          connector: call.connector,
           op: op.id,
           params: call.params,
           fills,
@@ -187,12 +187,12 @@ export function createPackEngine(deps: PackEngineDeps): PackEngine {
   };
 }
 
-export function createPackWriter(deps: PackEngineDeps): PackWriter {
+export function createConnectorWriter(deps: ConnectorEngineDeps): ConnectorWriter {
   return {
     async execute(call) {
-      const install = findInstall(deps, call.pack);
+      const install = findInstall(deps, call.connector);
       const op = install?.manifest.writes.find((w) => w.id === call.op);
-      if (!install || !op) return { ok: false, error: `unknown write operation ${call.pack}.${call.op}` };
+      if (!install || !op) return { ok: false, error: `unknown write operation ${call.connector}.${call.op}` };
       const checked = validateParams(op.params, call.params);
       if (!checked.ok) return { ok: false, error: checked.error };
 

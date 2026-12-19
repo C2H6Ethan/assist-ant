@@ -3,11 +3,11 @@ import type { Config } from "../config/schema.ts";
 import { parseManifest } from "./manifest.ts";
 import type { Install } from "./engine.ts";
 
-/** Reads the manifest of every configured pack and refuses an invalid, duplicated or unsafe install. */
-export function loadInstalls(entries: Config["packs"]): Install[] {
+/** Reads the manifest of every configured connector and refuses an invalid, duplicated or unsafe install. */
+export function loadInstalls(entries: Config["connectors"]): Install[] {
   const installs: Install[] = entries.map((entry) => {
     const parsed = parseManifest(JSON.parse(readFileSync(entry.manifestPath, "utf8")));
-    if (!parsed.ok) throw new Error(`pack ${entry.manifestPath} is invalid: ${parsed.errors.join("; ")}`);
+    if (!parsed.ok) throw new Error(`connector ${entry.manifestPath} is invalid: ${parsed.errors.join("; ")}`);
     return {
       manifest: parsed.manifest,
       baseUrl: entry.baseUrl,
@@ -18,10 +18,10 @@ export function loadInstalls(entries: Config["packs"]): Install[] {
   });
   const ids = new Set<string>();
   for (const install of installs) {
-    if (ids.has(install.manifest.id)) throw new Error(`pack "${install.manifest.id}" is installed twice`);
+    if (ids.has(install.manifest.id)) throw new Error(`connector "${install.manifest.id}" is installed twice`);
     ids.add(install.manifest.id);
     if (install.network === "internet" && !install.baseUrl.startsWith("https://")) {
-      throw new Error(`pack "${install.manifest.id}" is on the internet and must use https`);
+      throw new Error(`connector "${install.manifest.id}" is on the internet and must use https`);
     }
   }
   return installs;

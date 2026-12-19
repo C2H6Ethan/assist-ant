@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { createHttpClient } from "../../src/packs/net.ts";
+import { createHttpClient } from "../../src/connectors/net.ts";
 
 describe("createHttpClient", () => {
   let server: Server | undefined;

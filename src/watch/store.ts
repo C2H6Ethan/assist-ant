@@ -8,7 +8,7 @@ export type WatchState = "unknown" | "met" | "not_met" | "broken";
 
 export interface NewWatch {
   name: string;
-  target: { pack: string; op: string; params: Record<string, unknown> };
+  target: { connector: string; op: string; params: Record<string, unknown> };
   /** Dotted path into the read result, found once by the model and then checked by code. */
   path: string;
   condition: Condition;
@@ -60,7 +60,7 @@ export function checkWatch(w: NewWatch): string | undefined {
   const c = w.condition;
   if ((c.kind === "lt" || c.kind === "lte" || c.kind === "gt" || c.kind === "gte") && typeof c.value !== "number") return "this condition needs a number";
   if ((c.kind === "eq" || c.kind === "neq") && !["string", "number", "boolean"].includes(typeof c.value)) return "this condition needs a value";
-  if (!w.target.pack || !w.target.op) return "the watch needs a pack and a read operation";
+  if (!w.target.connector || !w.target.op) return "the watch needs a connector and a read operation";
   return undefined;
 }
 

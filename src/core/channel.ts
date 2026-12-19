@@ -5,12 +5,12 @@ export interface Inbound {
   receivedAt: number;
   /** Voice: the room the utterance came from. */
   room?: string;
-  /** Voice: when the last readback finished playing, including the measured output delay. */
-  readbackEndedAt?: number;
+  /** Voice: when the last confirmationText finished playing, including the measured output delay. */
+  confirmationEndedAt?: number;
 }
 
 export interface Outbound {
-  kind: "reply" | "detail" | "readback" | "status" | "digest";
+  kind: "reply" | "detail" | "confirmationText" | "status" | "digest";
   text: string;
 }
 

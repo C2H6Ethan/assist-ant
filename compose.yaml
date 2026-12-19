@@ -1,5 +1,5 @@
-# Core service only. Pack secrets (Sonarr key and so on) are stored with
-#   docker compose exec -T core node src/cli/set-secret.ts <pack> <name> < file
+# Core service only. Connector secrets (Sonarr key and so on) are stored with
+#   docker compose exec -T core node src/cli/set-secret.ts <connector> <name> < file
 # and live in the data folder. Host folders come from variables (set them in a .env
 # file next to this one, or in the shell); nothing about your NAS is hardcoded.
 #   CONFIG_DIR   folder with config.json
@@ -47,7 +47,7 @@ services:
         max-file: "3"
 
   # The Docker host-control runner (ADR 0005, 0007, 0015). It alone holds the Docker socket.
-  # Remove this service and the Docker pack disappears.
+  # Remove this service and the Docker connector disappears.
   runner:
     profiles: ["docker-host"] # start with: docker compose --profile docker-host up -d
     build:
@@ -78,7 +78,7 @@ services:
       - runner_secret
     networks:
       control:
-        ipv4_address: 172.28.0.2 # fixed, so the core can pin it as the only address this pack may reach
+        ipv4_address: 172.28.0.2 # fixed, so the core can pin it as the only address this connector may reach
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r=>process.exit(r.status===401?0:1),()=>process.exit(1))"]
       interval: 30s

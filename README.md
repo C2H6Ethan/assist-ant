@@ -28,7 +28,7 @@ A web page for setup: log in, connect Claude, turn on connectors, choose rooms a
 
 Built and tested: the Telegram channel used for development, connectors (including Sonarr, Radarr and Home Assistant examples), confirmations, memory, skills, nightly reflection and weekly digest, watches, backup and restore, usage. Not built yet: the Dashboard, voice, web browsing tasks, installers for Mac, Windows and Raspberry Pi. See `docs/status.md`.
 
-Start with `docs/design.md`, then `GLOSSARY.md`, `docs/adr/`, `docs/research.md`, `docs/ideas.md`. Decisions waiting for the owner are in `docs/open-decisions.md`; `docs/review/index.html` is a sheet to answer them in one place. Some documents still say "pack" for what users now see as "connector".
+Start with `docs/design.md`, then `GLOSSARY.md`, `docs/adr/`, `docs/research.md`, `docs/ideas.md`. Decisions waiting for the owner are in `docs/open-decisions.md`; `docs/review/index.html` is a sheet to answer them in one place.
 
 ## Development
 

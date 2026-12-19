@@ -1,6 +1,6 @@
 # assist-ant
 
-A voice and text assistant harness: the core knows nothing about specific apps; apps are packs. Safety is enforced in code, outside the agent loop.
+A voice and text assistant harness: the core knows nothing about specific apps; apps are connectors. Safety is enforced in code, outside the agent loop.
 
 ## Rules
 - Code slices: test first (`tdd` skill), small interfaces (`codebase-design` skill), `code-review` after each slice.
@@ -8,7 +8,7 @@ A voice and text assistant harness: the core knows nothing about specific apps; 
 - Never print, log or commit secrets. The Claude token lives in `~/.config/nas-assistant/token`; never read its contents.
 - Hardcode only safety limits. The model works things out from live data.
 - Every design decision goes in `docs/research.md` (with real sources) and, if hard to reverse, in an ADR.
-- Panel and Talk page: follow `docs/panel-design-brief.md`; get mockups approved before coding.
+- Dashboard and Talk page: follow `docs/Dashboard-design-brief.md`; get mockups approved before coding.
 - Keep answers to the owner short and plain; ask only for important decisions.
 
 ## Keeping docs small

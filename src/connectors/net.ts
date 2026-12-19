@@ -11,7 +11,7 @@ export interface HttpClientOptions {
 }
 
 /**
- * The real network adapter for the pack engine. It connects to the address the
+ * The real network adapter for the connector engine. It connects to the address the
  * engine already checked, so a second DNS lookup cannot change where it goes.
  * It follows no redirects.
  */

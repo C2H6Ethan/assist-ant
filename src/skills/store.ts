@@ -44,7 +44,7 @@ export interface SkillStoreOptions {
   learnedDir: string;
   /** Read-only skills written by the developer or the owner. Optional. */
   authoredDir?: string;
-  /** Names that belong to something else, such as installed packs. */
+  /** Names that belong to something else, such as installed connectors. */
   reservedNames?: () => string[];
   now?: () => number;
   /** Told after every successful save, delete or undo. */
@@ -159,7 +159,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
     save(skill) {
       const description = squash(skill.description).replace(/\p{C}/gu, "");
       if (!NAME.test(skill.name)) return { ok: false, error: "the name must be lowercase letters, digits and hyphens, at most 64 characters" };
-      if (taken(skill.name)) return { ok: false, error: "that name belongs to a pack or a skill written by hand; choose another" };
+      if (taken(skill.name)) return { ok: false, error: "that name belongs to a connector or a skill written by hand; choose another" };
       if (description === "" || description.length > MAX_DESCRIPTION) return { ok: false, error: `the description must be 1 to ${MAX_DESCRIPTION} characters` };
       if (skill.body.trim() === "") return { ok: false, error: "the skill is empty" };
       if (skill.body.length > MAX_LEARNED_BODY) return { ok: false, error: `a skill is at most ${MAX_LEARNED_BODY} characters` };

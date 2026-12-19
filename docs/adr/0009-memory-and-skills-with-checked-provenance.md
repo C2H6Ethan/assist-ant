@@ -24,10 +24,10 @@ The owner wants the assistant to remember facts about them (location, tastes, de
 - The skill format stays compatible with SKILL.md (`name`, `description`), so authored skills could move to the SDK feature later if it gains a safe mode.
 
 ## Amendment 2026-12-18 (third draft)
-- **Taint is general.** ~~A session that read an overview cannot write skills.~~ Superseded: any pack field declared untrusted (the arr overview is the first) taints the session, and a tainted session cannot write owner facts or skills. The refusal tells the owner to say it again in a new conversation.
-- **Evidence.** Structured fields of built-in and catalogue pack read operations count as evidence, like `arr_get` did. Data from generated packs never counts, and untrusted fields never count.
-- **Pack skill text.** A pack may carry skill text. It is loaded as an authored skill (read only) under the pack's name and removed with the pack. Built-in and catalogue skill text is reviewed; generated packs carry none.
-- **Facts by voice.** A satellite cannot tell who is speaking, so on the voice channel the owner quote proves only that the words were heard. Saving or forgetting a fact by voice is therefore a confirmation tier 1 action (a spoken yes, ADR 0013). On Telegram the silent save stays.
+- **Taint is general.** ~~A session that read an overview cannot write skills.~~ Superseded: any connector field declared untrusted (the arr overview is the first) taints the session, and a tainted session cannot write owner facts or skills. The refusal tells the owner to say it again in a new conversation.
+- **Evidence.** Structured fields of built-in and catalogue connector read operations count as evidence, like `arr_get` did. Data from generated connectors never counts, and untrusted fields never count.
+- **Connector skill text.** A connector may carry skill text. It is loaded as an authored skill (read only) under the connector's name and removed with the connector. Built-in and catalogue skill text is reviewed; generated connectors carry none.
+- **Facts by voice.** A satellite cannot tell who is speaking, so on the voice channel the owner quote proves only that the words were heard. Saving or forgetting a fact by voice is therefore a approval tier 1 action (a spoken yes, ADR 0013). On Telegram the silent save stays.
 
 ## Sources
 docs/research.md, D11, D15 and D18.

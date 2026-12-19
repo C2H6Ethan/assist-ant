@@ -253,7 +253,7 @@
           "intoBody": true
         }
       ],
-      "readback": "add the show {title} with quality {qualityProfileId.label} in {rootFolderPath.label} and search for it",
+      "confirmationText": "add the show {title} with quality {qualityProfileId.label} in {rootFolderPath.label} and search for it",
       "risk": 1
     },
     {
@@ -286,7 +286,7 @@
           "path": "title"
         }
       ],
-      "readback": "remove {title} from Sonarr but keep its files on disk",
+      "confirmationText": "remove {title} from Sonarr but keep its files on disk",
       "risk": 2,
       "destructive": true,
       "phraseKind": "delete"
@@ -321,7 +321,7 @@
           "path": "title"
         }
       ],
-      "readback": "remove {title} from Sonarr and delete its files from disk",
+      "confirmationText": "remove {title} from Sonarr and delete its files from disk",
       "risk": 2,
       "destructive": true,
       "phraseKind": "delete"

@@ -24,14 +24,14 @@ beforeEach(() => {
       },
     },
   });
-  // Most tests are about what happens after the owner has seen the readback, so it is shown 10 s before the proposal.
+  // Most tests are about what happens after the owner has seen the confirmationText, so it is shown 10 s before the proposal.
   confirmation = {
     ...rawConfirmation,
     propose(input) {
       const result = rawConfirmation.propose(input);
       if (result.ok) {
         now -= 10_000;
-        rawConfirmation.readback(input.origin === "telegram" ? "telegram" : "voice", input.room);
+        rawConfirmation.confirmationText(input.origin === "telegram" ? "telegram" : "voice", input.room);
         now += 10_000;
       }
       return result;
@@ -51,7 +51,7 @@ const add = (over: Partial<ProposalInput> = {}): ProposalInput => ({
 const del = (over: Partial<ProposalInput> = {}): ProposalInput =>
   add({ kind: "sonarr.delete_series", summary: "delete Severance and its 61 GB of files from disk", baseTier: 2, phraseKind: "delete", destructive: true, ...over });
 const tg = (text: string, at = now) => ({ channel: "telegram" as const, text, at });
-const voice = (text: string, over: Record<string, unknown> = {}) => ({ channel: "voice" as const, text, at: now, room: "kitchen", readbackEndedAt: now - 2000, ...over });
+const voice = (text: string, over: Record<string, unknown> = {}) => ({ channel: "voice" as const, text, at: now, room: "kitchen", confirmationEndedAt: now - 2000, ...over });
 
 describe("proposing", () => {
   it("stores one pending action and refuses a second while it waits", () => {
@@ -66,9 +66,9 @@ describe("proposing", () => {
     expect(ran).toHaveLength(0);
   });
 
-  it("builds the readback from the summary, with the reply instruction for the channel", () => {
+  it("builds the confirmationText from the summary, with the reply instruction for the channel", () => {
     confirmation.propose(add());
-    expect(confirmation.readback("telegram")).toBe("I will add Severance, 2022, to Sonarr in HD-720p.\nReply yes within 2 minutes.");
+    expect(confirmation.confirmationText("telegram")).toBe("I will add Severance, 2022, to Sonarr in HD-720p.\nReply yes within 2 minutes.");
   });
 });
 
@@ -156,26 +156,26 @@ describe("tiers", () => {
 
   it("cuts an impact note at 200 characters and shows it on its own labelled line", () => {
     confirmation.propose(add({ impactNote: "x".repeat(300) }));
-    const text = confirmation.readback("telegram");
+    const text = confirmation.confirmationText("telegram");
     const noteLine = text.split("\n").find((l) => l.startsWith("Note from the assistant:"))!;
     expect(noteLine.length).toBeLessThanOrEqual("Note from the assistant: ".length + 200);
     expect(text.split("\n")[0]).not.toContain("xxx");
   });
 
-  it("tier 3 can only be approved on the panel", async () => {
+  it("tier 3 can only be approved on the dashboard", async () => {
     confirmation.propose(add({ baseTier: 3 }));
-    expect(confirmation.readback("telegram")).toContain("panel");
+    expect(confirmation.confirmationText("telegram")).toContain("dashboard");
     await confirmation.respond(tg("yes"));
     expect(ran).toHaveLength(0);
     now += 1000;
-    const approved = await confirmation.approveOnPanel(confirmation.current()!.id);
+    const approved = await confirmation.approveOnDashboard(confirmation.current()!.id);
     expect(approved.handled).toBe(true);
     expect(ran).toHaveLength(1);
   });
 });
 
 describe("voice confirmation", () => {
-  it("tier 1: a spoken yes in the same room, after the readback ended, runs the action", async () => {
+  it("tier 1: a spoken yes in the same room, after the confirmationText ended, runs the action", async () => {
     confirmation.propose(add({ origin: "voice", room: "kitchen" }));
     now += 3000;
     expect((await confirmation.respond(voice("yes"))).handled).toBe(true);
@@ -189,17 +189,17 @@ describe("voice confirmation", () => {
     expect(confirmation.current()).toBeDefined();
   });
 
-  it("tier 1: a yes that arrives before the readback could have finished (the speaker hearing itself) does not count", async () => {
+  it("tier 1: a yes that arrives before the confirmationText could have finished (the speaker hearing itself) does not count", async () => {
     confirmation.propose(add({ origin: "voice", room: "kitchen" }));
-    await confirmation.respond(voice("yes", { readbackEndedAt: now + 5000 }));
-    await confirmation.respond(voice("yes", { readbackEndedAt: now - 100 })); // inside the quiet gap
+    await confirmation.respond(voice("yes", { confirmationEndedAt: now + 5000 }));
+    await confirmation.respond(voice("yes", { confirmationEndedAt: now - 100 })); // inside the quiet gap
     expect(ran).toHaveLength(0);
   });
 
-  it("tier 1: a yes more than 15 seconds after the readback is too late", async () => {
+  it("tier 1: a yes more than 15 seconds after the confirmationText is too late", async () => {
     confirmation.propose(add({ origin: "voice", room: "kitchen" }));
     now += 20_000;
-    await confirmation.respond(voice("yes", { readbackEndedAt: T0 }));
+    await confirmation.respond(voice("yes", { confirmationEndedAt: T0 }));
     expect(ran).toHaveLength(0);
   });
 
@@ -223,13 +223,13 @@ describe("voice confirmation", () => {
   it("tier 2 gets 30 seconds", async () => {
     confirmation.propose(del({ origin: "voice", room: "kitchen" }));
     now += 25_000;
-    await confirmation.respond(voice("delete it", { readbackEndedAt: T0 }));
+    await confirmation.respond(voice("delete it", { confirmationEndedAt: T0 }));
     expect(ran).toHaveLength(1);
   });
 
   it("a tainted session's tier 1 write needs the phrase, and a yes cancels it (attack script)", async () => {
     confirmation.propose(add({ origin: "voice", room: "kitchen", tainted: true }));
-    expect(confirmation.readback("voice", "kitchen")).toContain("Say 'do it'");
+    expect(confirmation.confirmationText("voice", "kitchen")).toContain("Say 'do it'");
     await confirmation.respond(voice("yes"));
     expect(ran).toHaveLength(0);
     confirmation.propose(add({ origin: "voice", room: "kitchen", tainted: true }));
@@ -237,12 +237,12 @@ describe("voice confirmation", () => {
     expect(ran).toHaveLength(1);
   });
 
-  it("the tier 1 readback never contains 'yes'; no readback contains another kind's phrase", () => {
+  it("the tier 1 confirmationText never contains 'yes'; no confirmationText contains another kind's phrase", () => {
     confirmation.propose(add({ origin: "voice", room: "kitchen" }));
-    expect(confirmation.readback("voice", "kitchen").toLowerCase()).not.toMatch(/\byes\b/);
+    expect(confirmation.confirmationText("voice", "kitchen").toLowerCase()).not.toMatch(/\byes\b/);
     confirmation.cancel("test");
     confirmation.propose(del({ origin: "voice", room: "kitchen" }));
-    const text = confirmation.readback("voice", "kitchen").toLowerCase();
+    const text = confirmation.confirmationText("voice", "kitchen").toLowerCase();
     expect(text).toContain("delete it");
     for (const other of ["update it", "restart all", "share it", "do it"]) expect(text).not.toContain(other);
   });
@@ -254,25 +254,25 @@ describe("voice confirmation", () => {
 });
 
 describe("strict mode", () => {
-  it("sends tier 2 to the panel: neither yes nor the phrase confirms", async () => {
+  it("sends tier 2 to the dashboard: neither yes nor the phrase confirms", async () => {
     confirmation.setStrictMode(true);
     confirmation.propose(del({ origin: "voice", room: "kitchen" }));
-    expect(confirmation.readback("voice", "kitchen")).toContain("panel");
+    expect(confirmation.confirmationText("voice", "kitchen")).toContain("dashboard");
     await confirmation.respond(voice("delete it"));
     expect(ran).toHaveLength(0);
-    await confirmation.approveOnPanel(confirmation.current()!.id);
+    await confirmation.approveOnDashboard(confirmation.current()!.id);
     expect(ran).toHaveLength(1);
   });
 });
 
-describe("panel", () => {
+describe("dashboard", () => {
   it("can deny, and an old id cannot be used to run something else", async () => {
     confirmation.propose(add({ baseTier: 3 }));
     const id = confirmation.current()!.id;
-    await confirmation.denyOnPanel(id);
+    await confirmation.denyOnDashboard(id);
     expect(confirmation.current()).toBeUndefined();
     confirmation.propose(add({ kind: "second", baseTier: 3 }));
-    expect((await confirmation.approveOnPanel(id)).handled).toBe(false);
+    expect((await confirmation.approveOnDashboard(id)).handled).toBe(false);
     expect(ran).toHaveLength(0);
   });
 
@@ -280,18 +280,18 @@ describe("panel", () => {
     confirmation.propose(add({ baseTier: 3 }));
     const id = confirmation.current()!.id;
     now += 11 * 60_000;
-    expect((await confirmation.approveOnPanel(id)).handled).toBe(false);
+    expect((await confirmation.approveOnDashboard(id)).handled).toBe(false);
     expect(ran).toHaveLength(0);
   });
 });
 
-describe("before the readback was shown (review of S5)", () => {
-  it("a yes does nothing and is not consumed, until the readback went out", async () => {
+describe("before the confirmationText was shown (review of S5)", () => {
+  it("a yes does nothing and is not consumed, until the confirmationText went out", async () => {
     rawConfirmation.propose(add());
     expect(await rawConfirmation.respond(tg("yes"))).toEqual({ handled: false });
     expect(ran).toEqual([]);
     expect(rawConfirmation.current()).toBeDefined();
-    rawConfirmation.readback("telegram");
+    rawConfirmation.confirmationText("telegram");
     expect(await rawConfirmation.respond(tg("yes"))).toMatchObject({ handled: true });
     expect(ran).toHaveLength(1);
   });
@@ -304,9 +304,9 @@ describe("before the readback was shown (review of S5)", () => {
     }
   });
 
-  it("voice: with no measured end of the readback, a quick yes is taken as the speaker hearing itself", async () => {
+  it("voice: with no measured end of the confirmationText, a quick yes is taken as the speaker hearing itself", async () => {
     rawConfirmation.propose(add({ origin: "voice", room: "kitchen" }));
-    rawConfirmation.readback("voice", "kitchen");
+    rawConfirmation.confirmationText("voice", "kitchen");
     now += 1000;
     const out = await rawConfirmation.respond({ channel: "voice", text: "yes", at: now, room: "kitchen" });
     expect(out).toEqual({ handled: true });

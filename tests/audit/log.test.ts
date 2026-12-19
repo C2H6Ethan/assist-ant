@@ -12,10 +12,10 @@ describe("audit log", () => {
   it("appends one JSON line per event with a time stamp", () => {
     const path = freshPath();
     const log = createAuditLog(path, { now: () => 1_700_000_000_000 });
-    log.record({ kind: "tool_call", tool: "pack_read", pack: "notes", op: "get_note", outcome: "ok" });
+    log.record({ kind: "tool_call", tool: "connector_read", connector: "notes", op: "get_note", outcome: "ok" });
     log.record({ kind: "tool_denied", tool: "Bash", outcome: "denied" });
     expect(lines(path)).toEqual([
-      { time: "2023-11-14T22:13:20.000Z", kind: "tool_call", tool: "pack_read", pack: "notes", op: "get_note", outcome: "ok" },
+      { time: "2023-11-14T22:13:20.000Z", kind: "tool_call", tool: "connector_read", connector: "notes", op: "get_note", outcome: "ok" },
       { time: "2023-11-14T22:13:20.000Z", kind: "tool_denied", tool: "Bash", outcome: "denied" },
     ]);
   });
@@ -29,7 +29,7 @@ describe("audit log", () => {
   it("blanks out secret values wherever they appear in an event", () => {
     const path = freshPath();
     const log = createAuditLog(path, { secrets: () => ["sk-abc-1234"] });
-    log.record({ kind: "tool_call", tool: "pack_read", outcome: "ok", detail: { params: { q: "key is sk-abc-1234" } } });
+    log.record({ kind: "tool_call", tool: "connector_read", outcome: "ok", detail: { params: { q: "key is sk-abc-1234" } } });
     expect(readFileSync(path, "utf8")).not.toContain("sk-abc-1234");
     expect(readFileSync(path, "utf8")).toContain("[redacted]");
   });
