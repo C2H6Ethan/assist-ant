@@ -41,6 +41,8 @@ export type ReadResult =
 
 export interface PackEngine {
   read(call: ReadCall): Promise<ReadResult>;
+  /** One line per read operation, for the system prompt. */
+  index(): string[];
 }
 
 export interface PackEngineDeps {
@@ -57,6 +59,15 @@ const SECRET_LOOKING_NAME = /key|password|passwd|secret|token|credential|authori
 export function createPackEngine(deps: PackEngineDeps): PackEngine {
   let evidenceCounter = 0;
   return {
+    index: () =>
+      deps.installs.flatMap(({ manifest }) =>
+        manifest.reads.map((op) => {
+          const params = Object.entries(op.params)
+            .map(([name, spec]) => `${name}: ${describe(spec)}${spec.required ? ", required" : ""}`)
+            .join("; ");
+          return `${manifest.id}.${op.id}(${params}) - ${op.description}`;
+        }),
+      ),
     async read(call) {
       const install = deps.installs.find((i) => i.manifest.id === call.pack);
       const op = install?.manifest.reads.find((r) => r.id === call.op);

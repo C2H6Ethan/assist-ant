@@ -169,4 +169,15 @@ describe("PackEngine.read", () => {
       expect(requests).toHaveLength(0);
     });
   });
+
+  describe("operation index", () => {
+    it("lists every read operation in one line, with its parameters and which are required", () => {
+      const { engine } = setup();
+      expect(engine.index()).toEqual([
+        "notes.get_note(id: integer, required) - Get one note by id",
+        "notes.search_notes(q: string, required; sort: one of new, old) - Search notes by text",
+        "notes.get_settings() - Get display settings",
+      ]);
+    });
+  });
 });
