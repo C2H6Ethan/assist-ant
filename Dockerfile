@@ -9,6 +9,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 COPY src ./src
+COPY catalogue ./catalogue
 COPY scripts/healthcheck.mjs ./scripts/healthcheck.mjs
 
 # The node image ships a non-root user "node" (uid 1000).

@@ -1,33 +1,34 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { createApp } from "./app.ts";
 import { loadConfig } from "./config/load.ts";
-import { TelegramChannel } from "./channels/telegram/channel.ts";
 
-// S0: load the config, then keep a heartbeat so the container health check
-// has something to read. No channel, agent or tools yet.
 const config = loadConfig();
 const heartbeatPath = process.env["HEARTBEAT_PATH"] ?? "/tmp/heartbeat";
 
 function beat(): void {
   writeFileSync(heartbeatPath, String(Date.now()));
 }
-
 beat();
 setInterval(beat, 30_000);
 console.log(`nas-assistant running (time zone ${config.timeZone})`);
 
-// S2: the Telegram development channel. It starts only when a token file is
-// given. Until the agent exists (S3), it answers with a fixed line.
-const tokenFile = process.env["TELEGRAM_TOKEN_FILE"];
-if (tokenFile) {
-  const telegram = new TelegramChannel({
-    token: readFileSync(tokenFile, "utf8").trim(),
-    ownerId: config.ownerTelegramId,
+/** Read a secret from a file whose path is in an environment variable. Never printed. */
+function secretFromFile(variable: string): string | undefined {
+  const path = process.env[variable];
+  return path ? readFileSync(path, "utf8").trim() : undefined;
+}
+
+const telegramToken = secretFromFile("TELEGRAM_TOKEN_FILE");
+const claudeToken = secretFromFile("CLAUDE_TOKEN_FILE");
+if (telegramToken && claudeToken) {
+  const app = await createApp({
+    config,
+    telegramToken,
+    claudeEnv: { CLAUDE_CODE_OAUTH_TOKEN: claudeToken },
   });
-  await telegram.start((msg) => {
-    console.log(`telegram: message from the owner (${msg.text.length} characters)`);
-    telegram
-      .send({ kind: "reply", text: "I received your message. The assistant is not connected yet." })
-      .catch(() => console.log("telegram: could not send a reply"));
-  });
+  await app.start();
   console.log("telegram channel started");
+  process.on("SIGTERM", () => void app.stop().then(() => process.exit(0)));
+} else {
+  console.log("TELEGRAM_TOKEN_FILE and CLAUDE_TOKEN_FILE are not both set: running without a channel");
 }

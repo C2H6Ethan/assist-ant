@@ -37,6 +37,14 @@ describe("core", () => {
     expect(sent.map((m) => m.text)).toContain("Started a new conversation.");
   });
 
+  it("tells the rest of the app when a new conversation starts", async () => {
+    const sent: Outbound[] = [];
+    let resets = 0;
+    const core = createCore({ runner: new ScriptedAgentRunner(), send: async (m) => void sent.push(m), onNewConversation: () => resets++ });
+    await core.handle(msg("/new"));
+    expect(resets).toBe(1);
+  });
+
   it("tells the owner when the agent fails, without details", async () => {
     const { core, sent } = build(new ScriptedAgentRunner(() => ({ text: "", sessionId: "s1", error: "401 token sk-ant-secret" })));
     await core.handle(msg("hi"));

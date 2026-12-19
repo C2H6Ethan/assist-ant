@@ -1,4 +1,6 @@
-# S0: core service only. Host folders come from variables (set them in a .env
+# Core service only. Pack secrets (Sonarr key and so on) are stored with
+#   docker compose exec -T core node src/cli/set-secret.ts <pack> <name> < file
+# and live in the data folder. Host folders come from variables (set them in a .env
 # file next to this one, or in the shell); nothing about your NAS is hardcoded.
 #   CONFIG_DIR   folder with config.json
 #   DATA_DIR     folder for facts, skills and logs (writable by APP_UID)
@@ -15,19 +17,18 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    mem_limit: 512m # placeholder until S0 measures real use
+    mem_limit: 768m # measured (S1): agent about 230 MB plus the core about 90 MB; the browser runs elsewhere
     # No ports: the core only makes outbound connections.
     environment:
       CONFIG_PATH: /config/config.json
+      TELEGRAM_TOKEN_FILE: /run/secrets/telegram_token
+      CLAUDE_TOKEN_FILE: /run/secrets/claude_credential
     volumes:
       - ${CONFIG_DIR:?set CONFIG_DIR to the folder with config.json}:/config:ro
       - ${DATA_DIR:?set DATA_DIR to the data folder}:/data
     secrets:
       - telegram_token
       - claude_credential
-      - sonarr_key
-      - radarr_key
-      - runner_secret
     healthcheck:
       test: ["CMD", "node", "scripts/healthcheck.mjs"]
       interval: 30s
@@ -45,9 +46,3 @@ secrets:
     file: ${SECRETS_DIR:?set SECRETS_DIR to the secrets folder}/telegram_token
   claude_credential:
     file: ${SECRETS_DIR}/claude_credential
-  sonarr_key:
-    file: ${SECRETS_DIR}/sonarr_key
-  radarr_key:
-    file: ${SECRETS_DIR}/radarr_key
-  runner_secret:
-    file: ${SECRETS_DIR}/runner_secret

@@ -36,6 +36,18 @@ export const configSchema = z.strictObject({
     digestDay: z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]),
     digestTime: hhmm,
   }),
+  /** Installed packs: the manifest file, the one host it may call, and where that host is. */
+  packs: z
+    .array(
+      z.strictObject({
+        manifestPath: z.string().min(1),
+        baseUrl: url,
+        network: z.enum(["lan", "internet"]),
+        /** The addresses the owner confirmed for a "lan" pack. */
+        allowedAddresses: z.array(z.string().min(1)).optional(),
+      }),
+    )
+    .default([]),
   timeZone: z.string().min(1),
   claudeTokenIssued: z.iso.date().nullable(),
 });

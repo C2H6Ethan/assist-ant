@@ -5,6 +5,8 @@ import { looksLikeSecret } from "./secret-guard.ts";
 export interface CoreDeps {
   runner: AgentRunner;
   send(msg: Outbound): Promise<void>;
+  /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
+  onNewConversation?: () => void;
 }
 
 export interface Core {
@@ -61,6 +63,7 @@ export function createCore(deps: CoreDeps): Core {
       }
       if (text === "/new") {
         sessionId = undefined;
+        deps.onNewConversation?.();
         await reply("Started a new conversation.");
         return;
       }
