@@ -23,6 +23,7 @@ describe("TelegramChannel", () => {
 
   const until = async (cond: () => boolean) => {
     for (let i = 0; i < 100 && !cond(); i++) await new Promise((r) => setTimeout(r, 20));
+    if (!cond()) throw new Error("timed out waiting");
   };
 
   it("passes the owner's message to the core", async () => {
@@ -30,7 +31,7 @@ describe("TelegramChannel", () => {
     api.push(FakeTelegram.message(OWNER, OWNER, "update all containers"));
     await until(() => received.length > 0);
     expect(received).toEqual([
-      { channel: "telegram", text: "update all containers", receivedAt: 1_700_000_000_000 },
+      { channel: "telegram", text: "update all containers", receivedAt: expect.any(Number) },
     ]);
   });
 
@@ -60,5 +61,37 @@ describe("TelegramChannel", () => {
     expect(api.sent.length).toBe(2);
     expect(api.sent.every((m) => m.text.length <= 4096 && m.chat_id === OWNER)).toBe(true);
     expect(api.sent.map((m) => m.text).join("")).toBe(long);
+  });
+
+  it("keeps running when the core throws while handling a message", async () => {
+    const log: string[] = [];
+    await channel.stop();
+    channel = new TelegramChannel({ token: "123:test", ownerId: OWNER, apiRoot: api.apiRoot, log: (l) => log.push(l) });
+    let calls = 0;
+    await channel.start((m) => {
+      calls++;
+      if (calls === 1) throw new Error("boom with 123:test inside");
+      received.push(m);
+    });
+    api.push(FakeTelegram.message(OWNER, OWNER, "first"));
+    api.push(FakeTelegram.message(OWNER, OWNER, "second"));
+    await until(() => received.length > 0);
+    expect(received.map((m) => m.text)).toEqual(["second"]);
+    expect(log.join("\n")).not.toContain("123:test");
+  });
+
+  it("does not cut an emoji in half when splitting", async () => {
+    await channel.start(() => {});
+    const text = "😀".repeat(2049); // 4098 UTF-16 units, no line breaks
+    await channel.send({ kind: "detail", text });
+    expect(api.sent.map((m) => m.text).join("")).toBe(text);
+    expect(api.sent.every((m) => !/[\uD800-\uDBFF]$/.test(m.text) && !/^[\uDC00-\uDFFF]/.test(m.text))).toBe(true);
+  });
+
+  it("fails to start without putting the token in the error", async () => {
+    const dead = new TelegramChannel({ token: "123:secret-token", ownerId: OWNER, apiRoot: "http://127.0.0.1:1" });
+    const error = await dead.start(() => {}).catch((e: Error) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toContain("secret-token");
   });
 });

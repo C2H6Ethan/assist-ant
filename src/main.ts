@@ -25,7 +25,9 @@ if (tokenFile) {
   });
   await telegram.start((msg) => {
     console.log(`telegram: message from the owner (${msg.text.length} characters)`);
-    void telegram.send({ kind: "reply", text: "I received your message. The assistant is not connected yet." });
+    telegram
+      .send({ kind: "reply", text: "I received your message. The assistant is not connected yet." })
+      .catch(() => console.log("telegram: could not send a reply"));
   });
   console.log("telegram channel started");
 }

@@ -25,6 +25,8 @@ export class FakeTelegram {
             this.queue = [];
             json(batch);
           }, 50);
+        } else if (method === "getMe") {
+          json({ id: 1, is_bot: true, first_name: "assistant", username: "assistant_bot" });
         } else if (method === "sendMessage") {
           const p = JSON.parse(body) as { chat_id: number; text: string };
           this.sent.push({ chat_id: p.chat_id, text: p.text });
@@ -52,7 +54,7 @@ export class FakeTelegram {
     return {
       message: {
         message_id: 1,
-        date: 1_700_000_000,
+        date: Math.floor(Date.now() / 1000),
         chat: { id: chat, type: chatType, first_name: "X" },
         from: { id: from, is_bot: false, first_name: "X" },
         text,
