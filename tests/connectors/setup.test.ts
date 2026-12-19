@@ -102,6 +102,30 @@ describe("an app that is on", () => {
     expect(await setup.status("sonarr")).toEqual({ ok: true });
   });
 
+  it("asks the app once a minute at most, and again after a key change", async () => {
+    let asked = 0;
+    const { setup, secrets, clock } = await turnedOn(() => (asked++, json([])));
+    const before = asked;
+    await setup.status("sonarr");
+    await setup.status("sonarr");
+    expect(asked - before).toBe(1);
+    clock.now += 61_000;
+    await setup.status("sonarr");
+    expect(asked - before).toBe(2);
+    await setup.replaceKey("sonarr", KEY);
+    await setup.status("sonarr");
+    expect(secrets.get("sonarr", "apiKey")).toBe(KEY);
+    expect(asked - before).toBe(4); // the key check, then a fresh status
+  });
+
+  it("gives up on an app that never answers", async () => {
+    const hang = rig(() => json([]));
+    const slow = createConnectorSetup({ store: hang.store, secrets: hang.secrets, now: () => 1, deadlineMs: 20, http: () => new Promise(() => {}), resolve: async () => ["192.168.1.20"] });
+    hang.secrets.set("sonarr", "apiKey", KEY);
+    hang.store.add({ id: "sonarr", baseUrl: URL_OK, network: "lan", allowedAddresses: ["192.168.1.20"], enabled: true });
+    expect(await slow.status("sonarr")).toEqual({ ok: false, reason: "unreachable" });
+  });
+
   it("shows the key was refused when the app stops accepting it", async () => {
     const { secrets, setup } = await turnedOn();
     secrets.set("sonarr", "apiKey", "changed-key-0123456789abcdef");

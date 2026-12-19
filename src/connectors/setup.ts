@@ -38,9 +38,13 @@ export interface ConnectorSetupDeps {
   http: HttpClient;
   resolve: Resolver;
   now?: () => number;
+  /** How long one check may take in all. */
+  deadlineMs?: number;
 }
 
 const PENDING_MS = 10 * 60_000;
+const STATUS_MS = 60_000;
+const DEADLINE_MS = 8_000;
 interface Pending {
   baseUrl: string;
   key: string | undefined;
@@ -58,6 +62,8 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
   const { store, secrets } = deps;
   const now = deps.now ?? Date.now;
   const pending = new Map<string, Pending>();
+  const seen = new Map<string, { result: CheckResult; at: number }>();
+  const deadline = deps.deadlineMs ?? DEADLINE_MS;
   const isProtected = (id: string): boolean => store.records().some((r) => r.id === id && (r.fixed || r.enabled));
   const candidate = (id: string, name: string, key: string): SecretReader => ({ get: (c, n) => (c === id && n === name ? key : secrets.get(c, n)), allValues: () => [key] });
   const nameOf = (id: string): string => store.catalogue().find((c) => c.id === id)?.name ?? id;
@@ -120,7 +126,12 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
     async status(id) {
       const install = store.installs().find((i) => i.manifest.id === id);
       if (!install) return undefined;
-      return checkConnection({ secrets, http: deps.http, resolve: deps.resolve }, install);
+      const last = seen.get(id);
+      if (last && now() - last.at < STATUS_MS) return last.result;
+      const timeout = new Promise<CheckResult>((done) => setTimeout(() => done({ ok: false, reason: "unreachable" }), deadline).unref());
+      const result = await Promise.race([checkConnection({ secrets, http: deps.http, resolve: deps.resolve }, install), timeout]);
+      seen.set(id, { result, at: now() });
+      return result;
     },
 
     async replaceKey(id, key) {
@@ -134,12 +145,17 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
         return { ok: false, error: checked.reason === "key_refused" ? `${nameOf(id)} did not accept this key either. Copy it again, with nothing before or after it. The old key is still saved.` : refused.problem };
       }
       secrets.set(id, auth.secret, key);
+      seen.delete(id);
       return { ok: true };
     },
 
-    turnOff: (id) => store.setEnabled(id, false),
+    turnOff(id) {
+      seen.delete(id);
+      return store.setEnabled(id, false);
+    },
 
     remove(id) {
+      seen.delete(id);
       const done = store.remove(id);
       if (done.ok) secrets.removeConnector(id);
       return done;
