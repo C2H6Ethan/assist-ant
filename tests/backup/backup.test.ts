@@ -1,0 +1,76 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createBackup, restoreBackup } from "../../src/backup/backup.ts";
+
+let data: string;
+let out: string;
+const put = (rel: string, text: string) => {
+  const p = join(data, rel);
+  mkdirSync(join(p, ".."), { recursive: true });
+  writeFileSync(p, text);
+};
+
+beforeEach(() => {
+  data = mkdtempSync(join(tmpdir(), "bk-data-"));
+  out = join(mkdtempSync(join(tmpdir(), "bk-out-")), "backup.nasbackup");
+  put("facts.md", "- diet | sensitive | 2026-12-19 |  | vegetarian\n");
+  put("skills/learned/add-show.md", "---\nname: add-show\n---\nSteps\n");
+  put("watches.json", '{"watches":[]}');
+  put("secrets/sonarr/apiKey", "super-secret-key-value");
+  put("audit.jsonl", '{"kind":"start"}\n');
+  put("agent/cwd/session.jsonl", "model conversation");
+});
+
+describe("backup", () => {
+  it("contains the owner's notes, skills and watches and leaves secrets, audit log and agent sessions out", () => {
+    const result = createBackup(data, out, { now: () => Date.UTC(2026, 11, 19) });
+    expect(result.files.sort()).toEqual(["facts.md", "skills/learned/add-show.md", "watches.json"]);
+    expect(statSync(out).mode & 0o777).toBe(0o600);
+    const raw = readFileSync(out);
+    expect(raw.includes("super-secret-key-value")).toBe(false);
+  });
+
+  it("restores into a new folder with the same content", () => {
+    createBackup(data, out);
+    const target = mkdtempSync(join(tmpdir(), "bk-restore-"));
+    expect(restoreBackup(out, target)).toMatchObject({ ok: true });
+    expect(readFileSync(join(target, "facts.md"), "utf8")).toContain("vegetarian");
+    expect(readFileSync(join(target, "skills/learned/add-show.md"), "utf8")).toContain("Steps");
+    expect(existsSync(join(target, "secrets"))).toBe(false);
+  });
+
+  it("refuses to overwrite existing notes unless told to, and then keeps the old files aside", () => {
+    createBackup(data, out);
+    const target = mkdtempSync(join(tmpdir(), "bk-restore-"));
+    writeFileSync(join(target, "facts.md"), "- newer | sensitive | 2026-12-20 |  | different\n");
+    expect(restoreBackup(out, target).ok).toBe(false);
+    expect(readFileSync(join(target, "facts.md"), "utf8")).toContain("different");
+    expect(restoreBackup(out, target, { force: true })).toMatchObject({ ok: true });
+    expect(readFileSync(join(target, "facts.md"), "utf8")).toContain("vegetarian");
+    const aside = readdirSync(target).find((n) => n.startsWith("before-restore-"));
+    expect(aside).toBeDefined();
+    expect(readFileSync(join(target, aside!, "facts.md"), "utf8")).toContain("different");
+  });
+
+  it.each([
+    ["a path that climbs out", "../evil.txt"],
+    ["an absolute path", "/tmp/evil.txt"],
+    ["a secrets path", "secrets/sonarr/apiKey"],
+    ["an unknown file", "run.sh"],
+  ])("refuses a backup file holding %s", (_name, rel) => {
+    const bad = join(mkdtempSync(join(tmpdir(), "bk-bad-")), "bad.nasbackup");
+    writeFileSync(bad, gzipSync(JSON.stringify({ format: "nas-assistant-backup", version: 1, createdAt: "x", files: { [rel]: Buffer.from("x").toString("base64") } })));
+    const target = mkdtempSync(join(tmpdir(), "bk-restore-"));
+    expect(restoreBackup(bad, target).ok).toBe(false);
+    expect(readdirSync(target)).toEqual([]);
+  });
+
+  it("refuses a file that is not a backup", () => {
+    const junk = join(mkdtempSync(join(tmpdir(), "bk-bad-")), "junk");
+    writeFileSync(junk, "hello");
+    expect(restoreBackup(junk, mkdtempSync(join(tmpdir(), "bk-restore-"))).ok).toBe(false);
+  });
+});

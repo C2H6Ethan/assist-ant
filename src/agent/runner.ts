@@ -16,6 +16,8 @@ export interface ClaudeAgentRunnerOptions {
   /** The only tools the model gets, offered as one in-process tool server. */
   tools: ToolDefinition[];
   audit: AuditLog;
+  /** Told after every finished run, with the estimated cost the SDK reports. */
+  onUsage?: (use: { profile: string; costUsd: number }) => void;
   /** A folder the agent process may use for its own session files. */
   workDir: string;
   /** Tool names (without the server prefix) the deny hook lets through. Default: all of `tools`. A test uses this to check the hook. */
@@ -105,6 +107,7 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
         })) {
           if (msg.type === "result") {
             sessionId = msg.session_id;
+            options.onUsage?.({ profile: req.profile, costUsd: typeof msg.total_cost_usd === "number" ? msg.total_cost_usd : 0 });
             if (msg.subtype === "success" && !msg.is_error) text = msg.result;
             else error = msg.subtype === "success" ? "api_error" : msg.subtype; // an API error text is never shown to the owner
           }

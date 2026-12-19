@@ -17,6 +17,7 @@ import { createReflection } from "./reflect/reflection.ts";
 import { createWatchTools } from "./agent/watch-tools.ts";
 import { createWatchRunner } from "./watch/runner.ts";
 import { createWatchStore } from "./watch/store.ts";
+import { createUsageLog, describeUsage } from "./usage/usage.ts";
 import { createChangeLog } from "./digest/changes.ts";
 import { buildDigest } from "./digest/digest.ts";
 import { createDigestSender } from "./digest/sender.ts";
@@ -76,6 +77,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     maxLearned: config.limits.maxLearnedSkills,
   });
   const watches = createWatchStore(join(dataDir, "watches.json"));
+  const usage = createUsageLog(join(dataDir, "usage.json"));
   const dayLog = createDayLog(join(dataDir, "daylog.jsonl"));
   const undoLast = createUndoLast([facts, skills]);
   const packDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
@@ -107,6 +109,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     ],
     audit,
     workDir: join(dataDir, "agent"),
+    onUsage: usage.record,
     env: options.claudeEnv,
   });
 
@@ -140,6 +143,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     dailyRequestCap: config.limits.dailyRequestCap,
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
+      "/usage": () => describeUsage(usage.days(7), new Date().toLocaleDateString("sv"), config.limits.dailyRequestCap),
       "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${w.state}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
       "/digest": () => digest() || "Nothing changed this week.",
       "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",
@@ -156,6 +160,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     tools: reflection.tools,
     audit,
     workDir: join(dataDir, "agent-reflect"),
+    onUsage: usage.record,
     env: options.claudeEnv,
   });
   const nightly = createNightlyJob({
