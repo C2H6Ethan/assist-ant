@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { originOf } from "./core/channel.ts";
 import { homeSystemPrompt } from "./agent/prompt.ts";
 import { createClaudeAgentRunner } from "./agent/runner.ts";
 import { createSession, packProposeTool, packReadTool } from "./agent/tools.ts";
@@ -98,11 +99,10 @@ export async function createApp(options: AppOptions): Promise<App> {
     send: (msg) => telegram.send(msg),
     confirmation,
     onMessage: (msg) => {
-      context = { origin: msg.channel === "telegram" ? "telegram" : "voice", ...(msg.room ? { room: msg.room } : {}) };
+      context = { origin: originOf(msg.channel), ...(msg.room ? { room: msg.room } : {}) };
     },
     onNewConversation: () => {
       session.tainted = false;
-      confirmation.cancel("new conversation");
     },
   });
 

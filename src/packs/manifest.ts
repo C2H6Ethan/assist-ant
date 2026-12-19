@@ -138,19 +138,22 @@ function rulesSchemaCannotSay(m: Manifest): string[] {
   for (const op of m.reads) {
     if (seen.has(op.id)) errors.push(`reads.${op.id}: duplicate operation id`);
     seen.add(op.id);
-    if (op.path.split("/").some((segment) => segment === ".." || segment === ".")) {
-      errors.push(`reads.${op.id}: path must not contain "." or ".." segments`);
-    }
-    const placeholders = [...op.path.matchAll(/\{([^}]*)\}/g)].map((x) => x[1]);
-    const pathParams = Object.entries(op.params).filter(([, p]) => p.in === "path").map(([k]) => k);
-    for (const ph of placeholders) {
-      if (ph === undefined || !pathParams.includes(ph)) errors.push(`reads.${op.id}: {${ph}} has no path parameter`);
-    }
-    for (const key of pathParams) {
-      if (!placeholders.includes(key)) errors.push(`reads.${op.id}: path parameter "${key}" is not in the path`);
-    }
+    errors.push(...pathRules(`reads.${op.id}`, op.path, op.params));
   }
   errors.push(...writeRules(m));
+  return errors;
+}
+
+/** The rules for a path of a read or a write: no dot segments, and `{name}` matches the path parameters exactly. */
+function pathRules(where: string, path: string, params: Record<string, { in: string }>): string[] {
+  const errors: string[] = [];
+  if (path.split("/").some((segment) => segment === ".." || segment === ".")) {
+    errors.push(`${where}: path must not contain "." or ".." segments`);
+  }
+  const pathParams = Object.entries(params).filter(([, p]) => p.in === "path").map(([k]) => k);
+  const holders = placeholdersOf(path);
+  for (const ph of holders) if (!pathParams.includes(ph)) errors.push(`${where}: {${ph}} has no path parameter`);
+  for (const key of pathParams) if (!holders.includes(key)) errors.push(`${where}: path parameter "${key}" is not in the path`);
   return errors;
 }
 
@@ -171,12 +174,7 @@ function writeRules(m: Manifest): string[] {
     const where = `writes.${w.id}`;
     if (writeIds.has(w.id) || readIds.has(w.id)) errors.push(`${where}: duplicate operation id`);
     writeIds.add(w.id);
-    if (w.path.split("/").some((seg) => seg === ".." || seg === ".")) errors.push(`${where}: path must not contain "." or ".." segments`);
-
-    const pathParams = Object.entries(w.params).filter(([, p]) => p.in === "path").map(([k]) => k);
-    const holders = placeholdersOf(w.path);
-    for (const ph of holders) if (!pathParams.includes(ph)) errors.push(`${where}: {${ph}} has no path parameter`);
-    for (const key of pathParams) if (!holders.includes(key)) errors.push(`${where}: path parameter "${key}" is not in the path`);
+    errors.push(...pathRules(where, w.path, w.params));
 
     const paramNames = new Set(Object.keys(w.params).map((k) => k.toLowerCase()));
     for (const [kind, values] of Object.entries(w.fixed)) {

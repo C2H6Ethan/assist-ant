@@ -1,6 +1,6 @@
 import type { Confirmation } from "../confirm/confirmation.ts";
 import type { AgentRunner } from "./agent-runner.ts";
-import type { Inbound, Outbound } from "./channel.ts";
+import { originOf, type Inbound, type Outbound } from "./channel.ts";
 import { looksLikeSecret } from "./secret-guard.ts";
 
 export interface CoreDeps {
@@ -28,8 +28,7 @@ export function createCore(deps: CoreDeps): Core {
   let pending = 0; // the running request plus those waiting
   let tail: Promise<void> = Promise.resolve();
   // Bumped by /new and /stop. A request that started before a bump must not touch the conversation afterwards.
-  let conversation = 0;
-  let stopEpoch = 0;
+  let generation = 0;
 
   const reply = (text: string) => deps.send({ kind: "reply", text });
   let readbackFor: string | undefined; // the action whose readback was already sent
@@ -39,14 +38,13 @@ export function createCore(deps: CoreDeps): Core {
     const action = deps.confirmation.current();
     if (!action || action.id === readbackFor) return false;
     readbackFor = action.id;
-    await deps.send({ kind: "readback", text: deps.confirmation.readback(channel === "telegram" ? "telegram" : "voice", action.room) });
+    await deps.send({ kind: "readback", text: deps.confirmation.readback(originOf(channel), action.room) });
     return true;
   };
 
-  const runOne = async (text: string, myStopEpoch: number, channel: Inbound["channel"]): Promise<void> => {
-    if (myStopEpoch !== stopEpoch) return; // /stop was sent while this one waited
+  const runOne = async (text: string, queuedIn: number, channel: Inbound["channel"]): Promise<void> => {
+    if (queuedIn !== generation) return; // /stop or /new was sent while this one waited
     const controller = new AbortController();
-    const myConversation = conversation;
     running = controller;
     try {
       const result = await deps.runner.run({
@@ -55,7 +53,7 @@ export function createCore(deps: CoreDeps): Core {
         ...(sessionId ? { sessionId } : {}),
         signal: controller.signal,
       });
-      if (controller.signal.aborted || myConversation !== conversation) {
+      if (controller.signal.aborted || queuedIn !== generation) {
         deps.confirmation.cancel("stale request"); // a proposal from a request that was stopped or replaced
         return;
       }
@@ -68,7 +66,7 @@ export function createCore(deps: CoreDeps): Core {
       // When the agent proposed something, the readback replaces its own closing text (design: one voice).
       if (!(await sendReadbackIfNew(channel))) await reply(result.text);
     } catch {
-      if (!controller.signal.aborted && myConversation === conversation) await reply("Something went wrong while answering. Please try again.");
+      if (!controller.signal.aborted && queuedIn === generation) await reply("Something went wrong while answering. Please try again.");
     } finally {
       running = undefined;
     }
@@ -81,7 +79,7 @@ export function createCore(deps: CoreDeps): Core {
       // A waiting action comes first: the owner's reply may be the confirmation (ADR 0003).
       if (deps.confirmation.current()) {
         const outcome = await deps.confirmation.respond({
-          channel: msg.channel === "telegram" ? "telegram" : "voice",
+          channel: originOf(msg.channel),
           text,
           at: (deps.now ?? Date.now)(),
           ...(msg.room ? { room: msg.room } : {}),
@@ -93,7 +91,7 @@ export function createCore(deps: CoreDeps): Core {
         }
       }
       if (text === "/stop") {
-        stopEpoch += 1;
+        generation += 1;
         if (running) {
           running.abort();
           await reply("Stopped.");
@@ -103,8 +101,7 @@ export function createCore(deps: CoreDeps): Core {
         return;
       }
       if (text === "/new") {
-        conversation += 1;
-        stopEpoch += 1;
+        generation += 1;
         running?.abort();
         sessionId = undefined;
         deps.confirmation.cancel("new conversation");
@@ -121,7 +118,7 @@ export function createCore(deps: CoreDeps): Core {
         return;
       }
       pending += 1;
-      const epoch = stopEpoch;
+      const epoch = generation;
       const mine = tail.then(() => runOne(text, epoch, msg.channel)).finally(() => {
         pending -= 1;
       });

@@ -1,0 +1,117 @@
+import { canonicalAddress, classifyAddress } from "./egress.ts";
+import type { Manifest, ParamSpec } from "./manifest.ts";
+
+/** One installed pack: the manifest plus what the owner told us at install time. */
+export interface Install {
+  manifest: Manifest;
+  /** The one host this pack may call, named by the owner. */
+  baseUrl: string;
+  /** "lan" packs may reach private addresses; "internet" packs may not. */
+  network: "lan" | "internet";
+  /**
+   * For a "lan" pack: the addresses the owner confirmed at install time. The pack may reach
+   * only these, so a changed DNS answer cannot send its secret to the router or another device.
+   */
+  allowedAddresses?: string[];
+}
+
+export interface SecretReader {
+  get(pack: string, name: string): string | undefined;
+  /** Every stored secret value, so results can be scrubbed of any of them. */
+  allValues(): string[];
+}
+
+export interface HttpRequest {
+  method: "GET" | "POST" | "PUT" | "DELETE";
+  url: URL;
+  /** The already-checked address to connect to. The client must not resolve the host again. */
+  address: string;
+  headers: Record<string, string>;
+  /** JSON text, for POST and PUT. */
+  body?: string;
+}
+export interface HttpResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+}
+/**
+ * Sends the request to `address` (never a second DNS lookup), follows no redirect and
+ * reads at most a bounded amount of the body.
+ */
+export type HttpClient = (req: HttpRequest) => Promise<HttpResponse>;
+export type Resolver = (hostname: string) => Promise<string[]>;
+
+/** What both the reading engine and the writer need. */
+export interface PackEngineDeps {
+  installs: Install[];
+  secrets: SecretReader;
+  http: HttpClient;
+  resolve: Resolver;
+}
+
+export type Values = Record<string, string | number | boolean>;
+
+export interface RequestSpec {
+  method: HttpRequest["method"];
+  path: string;
+  specs: Record<string, ParamSpec>;
+  values: Values;
+  fixedQuery?: Record<string, string | number | boolean>;
+  body?: Record<string, unknown>;
+}
+
+/** The one place a request is built, checked and sent: address rules, secret injection, no redirects. */
+export async function sendRequest(deps: PackEngineDeps, install: Install, req: RequestSpec): Promise<{ ok: true; response: HttpResponse } | { ok: false; error: string }> {
+  const url = buildUrl(install.baseUrl, req.path, req.specs, req.values, req.fixedQuery ?? {});
+  if (!url) return { ok: false, error: "the request would leave the pack's own host" };
+  const addresses = await deps.resolve(url.hostname.replace(/^\[|\]$/g, ""));
+  const [address] = addresses;
+  if (!address) return { ok: false, error: `cannot resolve ${url.hostname}` };
+  const pinned = new Set((install.allowedAddresses ?? []).map(canonicalAddress));
+  for (const a of addresses) {
+    const kind = classifyAddress(a);
+    const refused =
+      kind === "forbidden" ||
+      (kind === "private" && install.network !== "lan") ||
+      (install.network === "lan" && !pinned.has(canonicalAddress(a)));
+    if (refused) return { ok: false, error: `${url.hostname} resolves to an address this pack may not reach` };
+  }
+
+  const headers: Record<string, string> = {};
+  const auth = install.manifest.auth;
+  if (auth.type !== "none") {
+    const secret = deps.secrets.get(install.manifest.id, auth.secret);
+    if (secret === undefined) return { ok: false, error: `secret ${auth.secret} is not set` };
+    if (auth.type === "header") headers[auth.name] = secret;
+    else headers["Authorization"] = `Bearer ${secret}`;
+  }
+  if (req.body) headers["content-type"] = "application/json";
+
+  const response = await deps.http({ method: req.method, url, address, headers, ...(req.body ? { body: JSON.stringify(req.body) } : {}) });
+  // A redirect could lead to another host, so none is followed.
+  if (response.status >= 300 && response.status < 400) {
+    return { ok: false, error: `the service answered with a redirect (${response.status}); not followed` };
+  }
+  // Only the status is reported: an error body can hold anything.
+  if (response.status < 200 || response.status >= 300) {
+    return { ok: false, error: `the service answered with status ${response.status}` };
+  }
+  return { ok: true, response };
+}
+
+/** The full URL, keeping any path prefix of the base URL, or undefined if it would not stay on the base URL's origin. */
+function buildUrl(baseUrl: string, pathTemplate: string, specs: Record<string, ParamSpec>, values: Values, fixedQuery: Values): URL | undefined {
+  const base = new URL(baseUrl);
+  const path = pathTemplate.replace(/\{([^}]+)\}/g, (_, key: string) => encodeURIComponent(String(values[key])));
+  const prefix = base.pathname.replace(/\/+$/, "");
+  const url = new URL(`${prefix}${path}`, base.origin);
+  if (url.origin !== base.origin || !url.pathname.startsWith(`${prefix}/`)) return undefined;
+  for (const [key, spec] of Object.entries(specs)) {
+    const value = values[key];
+    if (spec.in === "query" && value !== undefined) url.searchParams.set(key, String(value));
+  }
+  for (const [key, value] of Object.entries(fixedQuery)) url.searchParams.set(key, String(value));
+  return url;
+}
+

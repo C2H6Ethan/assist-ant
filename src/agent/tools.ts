@@ -32,6 +32,31 @@ interface PackReadDeps {
 
 const MAX_PARAMS_CHARS = 4096;
 
+interface ParsedCall {
+  pack: string;
+  op: string;
+  params: Record<string, unknown>;
+}
+
+/** The pack, operation and parameters of a tool call, or the refusal to give back when they are too large. */
+function parseCall(args: Record<string, unknown>): ParsedCall | { refusal: ToolOutput } {
+  const pack = String(args["pack"] ?? "");
+  const op = String(args["op"] ?? "");
+  const params = (typeof args["params"] === "object" && args["params"] !== null ? args["params"] : {}) as Record<string, unknown>;
+  if (JSON.stringify(params).length > MAX_PARAMS_CHARS) return { refusal: { text: "The parameters are too large.", isError: true } };
+  return { pack, op, params };
+}
+
+/** Write the call down before acting. A call that cannot be written down is refused. */
+function recordOrRefuse(audit: AuditLog, tool: string, call: ParsedCall, refusal: string): ToolOutput | undefined {
+  try {
+    audit.record({ kind: "tool_call", tool, pack: call.pack, op: call.op, outcome: "ok", detail: { params: call.params } });
+    return undefined;
+  } catch {
+    return { text: refusal, isError: true };
+  }
+}
+
 export function packReadTool({ engine, session, audit }: PackReadDeps): ToolDefinition {
   return {
     name: "pack_read",
@@ -42,18 +67,11 @@ export function packReadTool({ engine, session, audit }: PackReadDeps): ToolDefi
       params: z.record(z.string(), z.unknown()).optional().describe("Parameters of the operation"),
     },
     async handler(args) {
-      const pack = String(args["pack"] ?? "");
-      const op = String(args["op"] ?? "");
-      const params = (typeof args["params"] === "object" && args["params"] !== null ? args["params"] : {}) as Record<string, unknown>;
-      if (JSON.stringify(params).length > MAX_PARAMS_CHARS) {
-        return { text: "The parameters are too large.", isError: true };
-      }
-      // Refuse to act when the call cannot be written down.
-      try {
-        audit.record({ kind: "tool_call", tool: "pack_read", pack, op, outcome: "ok", detail: { params } });
-      } catch {
-        return { text: "The audit log cannot be written, so nothing was run.", isError: true };
-      }
+      const call = parseCall(args);
+      if ("refusal" in call) return call.refusal;
+      const refused = recordOrRefuse(audit, "pack_read", call, "The audit log cannot be written, so nothing was run.");
+      if (refused) return refused;
+      const { pack, op, params } = call;
       const result = await engine.read({ pack, op, params });
       if (!result.ok) return { text: result.error, isError: true };
       if (result.tainted) session.tainted = true;
@@ -110,16 +128,12 @@ export function packProposeTool({ engine, session, audit, proposer, origin }: Pa
       impactNote: z.string().max(200).optional().describe("Optional: one sentence if this could affect the owner in a big way"),
     },
     async handler(args) {
-      const pack = String(args["pack"] ?? "");
-      const op = String(args["op"] ?? "");
-      const params = (typeof args["params"] === "object" && args["params"] !== null ? args["params"] : {}) as Record<string, unknown>;
+      const call = parseCall(args);
+      if ("refusal" in call) return call.refusal;
       const impactNote = typeof args["impactNote"] === "string" ? args["impactNote"] : undefined;
-      if (JSON.stringify(params).length > MAX_PARAMS_CHARS) return { text: "The parameters are too large.", isError: true };
-      try {
-        audit.record({ kind: "tool_call", tool: "pack_propose", pack, op, outcome: "ok", detail: { params } });
-      } catch {
-        return { text: "The audit log cannot be written, so nothing was done.", isError: true };
-      }
+      const refused = recordOrRefuse(audit, "pack_propose", call, "The audit log cannot be written, so nothing was done.");
+      if (refused) return refused;
+      const { pack, op, params } = call;
       const prepared = await engine.prepareWrite({ pack, op, params });
       if (!prepared.ok) {
         if (prepared.tainted) session.tainted = true; // lookup text reached the model even though the proposal failed

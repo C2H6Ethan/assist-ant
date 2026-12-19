@@ -20,3 +20,6 @@ export interface Channel {
   stop(): Promise<void>;
   send(msg: Outbound): Promise<void>;
 }
+
+/** How the confirmation rules see a channel: Telegram text, or voice (every spoken channel). */
+export const originOf = (channel: Inbound["channel"]): "telegram" | "voice" => (channel === "telegram" ? "telegram" : "voice");
