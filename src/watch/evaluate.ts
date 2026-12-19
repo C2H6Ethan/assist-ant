@@ -4,6 +4,9 @@ export type Condition =
   | { kind: "changed" }
   | { kind: "exists" };
 
+/** A value short and plain enough to be said as it is: no spaces, links or punctuation that could make a sentence. */
+export const WEB_WORD = /^[A-Za-z0-9_-]{1,24}$/;
+
 export const FORBIDDEN_STEPS = new Set(["__proto__", "constructor", "prototype"]);
 
 /** The value at a dotted path such as `item.price` or `records.0.status`. Undefined when any step is missing. */

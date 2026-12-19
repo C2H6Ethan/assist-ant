@@ -88,7 +88,7 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
     name: "watch_create_web",
     description:
       "Watch something on the open web (a price on a shop page, whether tickets are on sale): a browsing agent checks it at most once a day and reports one number or word, which code compares. " +
-      "Write one complete instruction naming what to find and where, with a page address if you have one. Include no personal details. The owner is asked to confirm; the first check runs right after.",
+      "Write one complete instruction naming what to find and where, with a page address if you have one. Include no personal details. The owner is asked to confirm; the first check runs within about a quarter of an hour.",
     inputShape: {
       name: z.string().describe("Short name the owner will recognise"),
       instruction: z.string().describe("What value to find, in full"),
@@ -101,7 +101,7 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
       const condition = args["condition"] as Condition;
       const instruction = squash(String(args["instruction"] ?? ""));
       const days = Number(args["everyDays"]);
-      const watch: NewWatch = { name: String(args["name"] ?? ""), target: { web: instruction }, path: "", condition, everyMinutes: days * 1440 };
+      const watch: NewWatch = { name: squash(String(args["name"] ?? "")), target: { web: instruction }, path: "", condition, everyMinutes: days * 1440 };
       const problem = checkWatch(watch) ?? (store.list().length >= MAX_WATCHES ? `there is room for ${MAX_WATCHES} watches; delete one first` : undefined);
       if (problem) return refuse(`Not set up: ${problem}.`);
       if (looksLikeSecret(instruction) || web.holdsPersonalData(instruction)) return refuse("Not set up: a watch must not hold passwords or personal details, because it is sent to websites again and again.");

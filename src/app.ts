@@ -140,6 +140,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   confirmation.setStrictMode(strict.isOn());
   strict.onChange((on) => confirmation.setStrictMode(on));
   let context: Where = { origin: "telegram" };
+  let webCheck: AbortController | undefined;
 
   const session = createSession();
   const proposer = {
@@ -208,6 +209,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     // The origin and the words belong to the request that is running, not to whatever message arrived last.
     onRequestStart: (msg) => {
       nightly.abort(); // an owner request always wins over the night job
+      webCheck?.abort(); // and over a web watch, which shares the browser
       // Only the owner's typed words count as evidence at night; anything spoken could be a guest or the TV.
       dayLog.record(msg.channel === "telegram" ? { kind: "owner", text: msg.text } : { kind: "read_untrusted", text: "a spoken request (words left out)" });
       context = { origin: originOf(msg.channel), ...(msg.room ? { room: msg.room } : {}) };
@@ -271,7 +273,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     store: watches,
     now: Date.now,
     read: (call) => engine.read(call),
-    ...(webRunner ? { web: { ready: () => webHealth.status().enabled && core.isIdle(), value: createWebValue(webRunner) } } : {}),
+    ...(webRunner ? { web: { ready: () => webHealth.status().enabled && core.isIdle(), value: createWebValue(webRunner, () => (webCheck = new AbortController()).signal) } } : {}),
     notify: (text) => telegram.send({ kind: "status", text }),
     maxReadsPerDay: MAX_WATCH_READS_PER_DAY,
   });

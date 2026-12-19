@@ -244,7 +244,7 @@ describe("a watch on a web page", () => {
     store.add(web());
     const { runner, told, asked, nextDay } = rig([30, 25, 19]);
     await runner.tick();
-    expect(told).toEqual(['Watch "price of Foo": first check done, the value is 30.']);
+    expect(told).toEqual(['Watch "price of Foo": first check done, the web page says 30.']);
     nextDay();
     await runner.tick();
     expect(told).toHaveLength(1);
@@ -265,5 +265,38 @@ describe("a watch on a web page", () => {
       failing.nextDay();
     }
     expect(failing.told).toEqual([expect.stringContaining("cannot read its source")]);
+  });
+});
+
+describe("web watch limits", () => {
+  const web = (over: Record<string, unknown> = {}) => job({ target: { web: "Find the price of Foo" }, path: "", everyMinutes: 1440, ...over });
+
+  it("does not run the web agent again when the message could not be sent", async () => {
+    store.add(web());
+    let runs = 0;
+    const runner = createWatchRunner({ store, now: () => now, read: async () => ({ ok: false, error: "x" }), web: { ready: () => true, value: async () => (runs++, { ok: true, value: 5 }) }, notify: async () => Promise.reject(new Error("telegram down")), maxReadsPerDay: 100 });
+    await runner.tick();
+    now += 15 * MIN;
+    await runner.tick();
+    expect(runs).toBe(1);
+  });
+
+  it("runs one web check per tick, and an interrupted one is tried again without counting as a failure", async () => {
+    store.add(web());
+    store.add(web({ name: "other" }));
+    const answers = [{ ok: false as const, interrupted: true as const }, { ok: true as const, value: 30 }];
+    let runs = 0;
+    const runner = createWatchRunner({ store, now: () => now, read: async () => ({ ok: false, error: "x" }), web: { ready: () => true, value: async () => (runs++, answers.shift() ?? { ok: true, value: 30 }) }, notify: async () => {}, maxReadsPerDay: 100 });
+    await runner.tick();
+    expect(runs).toBe(1);
+    expect(store.list()[0]).toMatchObject({ state: "unknown" });
+    expect(store.list()[0]!.failures ?? 0).toBe(0);
+    now += 15 * MIN;
+    await runner.tick();
+    expect(store.list()[0]).toMatchObject({ lastValue: 30 });
+  });
+
+  it.each([true, "Sold out", "a.b"])("refuses to compare with %j, which the web agent can never answer", (value) => {
+    expect(store.add(web({ condition: { kind: "eq", value } })).ok).toBe(false);
   });
 });

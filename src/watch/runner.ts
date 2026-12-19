@@ -52,7 +52,10 @@ export function createWatchRunner(deps: {
     const target = w.target;
     let answer: ReadAnswer;
     if ("web" in target) {
+      // Noted before the run: a run costs money, so nothing that goes wrong afterwards may repeat it before it is due.
+      deps.store.update(w.id, { lastRunAt: at });
       const found = await deps.web!.value(target.web);
+      if (!found.ok && found.interrupted) return deps.store.update(w.id, { lastRunAt: w.lastRunAt ?? 0 });
       answer = found.ok ? { ok: true, data: { value: found.value }, tainted: true } : { ok: false, error: "no value" };
     } else answer = await deps.read(target);
     if (!stillThere(w.id)) return; // deleted while the read was running
@@ -76,13 +79,18 @@ export function createWatchRunner(deps: {
     // The state is saved only after the message went out, so a failed send is tried again next time.
     if (met && (w.state !== "met" || w.condition.kind === "changed")) await deps.notify(metNotice(w.name, value));
     // A web watch cannot be tried before it is approved, so its first answer is shown: the owner sees it works.
-    else if ("web" in target && w.lastValue === undefined) await deps.notify(`Watch "${w.name}": first check done, the value is ${shown(value)}.`);
+    else if ("web" in target && w.lastValue === undefined) await deps.notify(`Watch "${w.name}": first check done, the web page says ${shown(value)}.`);
     deps.store.update(w.id, { lastRunAt: at, state: met ? "met" : "not_met", lastValue: comparable, failures: 0 });
   };
 
   const runDue = async (): Promise<void> => {
     const at = deps.now();
-    for (const w of deps.store.list().filter((x) => due(x, at) && (!("web" in x.target) || deps.web?.ready() === true))) {
+    let webRan = false; // one web run per tick: each takes a while, and the owner must not have to wait behind a queue of them
+    for (const w of deps.store.list().filter((x) => due(x, at))) {
+      if ("web" in w.target) {
+        if (webRan || deps.web?.ready() !== true) continue;
+        webRan = true;
+      }
       if (deps.store.readsToday() >= deps.maxReadsPerDay) {
         const day = new Date(at).getDate();
         if (capNoticeDay !== day) {

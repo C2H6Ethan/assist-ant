@@ -460,3 +460,11 @@ Own judgement, no external source.
 |---|---|---|
 | Stay logged in: 7 days ticked (default, as the mockup), cookie until the browser closes and 12 h on the server unticked | A home setup page opened rarely; unticked is for a borrowed device | Forever: a lost device keeps access. Always short: annoying |
 | Check a new Claude key with one tiny Haiku request through the Agent SDK before saving | Same path the assistant uses, so it works for subscription and API keys; made-up keys of both kinds were refused in a real run | Listing models over the API: only fits API keys. No check: a wrong key is noticed only at the first question |
+
+## Web watches (2026-12-19)
+
+Own judgement, no external source.
+
+| Choice | Why | Why not the alternatives |
+|---|---|---|
+| Each check is a web agent run, at most daily; only a number or one word is taken from the answer | Works on any page at once; page text cannot reach the owner as a sentence or reach a model with tools | A stored page selector checked by code (design S14) is free per check but needs a fetcher for pages drawn by scripts and breaks on redesigns: later, if usage is a problem |

@@ -30,3 +30,11 @@ describe("reading one value from the web", () => {
     expect((await ask("VALUE: 5", "other")).answer).toEqual({ ok: false });
   });
 });
+
+describe("an owner request during a web check", () => {
+  it("stops it and says it was interrupted", async () => {
+    const stop = new AbortController();
+    const value = createWebValue({ run: async (req) => (stop.abort(), { text: "VALUE: 5", sessionId: "s", ...(req.signal?.aborted ? { error: "other" as const } : {}) }) }, () => stop.signal);
+    expect(await value("x")).toEqual({ ok: false, interrupted: true });
+  });
+});

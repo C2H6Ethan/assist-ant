@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { writeAtomic } from "../storage/atomic-file.ts";
 import { readJson } from "../storage/json-file.ts";
 import { squash } from "../text/squash.ts";
-import { FORBIDDEN_STEPS, type Condition } from "./evaluate.ts";
+import { FORBIDDEN_STEPS, WEB_WORD, type Condition } from "./evaluate.ts";
 
 export type WatchState = "unknown" | "met" | "not_met" | "broken";
 
@@ -71,6 +71,7 @@ export function checkWatch(w: NewWatch): string | undefined {
     if (w.target.web.trim() === "" || w.target.web.length > MAX_WEB_INSTRUCTION) return `say what to find out in 1 to ${MAX_WEB_INSTRUCTION} characters`;
     if (w.everyMinutes < MIN_WEB_INTERVAL_MINUTES) return "a web page is checked at most once a day";
     if (c.kind === "exists") return "a web watch needs a value to compare, or 'changed'";
+    if ((c.kind === "eq" || c.kind === "neq") && typeof c.value !== "number" && !(typeof c.value === "string" && WEB_WORD.test(c.value))) return "a web watch compares with a number or a single word, such as yes or sold_out";
   } else if (!w.target.connector || !w.target.op) return "the watch needs a connector and a read operation";
   return undefined;
 }
