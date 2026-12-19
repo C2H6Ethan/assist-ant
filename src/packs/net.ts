@@ -26,7 +26,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
         req.url,
         {
           method: req.method,
-          headers: req.headers,
+          headers: req.body === undefined ? req.headers : { ...req.headers, "content-length": String(Buffer.byteLength(req.body)) },
           timeout: timeoutMs,
           // Use the checked address; never ask DNS again.
           lookup: (_host, lookupOptions, callback) => {
@@ -60,7 +60,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
       );
       call.on("timeout", () => call.destroy(new Error("the service did not answer in time")));
       call.on("error", reject);
-      call.end();
+      call.end(req.body);
     });
 }
 

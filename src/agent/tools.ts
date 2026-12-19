@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AuditLog } from "../audit/log.ts";
+import type { Origin, Proposer } from "../confirm/proposer.ts";
 import type { PackEngine } from "../packs/engine.ts";
 
 /** State shared by all tool calls in one conversation. */
@@ -83,5 +84,59 @@ export function createToolGate(allowed: string[], audit: AuditLog): (input: Gate
       // Denied either way.
     }
     return { decision: "deny", reason: "This tool is not available." };
+  };
+}
+
+interface PackProposeDeps {
+  engine: PackEngine;
+  session: Session;
+  audit: AuditLog;
+  proposer: Proposer;
+  /** Where the conversation is happening, so the confirmation uses the right channel rules. */
+  origin(): { origin: Origin; room?: string };
+}
+
+/** The model may propose a write. It never confirms it, and never picks the tier or the phrase. */
+export function packProposeTool({ engine, session, audit, proposer, origin }: PackProposeDeps): ToolDefinition {
+  return {
+    name: "pack_propose",
+    description:
+      "Propose a change with a write operation of an installed pack. The owner is asked to confirm; you cannot confirm it yourself. " +
+      "After proposing, stop and wait; do not ask again.",
+    inputShape: {
+      pack: z.string().describe("Pack id"),
+      op: z.string().describe("Write operation id"),
+      params: z.record(z.string(), z.unknown()).optional().describe("Parameters of the operation"),
+      impactNote: z.string().max(200).optional().describe("Optional: one sentence if this could affect the owner in a big way"),
+    },
+    async handler(args) {
+      const pack = String(args["pack"] ?? "");
+      const op = String(args["op"] ?? "");
+      const params = (typeof args["params"] === "object" && args["params"] !== null ? args["params"] : {}) as Record<string, unknown>;
+      const impactNote = typeof args["impactNote"] === "string" ? args["impactNote"] : undefined;
+      if (JSON.stringify(params).length > MAX_PARAMS_CHARS) return { text: "The parameters are too large.", isError: true };
+      try {
+        audit.record({ kind: "tool_call", tool: "pack_propose", pack, op, outcome: "ok", detail: { params } });
+      } catch {
+        return { text: "The audit log cannot be written, so nothing was done.", isError: true };
+      }
+      const prepared = await engine.prepareWrite({ pack, op, params });
+      if (!prepared.ok) return { text: prepared.error, isError: true };
+      if (prepared.prepared.tainted) session.tainted = true;
+      const p = prepared.prepared;
+      const result = proposer.propose({
+        kind: p.kind,
+        params: { pack: p.pack, op: p.op, params: p.params, fills: p.fills },
+        summary: p.summary,
+        baseTier: p.baseTier,
+        ...(p.phraseKind ? { phraseKind: p.phraseKind } : {}),
+        destructive: p.destructive,
+        ...(impactNote ? { impactNote } : {}),
+        tainted: session.tainted,
+        ...origin(),
+      });
+      if (!result.ok) return { text: result.error, isError: true };
+      return { text: "Waiting for the owner. Do not ask again.", isError: false };
+    },
   };
 }

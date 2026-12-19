@@ -3,6 +3,10 @@ export interface Inbound {
   channel: "telegram" | "talk" | "voice";
   text: string;
   receivedAt: number;
+  /** Voice: the room the utterance came from. */
+  room?: string;
+  /** Voice: when the last readback finished playing, including the measured output delay. */
+  readbackEndedAt?: number;
 }
 
 export interface Outbound {

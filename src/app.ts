@@ -2,12 +2,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homeSystemPrompt } from "./agent/prompt.ts";
 import { createClaudeAgentRunner } from "./agent/runner.ts";
-import { createSession, packReadTool } from "./agent/tools.ts";
+import { createSession, packProposeTool, packReadTool } from "./agent/tools.ts";
 import { createAuditLog } from "./audit/log.ts";
 import { TelegramChannel } from "./channels/telegram/channel.ts";
 import type { Config } from "./config/schema.ts";
+import { createConfirmation, type Origin } from "./confirm/confirmation.ts";
 import { createCore } from "./core/core.ts";
-import { createPackEngine, type Install } from "./packs/engine.ts";
+import { createPackExecutor } from "./executor/pack-executor.ts";
+import { newActionId } from "./executor/action-id.ts";
+import { createPackEngine, createPackWriter, type Install } from "./packs/engine.ts";
 import { parseManifest } from "./packs/manifest.ts";
 import { createHttpClient, systemResolver } from "./packs/net.ts";
 import { createFileSecretStore } from "./secrets/store.ts";
@@ -59,15 +62,26 @@ export async function createApp(options: AppOptions): Promise<App> {
       throw new Error(`pack "${install.manifest.id}" is on the internet and must use https`);
     }
   }
-  const engine = createPackEngine({ installs, secrets, http: createHttpClient(), resolve: systemResolver });
+  const packDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
+  const engine = createPackEngine(packDeps);
+  // The writer is held only by the executor, which only a confirmation can reach (ADR 0003).
+  const confirmation = createConfirmation({
+    now: Date.now,
+    newId: newActionId,
+    executor: createPackExecutor(createPackWriter(packDeps)),
+  });
+  let context: { origin: Origin; room?: string } = { origin: "telegram" };
 
   const session = createSession();
   const runner = createClaudeAgentRunner({
     model: config.models.home,
     maxTurns: config.limits.maxTurnsHome,
     maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
-    systemPrompt: homeSystemPrompt({ operationIndex: engine.index() }),
-    tools: [packReadTool({ engine, session, audit })],
+    systemPrompt: homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex() }),
+    tools: [
+      packReadTool({ engine, session, audit }),
+      packProposeTool({ engine, session, audit, proposer: confirmation, origin: () => context }),
+    ],
     audit,
     workDir: join(dataDir, "agent"),
     env: options.claudeEnv,
@@ -82,8 +96,13 @@ export async function createApp(options: AppOptions): Promise<App> {
   const core = createCore({
     runner,
     send: (msg) => telegram.send(msg),
+    confirmation,
+    onMessage: (msg) => {
+      context = { origin: msg.channel === "telegram" ? "telegram" : "voice", ...(msg.room ? { room: msg.room } : {}) };
+    },
     onNewConversation: () => {
       session.tainted = false;
+      confirmation.cancel("new conversation");
     },
   });
 

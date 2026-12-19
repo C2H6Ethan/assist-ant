@@ -1,15 +1,26 @@
 import { describe, expect, it } from "vitest";
+import { createConfirmation } from "../../src/confirm/confirmation.ts";
 import { createCore } from "../../src/core/core.ts";
 import type { Inbound, Outbound } from "../../src/core/channel.ts";
 import { ScriptedAgentRunner } from "../support/scripted-runner.ts";
 
 const msg = (text: string): Inbound => ({ channel: "telegram", text, receivedAt: Date.now() });
 
-function build(runner = new ScriptedAgentRunner()) {
+type Confirmations = ReturnType<typeof createConfirmation>;
+
+function build(make: ScriptedAgentRunner | ((c: Confirmations) => ScriptedAgentRunner) = new ScriptedAgentRunner()) {
   const sent: Outbound[] = [];
-  const core = createCore({ runner, send: async (m) => void sent.push(m) });
-  return { core, runner, sent };
+  const executed: string[] = [];
+  const confirmation = createConfirmation({
+    now: Date.now,
+    newId: () => "a1",
+    executor: { run: async (a) => (executed.push(a.kind), { ok: true, message: `Done: ${a.summary}.` }) },
+  });
+  const runner = typeof make === "function" ? make(confirmation) : make;
+  const core = createCore({ runner, send: async (m) => void sent.push(m), confirmation });
+  return { core, runner, sent, confirmation, executed };
 }
+const proposal = { kind: "notes.create_note", params: {}, summary: "create the note 'Milk'", baseTier: 1 as const, origin: "telegram" as const, tainted: false };
 const tick = () => new Promise((r) => setTimeout(r, 10));
 
 describe("core", () => {
@@ -40,7 +51,8 @@ describe("core", () => {
   it("tells the rest of the app when a new conversation starts", async () => {
     const sent: Outbound[] = [];
     let resets = 0;
-    const core = createCore({ runner: new ScriptedAgentRunner(), send: async (m) => void sent.push(m), onNewConversation: () => resets++ });
+    const confirmation = createConfirmation({ now: Date.now, newId: () => "a", executor: { run: async () => ({ ok: true, message: "" }) } });
+    const core = createCore({ runner: new ScriptedAgentRunner(), send: async (m) => void sent.push(m), confirmation, onNewConversation: () => resets++ });
     await core.handle(msg("/new"));
     expect(resets).toBe(1);
   });
@@ -160,5 +172,58 @@ describe("core", () => {
     await core.handle(msg("/stop"));
     await Promise.all(all);
     expect(runner.requests.map((r) => r.prompt)).toEqual(["one"]);
+  });
+
+  describe("confirmation", () => {
+    const proposesOnce = (c: Confirmations) => {
+      let first = true;
+      return new ScriptedAgentRunner(() => {
+        if (first) {
+          first = false;
+          c.propose(proposal);
+        }
+        return { text: "I have prepared it.", sessionId: "s1" };
+      });
+    };
+
+    it("sends the readback after the agent proposed something", async () => {
+      const kit = build(proposesOnce);
+      await kit.core.handle(msg("add a note milk"));
+      expect(kit.sent.map((m) => [m.kind, m.text])).toEqual([
+        ["reply", "I have prepared it."],
+        ["readback", "I will create the note 'Milk'.\nReply yes within 2 minutes."],
+      ]);
+    });
+
+    it("runs the action on 'yes' and never shows that message to the agent", async () => {
+      const kit = build(proposesOnce);
+      await kit.core.handle(msg("add a note milk"));
+      await kit.core.handle(msg("yes"));
+      expect(kit.executed).toEqual(["notes.create_note"]);
+      expect(kit.runner.requests).toHaveLength(1);
+      expect(kit.sent.at(-1)?.text).toBe("Done: create the note 'Milk'.");
+    });
+
+    it("cancels on another message and gives that message to the agent as a new request", async () => {
+      const kit = build(proposesOnce);
+      await kit.core.handle(msg("add a note milk"));
+      await kit.core.handle(msg("what is the weather"));
+      expect(kit.executed).toEqual([]);
+      expect(kit.runner.requests.map((r) => r.prompt)).toEqual(["add a note milk", "what is the weather"]);
+    });
+
+    it("does not read the same readback out twice", async () => {
+      const kit = build(proposesOnce);
+      await kit.core.handle(msg("add a note milk"));
+      await kit.core.handle(msg("/stop")); // nothing running; the action keeps waiting
+      expect(kit.sent.filter((m) => m.kind === "readback")).toHaveLength(1);
+    });
+
+    it("/new cancels a waiting action", async () => {
+      const kit = build(proposesOnce);
+      await kit.core.handle(msg("add a note milk"));
+      await kit.core.handle(msg("/new"));
+      expect(kit.confirmation.current()).toBeUndefined();
+    });
   });
 });

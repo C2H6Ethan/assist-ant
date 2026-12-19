@@ -1,3 +1,4 @@
+import type { Confirmation } from "../confirm/confirmation.ts";
 import type { AgentRunner } from "./agent-runner.ts";
 import type { Inbound, Outbound } from "./channel.ts";
 import { looksLikeSecret } from "./secret-guard.ts";
@@ -5,6 +6,9 @@ import { looksLikeSecret } from "./secret-guard.ts";
 export interface CoreDeps {
   runner: AgentRunner;
   send(msg: Outbound): Promise<void>;
+  confirmation: Confirmation;
+  /** Called with every message before it is handled, so tools know the channel and room. */
+  onMessage?: (msg: Inbound) => void;
   /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
   onNewConversation?: () => void;
 }
@@ -27,8 +31,17 @@ export function createCore(deps: CoreDeps): Core {
   let stopEpoch = 0;
 
   const reply = (text: string) => deps.send({ kind: "reply", text });
+  let readbackFor: string | undefined; // the action whose readback was already sent
 
-  const runOne = async (text: string, myStopEpoch: number): Promise<void> => {
+  /** If the agent left an action waiting, say what it is, once. */
+  const sendReadbackIfNew = async (channel: Inbound["channel"]): Promise<void> => {
+    const action = deps.confirmation.current();
+    if (!action || action.id === readbackFor) return;
+    readbackFor = action.id;
+    await deps.send({ kind: "readback", text: deps.confirmation.readback(channel === "telegram" ? "telegram" : "voice", action.room) });
+  };
+
+  const runOne = async (text: string, myStopEpoch: number, channel: Inbound["channel"]): Promise<void> => {
     if (myStopEpoch !== stopEpoch) return; // /stop was sent while this one waited
     const controller = new AbortController();
     const myConversation = conversation;
@@ -47,6 +60,7 @@ export function createCore(deps: CoreDeps): Core {
       }
       sessionId = result.sessionId;
       await reply(result.text);
+      await sendReadbackIfNew(channel);
     } catch {
       if (!controller.signal.aborted && myConversation === conversation) await reply("Something went wrong while answering. Please try again.");
     } finally {
@@ -56,7 +70,22 @@ export function createCore(deps: CoreDeps): Core {
 
   return {
     async handle(msg) {
+      deps.onMessage?.(msg);
       const text = msg.text.trim();
+      // A waiting action comes first: the owner's reply may be the confirmation (ADR 0003).
+      if (deps.confirmation.current()) {
+        const outcome = await deps.confirmation.respond({
+          channel: msg.channel === "telegram" ? "telegram" : "voice",
+          text,
+          at: Date.now(),
+          ...(msg.room ? { room: msg.room } : {}),
+          ...(msg.readbackEndedAt !== undefined ? { readbackEndedAt: msg.readbackEndedAt } : {}),
+        });
+        if (outcome.handled) {
+          if (outcome.reply) await reply(outcome.reply);
+          return;
+        }
+      }
       if (text === "/stop") {
         stopEpoch += 1;
         if (running) {
@@ -72,6 +101,7 @@ export function createCore(deps: CoreDeps): Core {
         stopEpoch += 1;
         running?.abort();
         sessionId = undefined;
+        deps.confirmation.cancel("new conversation");
         deps.onNewConversation?.();
         await reply("Started a new conversation.");
         return;
@@ -86,7 +116,7 @@ export function createCore(deps: CoreDeps): Core {
       }
       pending += 1;
       const epoch = stopEpoch;
-      const mine = tail.then(() => runOne(text, epoch)).finally(() => {
+      const mine = tail.then(() => runOne(text, epoch, msg.channel)).finally(() => {
         pending -= 1;
       });
       tail = mine.catch(() => {});

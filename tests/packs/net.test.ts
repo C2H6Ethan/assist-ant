@@ -32,6 +32,26 @@ describe("createHttpClient", () => {
     expect(hostHeader).toBe(`no-such-host.invalid:${port}`);
   });
 
+  it("sends the method and the JSON body of a write", async () => {
+    let seen = { method: "", type: "", body: "" };
+    const port = await serve((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        seen = { method: req.method ?? "", type: String(req.headers["content-type"]), body };
+        res.end("{}");
+      });
+    });
+    await createHttpClient()({
+      method: "POST",
+      url: new URL(`http://h.invalid:${port}/api/notes`),
+      address: "127.0.0.1",
+      headers: { "content-type": "application/json" },
+      body: '{"title":"Milk"}',
+    });
+    expect(seen).toEqual({ method: "POST", type: "application/json", body: '{"title":"Milk"}' });
+  });
+
   it("does not follow a redirect and returns its status", async () => {
     const port = await serve((_req, res) => {
       res.statusCode = 302;
