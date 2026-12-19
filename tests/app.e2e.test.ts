@@ -125,6 +125,8 @@ describe("whole app", () => {
     expect(overview.connectors.map((c) => c.id)).toEqual(["notes"]);
     expect(overview.requestsToday).toEqual({ used: 0, limit: config().limits.dailyRequestCap });
     expect(overview.knows).toEqual({ facts: 0, skills: 0, watches: 0 });
+    expect(app.knowledge()).toEqual({ facts: [], skills: [], watches: [] });
+    expect(app.history()).toEqual({ requests: { today: 0, limit: config().limits.dailyRequestCap, lastSevenDays: 0 }, changes: [] });
     expect(overview.web.configured).toBe(config().web !== undefined);
     expect(overview.web.enabled).toBe(false); // web tasks stay off until the browser test passes
     await app.stop();
@@ -170,6 +172,14 @@ describe("whole app", () => {
     const posts = seenByNotes.filter((r) => r.method === "POST");
     expect(posts).toEqual([{ url: "/api/notes", key: "sk-notes-secret-0001", method: "POST", body: JSON.stringify({ title: "Milk", colorId: 2, source: "assistant" }) }]);
     expect(claude.turnRequests()).toHaveLength(2); // one turn: the tool call and its final answer; the "yes" never reached the model
+
+    // The audit log tells the whole story: proposed, started, finished. Never the key.
+    const raw = readFileSync(join(dir, "data", "audit.jsonl"), "utf8");
+    const actions = raw.trim().split("\n").map((l) => JSON.parse(l) as { kind: string; op?: string; outcome: string; detail?: { id?: string; summary?: string } }).filter((e) => e.kind === "action");
+    expect(actions.map((e) => [e.op, e.outcome])).toEqual([["notes.create_note", "proposed"], ["notes.create_note", "started"], ["notes.create_note", "ok"]]);
+    expect(actions[0]?.detail?.summary).toContain("create the note 'Milk'");
+    expect(new Set(actions.map((e) => e.detail?.id)).size).toBe(1); // the same action id throughout
+    expect(raw).not.toContain("sk-notes-secret-0001");
   }, 90_000);
 
   describe("memory", () => {

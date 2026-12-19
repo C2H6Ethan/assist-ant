@@ -6,3 +6,17 @@ export interface Overview {
   requestsToday: { used: number; limit: number };
   knows: { facts: number; skills: number; watches: number };
 }
+
+/** What the assistant knows and does on its own, for the read-only "What it knows" page. Newest first. */
+export interface Knowledge {
+  facts: { key: string; text: string; savedOn: string }[];
+  skills: { name: string; description: string; origin: "learned" | "authored" }[];
+  watches: { name: string; state: "unknown" | "met" | "not_met" | "broken"; everyMinutes: number }[];
+}
+
+/** What was changed and how many requests were made, for the read-only "History" page. */
+export interface History {
+  requests: { today: number; limit: number; lastSevenDays: number };
+  /** Newest first. `at` is milliseconds since the epoch. */
+  changes: { at: number; text: string; how?: string }[];
+}

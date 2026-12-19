@@ -1,5 +1,5 @@
 import { appPage, authPage, esc, field, postForm } from "./html.ts";
-import type { Overview } from "./overview.ts";
+import type { History, Knowledge, Overview } from "./overview.ts";
 
 export type ClaudeKind = "subscription" | "api";
 export type ClaudeStatus = { connected: false } | { connected: true; kind: ClaudeKind };
@@ -152,5 +152,80 @@ export function connectorsPage(overview: Overview, csrf: string): string {
     `<header class="page-head"><h1>Connectors</h1>
 <p class="intro">Connectors let AssistAnt use apps you already run, such as Sonarr or Home Assistant. Each one can only do what is listed here, and every change needs your OK.</p></header>
 ${list}`,
+  );
+}
+
+const LIST_LIMIT = 10;
+const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+const dayLabel = (day: string): string => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+const WATCH_STATE: Record<Knowledge["watches"][number]["state"], string> = { unknown: "Not checked yet", met: "Ready", not_met: "Waiting", broken: "Stopped working" };
+const every = (minutes: number): string => (minutes % 60 === 0 ? (minutes === 60 ? "Checks every hour." : `Checks every ${minutes / 60} hours.`) : `Checks every ${minutes} minutes.`);
+
+export function knowsPage(knowledge: Knowledge, showAll: boolean, csrf: string): string {
+  const cut = <T,>(items: T[]): T[] => (showAll ? items : items.slice(0, LIST_LIMIT));
+  const more = (count: number): string => (!showAll && count > LIST_LIMIT ? `<p><a href="/knows?all=1">Show all ${count}</a></p>` : "");
+  const section = (title: string, intro: string, rows: Row[], total: number, empty: string): string =>
+    `<section class="group">\n<h2>${esc(title)}</h2>\n<p class="group-intro">${esc(rows.length || total ? intro : empty)}</p>\n${rows.length ? `<div class="group">\n${rows.map(rowHtml).join("\n")}\n</div>` : ""}\n${more(total)}\n</section>`;
+  const SKILL_ORIGIN = { learned: "Learned by AssistAnt.", authored: "Added by you." };
+  return appPage(
+    "What it knows",
+    "/knows",
+    csrf,
+    `<header class="page-head"><h1>What it knows</h1>
+<p class="intro">What AssistAnt remembers about you, the skills it uses and what it watches for you. To change something, tell it, for example “Forget my delivery area”.</p></header>
+${section(
+  "About you",
+  `Saved only from your own words. ${knowledge.facts.length} ${knowledge.facts.length === 1 ? "fact" : "facts"}, the newest first.`,
+  cut(knowledge.facts).map((f) => ({ label: sentence(f.key.replace(/_/g, " ")), state: f.text, hint: `You said it on ${dayLabel(f.savedOn)}.` })),
+  knowledge.facts.length,
+  "None yet. Tell it something to remember, for example “Remember that I live in Kreis 4”.",
+)}
+${section(
+  "Skills",
+  "Short how-to notes it follows. A skill can't give AssistAnt new powers.",
+  cut(knowledge.skills).map((s) => ({ label: s.name, state: s.description, hint: SKILL_ORIGIN[s.origin] })),
+  knowledge.skills.length,
+  "None yet. AssistAnt learns them while it helps you.",
+)}
+${section(
+  "Watches",
+  "Checks it runs on a schedule. When something changes, it sends you a message. To stop one, say “Stop watching” and its name.",
+  cut(knowledge.watches).map((w) => ({ label: w.name, state: WATCH_STATE[w.state], hint: every(w.everyMinutes), ...(w.state === "broken" ? { problem: true } : {}) })),
+  knowledge.watches.length,
+  "None yet. Ask, for example “Tell me when Andor season 2 is out”.",
+)}`,
+  );
+}
+
+/** "Today 18:42", "Yesterday 21:10" or "16 Dec, 09:05", in the owner's time zone. */
+export function whenLabel(at: number, now: number, timeZone: string): string {
+  const day = (ms: number): string => new Date(ms).toLocaleDateString("sv", { timeZone });
+  const time = new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone });
+  if (day(at) === day(now)) return `Today ${time}`;
+  if (day(at) === day(now - 86_400_000)) return `Yesterday ${time}`;
+  return `${new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone })}, ${time}`;
+}
+
+export function historyPage(history: History, now: number, timeZone: string, csrf: string): string {
+  const changes = history.changes.length
+    ? `<div class="group">\n${history.changes.map((c) => rowHtml({ label: whenLabel(c.at, now, timeZone), state: c.text, ...(c.how ? { hint: c.how } : {}) })).join("\n")}\n</div>`
+    : `<p class="group-intro">Nothing yet. When AssistAnt changes something for you, it shows up here.</p>`;
+  return appPage(
+    "History",
+    "/history",
+    csrf,
+    `<header class="page-head"><h1>History</h1>
+<p class="intro">What AssistAnt changed and how you said yes, newest first.</p></header>
+<section class="group">
+<h2>Requests</h2>
+<div class="group">
+${rowHtml({ label: "Today", state: `${history.requests.today} of ${history.requests.limit}`, hint: `At ${history.requests.limit} it stops answering until midnight.` })}
+${rowHtml({ label: "Last 7 days", state: plural(history.requests.lastSevenDays, "request") })}
+</div>
+</section>
+<section class="group">
+<h2>Changes</h2>
+${changes}
+</section>`,
   );
 }

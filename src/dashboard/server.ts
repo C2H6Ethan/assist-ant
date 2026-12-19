@@ -3,8 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuditLog } from "../audit/log.ts";
 import type { Auth } from "./auth.ts";
 import { cookie, hostName, isSecure, page, plain, readCookie, readForm, redirect, send, sentFromThisPage, type Form, type Reply } from "./http.ts";
-import type { Overview } from "./overview.ts";
-import { claudePage, connectorsPage, homePage, loginPage, setupPage, KEY_START, type ClaudeKind, type ClaudeStatus } from "./pages.ts";
+import type { History, Knowledge, Overview } from "./overview.ts";
+import { claudePage, connectorsPage, historyPage, homePage, knowsPage, loginPage, setupPage, KEY_START, type ClaudeKind, type ClaudeStatus } from "./pages.ts";
 
 export type { ClaudeKind } from "./pages.ts";
 
@@ -19,6 +19,13 @@ export interface DashboardDeps {
   claude: ClaudeConnection;
   /** A fresh snapshot of the running assistant, asked for on every page view. */
   overview: () => Overview;
+  /** Facts, skills and watches, asked for when the page is opened. */
+  knowledge: () => Knowledge;
+  /** Requests and changes, asked for when the page is opened. */
+  history: () => History;
+  now: () => number;
+  /** The owner's time zone, for "Today 18:42". */
+  timeZone: string;
   /** Every login, log out and key change is written here. */
   audit?: AuditLog;
   /** Extra names the Dashboard answers to, for example the Tailscale name. Localhost always works. */
@@ -102,6 +109,8 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
   const owner: Record<string, Handler> = {
     "POST /logout": logOut,
     "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.overview(), ctx.csrf!)),
+    "GET /knows": (ctx) => page(200, knowsPage(deps.knowledge(), new URL(ctx.req.url ?? "/", "http://x").searchParams.get("all") === "1", ctx.csrf!)),
+    "GET /history": (ctx) => page(200, historyPage(deps.history(), deps.now(), deps.timeZone, ctx.csrf!)),
     "GET /connectors": (ctx) => page(200, connectorsPage(deps.overview(), ctx.csrf!)),
     "GET /claude": showClaude,
     "POST /claude": saveClaudeKey,

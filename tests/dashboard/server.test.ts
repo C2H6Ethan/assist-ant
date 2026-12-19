@@ -5,8 +5,33 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAuth } from "../../src/dashboard/auth.ts";
-import type { Overview } from "../../src/dashboard/overview.ts";
+import type { History, Knowledge, Overview } from "../../src/dashboard/overview.ts";
 import { createDashboard, type ClaudeConnection } from "../../src/dashboard/server.ts";
+
+const KNOWLEDGE: Knowledge = {
+  facts: [
+    { key: "delivery_area", text: "Kreis 4", savedOn: "2026-12-12" },
+    { key: "show_quality", text: "HD-720p, unless you say otherwise", savedOn: "2026-12-09" },
+  ],
+  skills: [
+    { name: "adding-shows", description: "“720p” here means the HD-720p profile.", origin: "learned" },
+    { name: "restart-media", description: "Restart Sonarr and Radarr together, never Plex.", origin: "authored" },
+  ],
+  watches: [
+    { name: "Andor season 2", state: "not_met", everyMinutes: 60 },
+    { name: "Slow Horses download", state: "broken", everyMinutes: 60 },
+  ],
+};
+
+const NOW = Date.parse("2026-12-19T19:00:00Z");
+const HISTORY: History = {
+  requests: { today: 23, limit: 100, lastSevenDays: 141 },
+  changes: [
+    { at: Date.parse("2026-12-19T17:42:00Z"), text: "Done: delete Severance and Silo", how: "You said yes by voice" },
+    { at: Date.parse("2026-12-18T20:10:00Z"), text: "Remembered: delivery area" },
+    { at: Date.parse("2026-12-16T08:05:00Z"), text: "Learned a skill: adding-shows" },
+  ],
+};
 
 const OVERVIEW: Overview = {
   connectors: [
@@ -23,7 +48,7 @@ const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview } = {}) {
+async function start(over: { connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
@@ -35,7 +60,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
   };
   const auth = createAuth({ file: join(mkdtempSync(join(tmpdir(), "dash-")), "login.json"), now: Date.now });
   const audited: unknown[] = [];
-  const handler = createDashboard({ auth, claude, overview: () => over.overview ?? OVERVIEW, audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ auth, claude, overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -218,6 +243,57 @@ describe("dashboard: home and connectors", () => {
     const { go, signUp } = await start({ overview: { ...OVERVIEW, connectors: [{ id: "x", title: "<img src=x onerror=alert(1)>", reads: 1, changes: 0 }] } });
     const html = await (await go("/connectors", { cookie: await signUp() })).text();
     expect(html).not.toContain("<img src=x");
+  });
+});
+
+describe("dashboard: what it knows", () => {
+  it("shows facts with the day they were saved, skills with where they came from, and watches with their state", async () => {
+    const { go, signUp } = await start();
+    const html = await (await go("/knows", { cookie: await signUp() })).text();
+    for (const text of ["Delivery area", "Kreis 4", "12 December", "adding-shows", "Learned by AssistAnt", "Added by you", "Andor season 2", "Checks every hour", "Stopped working"]) expect(html, text).toContain(text);
+    expect(html).toContain("To change something, tell it");
+  });
+
+  it("says what an empty list means, with an example to say", async () => {
+    const { go, signUp } = await start({ knowledge: { facts: [], skills: [], watches: [] } });
+    const html = await (await go("/knows", { cookie: await signUp() })).text();
+    expect(html).toContain("Remember that I live in Kreis 4");
+    expect(html).toContain("None yet");
+  });
+
+  it("cuts long lists to the newest ten and shows all with ?all=1", async () => {
+    const facts = Array.from({ length: 25 }, (_, i) => ({ key: `fact_${i}`, text: `text ${i}`, savedOn: "2026-12-01" }));
+    const { go, signUp } = await start({ knowledge: { facts, skills: [], watches: [] } });
+    const cookie = await signUp();
+    const short = await (await go("/knows", { cookie })).text();
+    expect(short).toContain("text 9");
+    expect(short).not.toContain("text 10");
+    expect(short).toContain("Show all 25");
+    expect(await (await go("/knows?all=1", { cookie })).text()).toContain("text 24");
+  });
+
+  it("shows what the assistant saved as plain text, never as markup", async () => {
+    const { go, signUp } = await start({ knowledge: { facts: [{ key: "x", text: "<script>alert(1)</script>", savedOn: "2026-12-01" }], skills: [], watches: [] } });
+    const html = await (await go("/knows", { cookie: await signUp() })).text();
+    expect(html).not.toContain("<script>alert");
+  });
+});
+
+describe("dashboard: history", () => {
+  it("shows requests today and in the last seven days, and the changes with plain day labels", async () => {
+    const { go, signUp } = await start();
+    const html = await (await go("/history", { cookie: await signUp() })).text();
+    for (const text of ["23 of 100", "141 requests", "Today 18:42", "Done: delete Severance and Silo", "You said yes by voice", "Yesterday 21:10", "Remembered: delivery area", "16 Dec, 09:05", "Learned a skill: adding-shows"]) expect(html, text).toContain(text);
+  });
+
+  it("says when nothing changed yet", async () => {
+    const { go, signUp } = await start({ history: { ...HISTORY, changes: [] } });
+    expect(await (await go("/history", { cookie: await signUp() })).text()).toContain("Nothing yet. When AssistAnt changes something for you, it shows up here.");
+  });
+
+  it("shows text from outside as plain text only", async () => {
+    const { go, signUp } = await start({ history: { ...HISTORY, changes: [{ at: NOW, text: "<b onmouseover=x>bold</b>" }] } });
+    expect(await (await go("/history", { cookie: await signUp() })).text()).not.toContain("<b onmouseover");
   });
 });
 

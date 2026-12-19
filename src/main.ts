@@ -38,6 +38,10 @@ const dashboard = createServer(
     auth: createAuth({ file: join(config.paths.dataDir, "dashboard", "login.json"), now: Date.now }), // refuses to start when the login file is damaged
     claude,
     overview: () => app.overview(),
+    knowledge: () => app.knowledge(),
+    history: () => app.history(),
+    now: Date.now,
+    timeZone: config.timeZone,
     audit: createAuditLog(join(config.paths.dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() }),
     allowedHosts: config.dashboard.allowedHosts,
     ...(config.dashboard.ownerTailscaleLogin ? { ownerTailscaleLogin: config.dashboard.ownerTailscaleLogin } : {}),

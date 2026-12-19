@@ -4,7 +4,9 @@ import { homeSystemPrompt, reflectSystemPrompt, webSystemPrompt } from "./agent/
 import type { AgentRunner } from "./core/agent-runner.ts";
 import { createClaudeAgentRunner } from "./agent/runner.ts";
 import { createSession, connectorProposeTool, connectorReadTool } from "./agent/tools.ts";
-import type { Overview } from "./dashboard/overview.ts";
+import type { History, Knowledge, Overview } from "./dashboard/overview.ts";
+import { buildChanges, lastAuditLines } from "./audit/history.ts";
+import { auditedExecutor } from "./audit/audited-executor.ts";
 import { createAuditLog } from "./audit/log.ts";
 import { TelegramChannel } from "./channels/telegram/channel.ts";
 import type { Config } from "./config/schema.ts";
@@ -53,6 +55,8 @@ export interface AppOptions {
 export interface App {
   /** What the Dashboard shows: a fresh snapshot each time. */
   overview(): Overview;
+  knowledge(): Knowledge;
+  history(): History;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -107,12 +111,18 @@ export async function createApp(options: AppOptions): Promise<App> {
   const confirmation = createConfirmation({
     now: Date.now,
     newId: newActionId,
-    executor: createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches, webTasks }),
+    executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches, webTasks }), audit),
   });
   let context: Where = { origin: "telegram" };
 
   const session = createSession();
-  const proposer = { propose: (input: Parameters<typeof confirmation.propose>[0]) => confirmation.propose(input) };
+  const proposer = {
+    propose(input: Parameters<typeof confirmation.propose>[0]) {
+      const result = confirmation.propose(input);
+      if (result.ok) audit.record({ kind: "action", op: result.action.kind, outcome: "proposed", detail: { id: result.action.id, tier: result.action.tier, origin: result.action.origin, summary: result.action.summary } });
+      return result;
+    },
+  };
   // The prompt, with the facts, is fixed for a whole conversation and rebuilt on /new, so the cached start of every request stays the same (ADR 0009).
   const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled });
   let prompt = buildPrompt();
@@ -266,6 +276,19 @@ export async function createApp(options: AppOptions): Promise<App> {
       if (digestTimer) clearInterval(digestTimer);
       return channel?.stop() ?? Promise.resolve();
     },
+    history: () => {
+      const today = new Date().toLocaleDateString("sv");
+      const days = usage.days(7);
+      return {
+        requests: { today: days.find((d) => d.day === today)?.requests ?? 0, limit: config.limits.dailyRequestCap, lastSevenDays: days.reduce((sum, d) => sum + d.requests, 0) },
+        changes: buildChanges({ auditLines: lastAuditLines(join(dataDir, "audit.jsonl"), 5000), memoryChanges: changes.since(Date.now() - 90 * 86_400_000), limit: 50 }),
+      };
+    },
+    knowledge: () => ({
+      facts: [...facts.list()].sort((a, b) => b.savedOn.localeCompare(a.savedOn)).map((f) => ({ key: f.key, text: f.text, savedOn: f.savedOn })),
+      skills: skills.list().map((s) => ({ name: s.name, description: s.description, origin: s.origin })),
+      watches: watches.list().map((w) => ({ name: w.name, state: w.state, everyMinutes: w.everyMinutes })),
+    }),
     overview: () => ({
       connectors: installs.map((i) => ({ id: i.manifest.id, title: i.manifest.title, reads: i.manifest.reads.length, changes: i.manifest.writes.length })),
       web: { configured: config.web !== undefined, enabled: webHealth.status().enabled, problems: webHealth.status().problems },
