@@ -34,6 +34,7 @@ services:
     networks:
       - default
       - control
+      - browser-link
     healthcheck:
       test: ["CMD", "node", "scripts/healthcheck.mjs"]
       interval: 30s
@@ -90,6 +91,68 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Web tasks (ADR 0006): a browser that can reach the internet only through a filtering proxy.
+  # Start with: docker compose --profile web up -d. Then run the network test (it must print ALL PASS):
+  #   docker compose --profile selftest run --rm selftest
+  browser:
+    profiles: ["web"]
+    image: ${BROWSER_IMAGE:-mcr.microsoft.com/playwright/mcp@sha256:e2b408bd18452f9fcdbdda0d00c8377c430aaa6525cdc647e06557e4ec240fd3}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    shm_size: 256m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    environment:
+      HOME: /tmp
+    # Profile in memory only, Chromium closes when idle, no images to the model, no service workers,
+    # and only the browser's own name is accepted as the server address (no DNS tricks from a page).
+    command: ["--port", "8931", "--host", "0.0.0.0", "--allowed-hosts", "browser:8931", "--isolated", "--image-responses", "omit", "--block-service-workers", "--idle-timeout", "120000", "--proxy-server", "http://proxy:4750"]
+    networks:
+      - browser-link
+      - egress-in
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8931/',{headers:{host:'browser:8931'}}).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  proxy:
+    profiles: ["web"]
+    image: ${PROXY_IMAGE:-ghcr.io/stripe/smokescreen:v1.0.1}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    command: ["--config-file", "/config/proxy.yaml"]
+    volumes:
+      - ./docker/web:/config:ro
+    networks:
+      - egress-in
+      - egress-out
+
+  selftest:
+    profiles: ["selftest"]
+    image: ${SELFTEST_IMAGE:-curlimages/curl:8.11.1}
+    entrypoint: ["sh", "/selftest.sh"]
+    environment:
+      LAN_TARGETS: ${LAN_TARGETS:-}
+    volumes:
+      - ./docker/web/selftest.sh:/selftest.sh:ro
+    networks:
+      - egress-in # the same network the browser is on
+
 networks:
   # Internal: nothing on it can reach the internet, and only the core and the runner are on it.
   control:
@@ -97,6 +160,14 @@ networks:
     ipam:
       config:
         - subnet: 172.28.0.0/24
+  # The core talks to the browser here. Nothing else is on it, and it has no way out.
+  browser-link:
+    internal: true
+  # The browser and the proxy. Internal: the browser has no route to anything but the proxy.
+  egress-in:
+    internal: true
+  # The proxy's way to the internet. The browser is not on this network.
+  egress-out: {}
 
 secrets:
   runner_secret:

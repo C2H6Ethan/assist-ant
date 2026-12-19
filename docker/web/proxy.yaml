@@ -1,0 +1,11 @@
+# Smokescreen settings for the browser's only way out (ADR 0006).
+ip: "0.0.0.0"
+port: 4750
+acl_file: /config/acl.yaml
+# The browser cannot present a client certificate, so every request has no named client and gets the ACL's default.
+allow_missing_role: true
+# Smokescreen already refuses private, loopback and link-local ranges. These add the Tailscale range and
+# IPv6 unique-local addresses, which a home network often uses.
+deny_ranges:
+  - 100.64.0.0/10
+  - fc00::/7

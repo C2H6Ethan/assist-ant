@@ -433,3 +433,11 @@ Setup: MacBook M3, Playwright 1.66.1 with Chromium 161 (headless shell and the n
 - **Speakerphones:** Jabra Speak 510 (about CHF 90), Anker PowerConf S3 (about CHF 166), EMEET OfficeCore M0 Plus (USD 70). Hardware echo cancellation is claimed by none of the opened pages, so test that the device does not hear itself. Linux support is unconfirmed for all three.
 - **JBL Flip 6:** fine as a speaker output only (SBC audio, noticeable delay, so the quiet gap after speaking must be longer); it has no usable microphone and no echo cancellation.
 - Still open: current digitec.ch and amazon.de prices (those sites timed out) and a Linux test.
+
+## M7. Web tasks, measured on a Mac with Docker (2026-12-19)
+- **Browser image:** `mcr.microsoft.com/playwright/mcp` (arm64, 1.67 GB on disk; pinned by digest in `compose.yaml`). Tool names were read from the running image (`tools/list`); the allow-list in `src/web/browser-tools.ts` comes from that list. `browser_snapshot` returns the page text inline as YAML; `browser_navigate` returns a file link, so the web prompt tells the agent to call `browser_snapshot`.
+- **Proxy:** `ghcr.io/stripe/smokescreen:v1.0.1`. It needs `allow_missing_role: true` in its YAML config, because a browser has no client certificate; without it every request gets 407. Deny reasons seen: Private Range, Self Connection, Not Global Unicast, User Configured (the Tailscale range).
+- **Network test (`docker/web/selftest.sh`, run on the browser's network):** no direct route out; a public site works through the proxy (https and http); refused for the right reason: Docker gateway, Docker Desktop host name, cloud metadata, loopback v4 and v6, 10.x, 192.168.x, 172.16.x, Tailscale range, a public name that points to loopback, the proxy itself. ALL PASS.
+- **Real browser through the MCP server:** `https://example.com` loaded; `http://host.docker.internal/`, `http://192.168.65.254/` and `http://localtest.me/` came back as proxy refusals (HTTP 407).
+- **Whole chain with the real Claude (`tests/manual/real-web.manual.ts`):** the home agent queued a web task, the web agent browsed and the answer reached the owner as "From the web: ...". A private address was refused and the agent said so.
+- **Not yet measured:** peak RAM during a web task, the NAS (x86), a Linux host without Docker.

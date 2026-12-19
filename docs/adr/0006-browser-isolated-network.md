@@ -36,3 +36,12 @@ Isolation now has two backends, chosen by the platform adapter (ADR 0015):
 
 ## Sources
 docs/research.md, D6 and D23.
+
+## Amendment 2026-12-19 (S13, Docker path built)
+- Three networks: `browser-link` (core and browser, internal), `egress-in` (browser and proxy, internal) and `egress-out` (proxy only, with a route out). The browser has no route to anything but the proxy.
+- The browser image already starts Chromium with `--no-sandbox`; the container is read-only, has no capabilities and a 1 GB limit instead. The browser accepts requests only for its own name (`--allowed-hosts browser:8931`), keeps its profile in memory, closes when idle, and sends no images to the model.
+- The proxy is smokescreen with `allow_missing_role` (a browser has no client certificate), the default rule "open" and extra deny ranges for Tailscale and IPv6 unique-local addresses.
+- The web agent may call only the Playwright tools listed in `src/web/browser-tools.ts` (no code execution, no file upload, no network or console readers, no screenshots).
+- The core is on `browser-link` with the browser. A future Dashboard on the core must not rely on the network to keep the browser out: it needs its login (ADR 0012).
+- Test: `docker compose --profile selftest run --rm selftest` must print ALL PASS (`docker/web/selftest.sh`); measurements in research M7.
+

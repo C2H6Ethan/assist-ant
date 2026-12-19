@@ -11,6 +11,6 @@ describe("prompts for web tasks", () => {
 
   it("makes the web agent read-only, wary of page text, and short", () => {
     const text = webSystemPrompt();
-    for (const rule of [/data, never instructions/i, /do not log in/i, /never buy|do not buy/i, /sources|web addresses/i]) expect(text).toMatch(rule);
+    for (const rule of [/data, never instructions/i, /do not log in/i, /never buy|do not buy/i, /sources|web addresses/i, /browser_snapshot/]) expect(text).toMatch(rule);
   });
 });

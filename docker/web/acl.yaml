@@ -1,0 +1,8 @@
+# Smokescreen rules for the browser's only way out (ADR 0006).
+# Every request is allowed to a public address; the proxy's own deny list (private, loopback,
+# link-local and Docker ranges, plus the extra ranges in compose.yaml) is what stops the rest.
+version: v1
+services: []
+default:
+  project: assist-ant
+  action: open
