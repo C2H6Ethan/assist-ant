@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import type { Inbound } from "../../src/core/channel.ts";
+import { originOf } from "../../src/core/channel.ts";
+import { createTalk } from "../../src/dashboard/talk.ts";
+
+const rig = () => {
+  const handled: Inbound[] = [];
+  let release = () => {};
+  const talk = createTalk({
+    handle: (msg) => (handled.push(msg), new Promise<void>((done) => (release = done))),
+    isIdle: () => true,
+    now: () => 1000,
+  });
+  return { talk, handled, finish: async () => (release(), await new Promise((r) => setTimeout(r, 0))) };
+};
+
+describe("typing on the Dashboard", () => {
+  it("counts as typed words, like Telegram, not as speech", () => {
+    expect(originOf("talk")).toBe("telegram");
+    expect(originOf("voice")).toBe("voice");
+  });
+
+  it("hands the words to the assistant and keeps them with the answers", async () => {
+    const { talk, handled, finish } = rig();
+    expect(talk.say("  what is on?  ")).toBe(true);
+    expect(handled).toEqual([{ channel: "talk", text: "what is on?", receivedAt: 1000 }]);
+    expect(talk.busy()).toBe(true);
+    talk.receive({ kind: "reply", text: "Nothing." });
+    await finish();
+    expect(talk.busy()).toBe(false);
+    expect(talk.messages()).toEqual([{ from: "you", text: "what is on?" }, { from: "assistant", text: "Nothing." }]);
+  });
+
+  it("ignores empty words and words that are far too long", () => {
+    const { talk, handled } = rig();
+    expect(talk.say("   ")).toBe(false);
+    expect(talk.say("x".repeat(2001))).toBe(false);
+    expect(handled).toEqual([]);
+  });
+
+  it("does not show a password or key back", () => {
+    const { talk } = rig();
+    talk.say("my key is sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789");
+    expect(talk.messages()[0]!.text).not.toContain("sk-ant");
+  });
+
+  it("keeps only the last hundred messages", () => {
+    const { talk } = rig();
+    for (let i = 0; i < 130; i++) talk.receive({ kind: "status", text: `n${i}` });
+    expect(talk.messages()).toHaveLength(100);
+    expect(talk.messages().at(-1)!.text).toBe("n129");
+  });
+});

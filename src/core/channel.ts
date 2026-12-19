@@ -21,5 +21,5 @@ export interface Channel {
   send(msg: Outbound): Promise<void>;
 }
 
-/** How the confirmation rules see a channel: Telegram text, or voice (every spoken channel). */
-export const originOf = (channel: Inbound["channel"]): "telegram" | "voice" => (channel === "telegram" ? "telegram" : "voice");
+/** How the confirmation rules see a channel: typed by the owner (Telegram, or the logged-in Dashboard) or spoken, which could be anyone in the room. */
+export const originOf = (channel: Inbound["channel"]): "telegram" | "voice" => (channel === "voice" ? "voice" : "telegram");

@@ -11,7 +11,7 @@ export const RESULT_TEXT: Record<string, string> = {
 };
 
 const minutes = (ms: number): number => Math.max(0, Math.round(ms / 60_000));
-const where = (w: Waiting): string => (w.where === "voice" ? (w.room ? `You asked in the ${w.room}` : "You asked by voice") : w.where === "dashboard" ? "You asked on this page" : "You asked on Telegram");
+const where = (w: Waiting): string => (w.where === "voice" ? (w.room ? `You asked in the ${w.room}` : "You asked by voice") : w.where === "dashboard" ? "You asked on this page" : "You asked by typing");
 
 export function needsYourOkPage(waiting: Waiting | undefined, result: string | undefined, now: number, chrome: Chrome, turnedOn?: string): string {
   const word = result && Object.hasOwn(RESULT_TEXT, result) ? RESULT_TEXT[result]! : undefined;

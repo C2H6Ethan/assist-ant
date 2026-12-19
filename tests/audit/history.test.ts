@@ -23,7 +23,7 @@ describe("history of changes", () => {
       limit: 10,
     });
     expect(changes).toEqual([
-      { at: T("2026-12-19T18:42:00Z"), text: "Did not work: restart the media apps", how: "You said yes on Telegram" },
+      { at: T("2026-12-19T18:42:00Z"), text: "Did not work: restart the media apps", how: "You said yes by typing" },
       { at: T("2026-12-18T21:10:00Z"), text: "Done: add Slow Horses", how: "You said yes by voice" },
     ]);
   });

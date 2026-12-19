@@ -44,6 +44,7 @@ const dashboard = createServer(
     strict: app.strict,
     connectors: app.connectors,
     actions: app.actions,
+    talk: app.talk,
     now: Date.now,
     timeZone: config.timeZone,
     audit: createAuditLog(join(config.paths.dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() }),

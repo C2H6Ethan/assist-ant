@@ -15,7 +15,7 @@ export interface NavItem {
 
 /** The pages that exist. A page is added here when it is built, so the menu never leads nowhere. */
 export const NAV: NavItem[][] = [
-  [{ href: "/", label: "Home" }],
+  [{ href: "/", label: "Home" }, { href: "/talk", label: "Talk" }],
   [
     { href: "/claude", label: "Claude" },
     { href: "/connectors", label: "Connectors" },
@@ -37,11 +37,11 @@ export function postForm(action: string, csrf: string | undefined, inner: string
   return `<form class="form" method="post" action="${esc(action)}">${token}\n${inner}\n<div class="actions"><button class="btn${submit.primary === false ? "" : " btn-primary"}" type="submit">${esc(submit.label)}</button></div>\n</form>`;
 }
 
-const shell = (title: string, body: string): string => `<!DOCTYPE html>
+const shell = (title: string, body: string, refreshSeconds?: number): string => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${refreshSeconds === undefined ? "" : `\n<meta http-equiv="refresh" content="${refreshSeconds}">`}
 <title>${esc(title)} · AssistAnt</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -59,7 +59,7 @@ const MARK = `<svg class="ant" aria-hidden="true" viewBox="0 0 32 32" fill="none
 export const authPage = (title: string, inner: string): string => shell(title, `<main class="auth">\n<span class="brand">${MARK}AssistAnt</span>\n${inner}\n</main>`);
 
 /** A page inside the Dashboard, with the menu. */
-export function appPage(title: string, current: string, chrome: Chrome, inner: string): string {
+export function appPage(title: string, current: string, chrome: Chrome, inner: string, refreshSeconds?: number): string {
   const groups = NAV.map((group) =>
     group
       .map((item) => {
@@ -85,6 +85,7 @@ ${groups}
 ${inner}
 </div></main>
 </div>`,
+    refreshSeconds,
   );
 }
 

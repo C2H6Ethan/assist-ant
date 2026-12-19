@@ -26,7 +26,7 @@ A web page for setup: log in, connect Claude, turn on connectors, approve the bi
 
 ## Status
 
-Built and tested: the Telegram channel used for development, the Dashboard, connectors (including Sonarr, Radarr and Home Assistant examples), confirmations, memory, skills, nightly reflection and weekly digest, watches, web tasks (Docker install), backup and restore, usage. Not built yet: voice, updates from the Dashboard, installers for Mac, Windows and Raspberry Pi. See `docs/status.md`.
+Built and tested: the Dashboard with its typed Talk page, a Telegram channel used for development, connectors (including Sonarr, Radarr and Home Assistant examples), confirmations, memory, skills, nightly reflection and weekly digest, watches, web tasks (Docker install), backup and restore, usage. Not built yet: voice, updates from the Dashboard, installers for Mac, Windows and Raspberry Pi. See `docs/status.md`.
 
 To install, see `docs/install.md`. For the design, start with `docs/design.md`, then `GLOSSARY.md`, `docs/adr/`, `docs/research.md`, `docs/ideas.md`. Decisions waiting for the owner are in `docs/open-decisions.md`; `docs/review/index.html` is a sheet to answer them in one place.
 

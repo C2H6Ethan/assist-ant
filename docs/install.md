@@ -26,7 +26,7 @@ EOF
 docker compose up -d --build core
 ```
 
-Open `http://localhost:8787` on the same computer and create your login. Do this right away: until you do, anyone who can reach the page can. Then connect Claude on the Claude page, which walks you through it.
+Open `http://localhost:8787` on the same computer and create your login. Do this right away: until you do, anyone who can reach the page can. Then connect Claude on the Claude page, which walks you through it, and type to it on the Talk page.
 
 ## 3. Open it from your other devices
 

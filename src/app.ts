@@ -17,6 +17,7 @@ import { createBackupStore, type BackupStore } from "./backup/store.ts";
 import { createConfirmation, type Confirmation } from "./confirm/confirmation.ts";
 import type { Where } from "./confirm/proposer.ts";
 import { createCore } from "./core/core.ts";
+import { createTalk, type Talk } from "./dashboard/talk.ts";
 import { createExecutor } from "./executor/index.ts";
 import { forgetUnusedKey } from "./executor/connectors-executor.ts";
 import { createInstallStore, type InstallStore } from "./connectors/install-store.ts";
@@ -67,6 +68,8 @@ export interface App {
   /** What the Dashboard shows: a fresh snapshot each time. */
   views: Views;
   /** Approve or refuse the waiting change from the Dashboard. */
+  /** The typed conversation of the Dashboard. */
+  talk: Talk;
   actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard" | "propose">;
   backups: BackupStore;
   strict: StrictMode;
@@ -206,8 +209,14 @@ export async function createApp(options: AppOptions): Promise<App> {
   const channel = options.telegramToken
     ? new TelegramChannel({ token: options.telegramToken, ownerId: config.ownerTelegramId!, ...(options.telegramApiRoot ? { apiRoot: options.telegramApiRoot } : {}), log })
     : undefined;
-  // With no chat channel, replies have nowhere to go: they are dropped.
-  const telegram = { send: (msg: Parameters<TelegramChannel["send"]>[0]) => channel?.send(msg) ?? Promise.resolve() };
+  // Everything the owner is told also shows on the Dashboard's Talk page, so nothing is lost without Telegram.
+  const talk = createTalk({ handle: (msg) => core.handle(msg), isIdle: () => core.isIdle(), now: Date.now });
+  const telegram = {
+    send: (msg: Parameters<TelegramChannel["send"]>[0]) => {
+      talk.receive(msg);
+      return channel?.send(msg) ?? Promise.resolve();
+    },
+  };
   const core = createCore({
     runner,
     send: (msg) => telegram.send(msg),
@@ -217,7 +226,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       nightly.abort(); // an owner request always wins over the night job
       webCheck?.abort(); // and over a web watch, which shares the browser
       // Only the owner's typed words count as evidence at night; anything spoken could be a guest or the TV.
-      dayLog.record(msg.channel === "telegram" ? { kind: "owner", text: msg.text } : { kind: "read_untrusted", text: "a spoken request (words left out)" });
+      dayLog.record(originOf(msg.channel) === "telegram" ? { kind: "owner", text: msg.text } : { kind: "read_untrusted", text: "a spoken request (words left out)" });
       context = { origin: originOf(msg.channel), ...(msg.room ? { room: msg.room } : {}) };
       session.ownerMessage = msg.text;
     },
@@ -323,6 +332,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       return channel?.stop() ?? Promise.resolve();
     },
     actions: confirmation,
+    talk,
     backups,
     strict,
     autoBackup: autoBackupSwitch,

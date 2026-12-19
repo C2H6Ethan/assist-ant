@@ -14,6 +14,8 @@ import { claudePage, KEY_START, type ClaudeKind, type ClaudeStatus } from "./pag
 import { historyPage } from "./pages/history.ts";
 import { homePage } from "./pages/home.ts";
 import { accountRoutes } from "./routes/account.ts";
+import { talkRoutes } from "./routes/talk.ts";
+import type { Talk } from "./talk.ts";
 import { connectorRoutes, type ConnectorsDeps } from "./routes/connectors.ts";
 import { approvalRoutes } from "./routes/approvals.ts";
 import { backupRoutes } from "./routes/backup.ts";
@@ -40,6 +42,7 @@ export interface DashboardDeps {
   strict: StrictMode;
   /** Answers to the one waiting change (approve or refuse it by id), and the start of a change the owner asks for on a page. */
   actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard" | "propose">;
+  talk: Talk;
   /** Fresh snapshots of the running assistant, asked for when a page is opened. */
   views: Views;
   now: () => number;
@@ -139,6 +142,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     "POST /logout": logOut,
     "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), { now: deps.now(), timeZone: deps.timeZone }, ctx.chrome!)),
     "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
+    ...talkRoutes(deps.talk),
     ...approvalRoutes({ actions: deps.actions, views: deps.views, now: deps.now, record, nameIfOn }),
     ...connectorRoutes({ ...deps.connectors, propose: deps.actions.propose, record }),
     ...accountRoutes({ auth, strict: deps.strict, propose: deps.actions.propose, record }),

@@ -1,3 +1,4 @@
+import { createTalk } from "../../src/dashboard/talk.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -108,7 +109,10 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
     denyOnDashboard: async (id: string) => (decisions.push(`deny ${id}`), { handled: true as const, reply: "Cancelled." }),
   };
   const audited: unknown[] = [];
-  const handler = createDashboard({ auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const talked: string[] = [];
+  const talkState = { busy: false };
+  const talk = createTalk({ handle: async (msg) => void talked.push(msg.text), isIdle: () => !talkState.busy, now: () => NOW });
+  const handler = createDashboard({ talk, auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -123,7 +127,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
+  return { talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -1084,5 +1088,53 @@ describe("dashboard: safety of the page itself", () => {
     const { go } = await start();
     const r = await go("/style.css");
     expect([r.status, r.headers.get("content-type")]).toEqual([200, expect.stringContaining("text/css")]);
+  });
+});
+
+describe("dashboard: talk", () => {
+  const open = async () => {
+    const rig = await start();
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie);
+    const send = (text: string) => rig.go("/talk", { ...rig.form({ csrf, text }), cookie });
+    const html = async () => (await rig.go("/talk", { cookie })).text();
+    return { ...rig, cookie, csrf, send, html };
+  };
+
+  it("sends what you type to the assistant and shows the conversation", async () => {
+    const { send, html, talked, talk } = await open();
+    expect((await send("what is on?")).headers.get("location")).toBe("/talk");
+    expect(talked).toEqual(["what is on?"]);
+    talk.receive({ kind: "reply", text: "Nothing <b>new</b>." });
+    const page = await html();
+    expect(page).toContain("what is on?");
+    expect(page).toContain("Nothing &lt;b&gt;new&lt;/b&gt;.");
+    expect(page).not.toContain('http-equiv="refresh"');
+    expect(page).toContain('href="/talk" aria-current="page"');
+  });
+
+  it("refreshes by itself while the answer is on its way, and offers Stop", async () => {
+    const { html, talkState, go, form, csrf, cookie, talked } = await open();
+    talkState.busy = true;
+    const page = await html();
+    expect(page).toContain('<meta http-equiv="refresh" content="2">');
+    expect(page).toContain("Thinking");
+    await go("/talk/stop", { ...form({ csrf }), cookie });
+    expect(talked).toEqual(["/stop"]);
+  });
+
+  it("is only for the logged-in owner, and keeps what was said out of the audit log", async () => {
+    const { go, form, send, audited } = await open();
+    expect((await go("/talk")).headers.get("location")).toBe("/login");
+    expect((await go("/talk", form({ text: "hi" }))).headers.get("location")).toBe("/login");
+    await send("a private sentence");
+    expect(JSON.stringify(audited)).not.toContain("private sentence");
+  });
+
+  it("says so when the text is too long", async () => {
+    const { send } = await open();
+    const r = await send("x".repeat(3000));
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain("too long");
   });
 });

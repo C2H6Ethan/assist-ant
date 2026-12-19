@@ -39,7 +39,7 @@ export function homePage(claude: ClaudeStatus, overview: Overview, clock: { now:
     "Home",
     "/",
     chrome,
-    `${pageHead("Home", "Talk to AssistAnt in Telegram, or say “Hey Jarvis” near a room speaker. This Dashboard is for setup; you rarely need it.")}
+    `${pageHead("Home", "Type to AssistAnt on the Talk page. The rest of this Dashboard is for setup.")}
 <div class="group">
 ${ordered.map(rowHtml).join("\n")}
 </div>`,

@@ -318,3 +318,6 @@ code { white-space: nowrap; }
 .decide .actions { margin-top: 0; }
 
 .after { margin-top: var(--s4); }
+
+.transcript li > span:last-child { white-space: pre-wrap; overflow-wrap: anywhere; }
+.talk .form { margin-top: var(--s6); }
