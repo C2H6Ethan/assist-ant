@@ -12,7 +12,7 @@ describe("settings executor", () => {
   const rig = () => {
     const strict = createStrictMode(join(mkdtempSync(join(tmpdir(), "sx-")), "settings.json"));
     strict.set(true);
-    const executor = createExecutor({ connectors: { execute: async () => ({ ok: false, error: "x" }) }, facts: {} as never, undoLast: {} as never, watches: {} as never, webTasks: {} as never, backups: {} as never, strict });
+    const executor = createExecutor({ connectors: { execute: async () => ({ ok: false, error: "x" }) }, facts: {} as never, undoLast: {} as never, watches: {} as never, webTasks: {} as never, backups: {} as never, strict, installs: {} as never });
     return { strict, executor };
   };
 

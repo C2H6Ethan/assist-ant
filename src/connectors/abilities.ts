@@ -1,0 +1,21 @@
+import { PHRASES } from "../confirm/phrases.ts";
+import type { Manifest } from "./manifest.ts";
+
+export interface Ability {
+  text: string;
+  how: string;
+}
+
+/**
+ * What an app may do once it is on, written from the manifest by code so the owner sees what the manifest really says.
+ * All reads are one line; every change is its own line with the way it is confirmed.
+ */
+export function abilitiesOf(manifest: Manifest): Ability[] {
+  const reads: Ability = { text: `Look things up: ${manifest.reads.map((r) => r.description.replace(/\.$/, "")).join("; ")}.`, how: "Without asking." };
+  const writes = manifest.writes.map((w): Ability => {
+    const strict = w.risk === 2 || w.destructive === true;
+    const phrase = PHRASES[w.phraseKind ?? "generic"];
+    return { text: w.description, how: strict ? `Only after you say a set phrase, such as “${phrase}”.` : "Only after you say yes." };
+  });
+  return [reads, ...writes];
+}

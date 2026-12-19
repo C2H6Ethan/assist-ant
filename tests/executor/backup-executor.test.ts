@@ -13,7 +13,7 @@ describe("backup executor", () => {
     const dataDir = mkdtempSync(join(tmpdir(), "bx-"));
     writeFileSync(join(dataDir, "facts.md"), "- a | normal | 2026-12-01 | one\n");
     const backups = createBackupStore({ dataDir, now: () => Date.parse("2026-12-19T10:00:00Z"), timeZone: "UTC" });
-    const executor = createExecutor({ connectors: { execute: async () => ({ ok: false, error: "x" }) }, facts: {} as never, undoLast: {} as never, watches: {} as never, webTasks: {} as never, backups, strict: {} as never });
+    const executor = createExecutor({ connectors: { execute: async () => ({ ok: false, error: "x" }) }, facts: {} as never, undoLast: {} as never, watches: {} as never, webTasks: {} as never, backups, strict: {} as never, installs: {} as never });
     return { dataDir, backups, executor };
   };
 

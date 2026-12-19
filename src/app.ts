@@ -127,7 +127,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     now: Date.now,
     newId: newActionId,
     onSettled: (action, how) => audit.record({ kind: "action", op: action.kind, outcome: how, detail: actionDetail(action) }),
-    executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches, webTasks, backups, strict }), audit),
+    executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches, webTasks, backups, strict, installs: { store: installStore, onChange: () => void (prompt = buildPrompt()) } }), audit),
   });
   confirmation.setStrictMode(strict.isOn());
   strict.onChange((on) => confirmation.setStrictMode(on));

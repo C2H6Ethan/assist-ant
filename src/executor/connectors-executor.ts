@@ -1,0 +1,31 @@
+import type { Executor, PendingAction } from "../confirm/confirmation.ts";
+import { CHANGE_ADDRESS_KIND, startedOnDashboard, TURN_ON_KIND } from "../confirm/dashboard-changes.ts";
+import type { InstallStore } from "../connectors/install-store.ts";
+
+const FAILED = { ok: false as const, message: "That did not work. Nothing was changed." };
+
+/** Reads the app, address and network of a Dashboard change, or undefined when any part is not what it should be. */
+function readParams(action: PendingAction): { id: string; baseUrl: string; network: "lan" | "internet"; allowedAddresses?: string[] } | undefined {
+  const { id, baseUrl, network, allowedAddresses } = action.params;
+  if (typeof id !== "string" || typeof baseUrl !== "string" || (network !== "lan" && network !== "internet")) return undefined;
+  if (allowedAddresses !== undefined && (!Array.isArray(allowedAddresses) || !allowedAddresses.every((a) => typeof a === "string"))) return undefined;
+  return { id, baseUrl, network, ...(allowedAddresses ? { allowedAddresses: allowedAddresses as string[] } : {}) };
+}
+
+/** Runs a confirmed turn-on or address change of an app. Only the confirmation machinery calls this. */
+export function createConnectorsExecutor(parts: { store: Pick<InstallStore, "add" | "update">; onChange: () => void }): Executor {
+  return {
+    async run(action) {
+      if (!startedOnDashboard(action)) return FAILED;
+      const params = readParams(action);
+      if (!params) return FAILED;
+      let done;
+      if (action.kind === TURN_ON_KIND) done = parts.store.add({ ...params, enabled: true });
+      else if (action.kind === CHANGE_ADDRESS_KIND) done = parts.store.update(params.id, { baseUrl: params.baseUrl, network: params.network, allowedAddresses: params.allowedAddresses });
+      else return FAILED;
+      if (!done.ok) return FAILED;
+      parts.onChange();
+      return { ok: true, message: `Done: ${action.summary}.` };
+    },
+  };
+}
