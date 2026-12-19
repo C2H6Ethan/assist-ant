@@ -1,17 +1,23 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { readJson } from "../storage/json-file.ts";
+import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { writeAtomic } from "../storage/atomic-file.ts";
 
 const MIN_PASSWORD = 12;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_WRONG = 5;
 const LOCK_MS = 60_000;
+/** Logins from a device the Dashboard has not seen before share one slow lane: one try every two seconds. */
+const STRANGER_GAP_MS = 2_000;
+const MAX_DEVICES = 20;
 const WRONG_ANSWER = "That name or password is not right.";
+const SCRYPT = { N: 2 ** 16, r: 8, p: 1 };
 
 interface Stored {
   name: string;
   salt: string;
   hash: string;
+  /** Devices that logged in before. A guess from one of them is counted on its own, so a stranger cannot lock the owner out. */
+  devices: string[];
 }
 
 export interface Session {
@@ -20,18 +26,20 @@ export interface Session {
 }
 
 export type Result = { ok: true } | { ok: false; problem: string };
-export type LoginResult = { ok: true; sessionId: string } | { ok: false; problem: string };
+export type CreateResult = { ok: true; sessionId: string; deviceId: string } | { ok: false; problem: string; field: "username" | "password" | "none" };
+export type LoginResult = { ok: true; sessionId: string; deviceId: string } | { ok: false; problem: string };
 
 export interface Auth {
   hasLogin(): boolean;
   /** Only the very first visitor can do this: once a login exists it is refused. */
-  createLogin(name: string, password: string): Result;
-  logIn(name: string, password: string): LoginResult;
+  createLogin(name: string, password: string): Promise<CreateResult>;
+  /** `deviceId` is the cookie of a device that logged in before, if the browser sent one. */
+  logIn(name: string, password: string, deviceId?: string): Promise<LoginResult>;
   session(sessionId: string | undefined): Session | undefined;
   checkCsrf(sessionId: string | undefined, token: string | undefined): boolean;
   logOut(sessionId: string): void;
   /** Needs the old password. Every session ends, so a stolen one stops working. */
-  changePassword(oldPassword: string, newPassword: string): Result;
+  changePassword(oldPassword: string, newPassword: string): Promise<Result>;
 }
 
 export interface AuthDeps {
@@ -39,60 +47,99 @@ export interface AuthDeps {
   now: () => number;
 }
 
-const hashOf = (password: string, salt: Buffer): Buffer => scryptSync(password.normalize("NFKC"), salt, 32);
+const derive = (password: string, salt: Buffer): Promise<Buffer> =>
+  new Promise((resolve, reject) => {
+    const options: ScryptOptions = { ...SCRYPT, maxmem: 256 * 1024 * 1024 };
+    scrypt(password.normalize("NFKC"), salt, 32, options, (error, key) => (error ? reject(error) : resolve(key)));
+  });
 
-function problemWith(name: string, password: string): string | undefined {
-  if (name.trim().length === 0) return "Please choose a name.";
-  if (password.length < MIN_PASSWORD) return `Please choose a password of at least ${MIN_PASSWORD} characters.`;
+function problemWith(name: string, password: string): { problem: string; field: "username" | "password" } | undefined {
+  if (name.trim().length === 0) return { problem: "Please choose a name.", field: "username" };
+  if (password.length < MIN_PASSWORD) return { problem: `This password has ${password.length} characters. Use at least ${MIN_PASSWORD}.`, field: "password" };
   return undefined;
+}
+
+/** A missing file means no login yet. A file that cannot be read is an error: starting over would let a stranger create the login. */
+function load(file: string): Stored | undefined {
+  if (!existsSync(file)) return undefined;
+  try {
+    const value = JSON.parse(readFileSync(file, "utf8")) as Partial<Stored>;
+    if (typeof value.name !== "string" || typeof value.salt !== "string" || typeof value.hash !== "string") throw new Error("missing fields");
+    return { name: value.name, salt: value.salt, hash: value.hash, devices: Array.isArray(value.devices) ? value.devices.filter((d) => typeof d === "string") : [] };
+  } catch {
+    throw new Error(`The Dashboard login file ${file} is damaged. Run "node src/cli/reset-login.ts" to remove it and create a new login.`);
+  }
 }
 
 /** The Dashboard's one login (a name and a password, as Sonarr has), with sessions kept in memory. */
 export function createAuth({ file, now }: AuthDeps): Auth {
-  let stored = readJson<Stored | undefined>(file, undefined);
+  let stored = load(file);
   const sessions = new Map<string, { csrf: string; until: number }>();
-  let wrong = 0;
-  let lockedUntil = 0;
+  const wrong = new Map<string, { count: number; lockedUntil: number }>();
+  let nextStrangerAt = 0;
+  /** Set the moment the first login starts being made, before the slow hashing, so a second visitor cannot slip in. */
+  let creating = false;
 
-  const save = (name: string, password: string): void => {
+  const persist = (): void => writeAtomic(file, JSON.stringify(stored));
+  const save = async (name: string, password: string, devices: string[]): Promise<void> => {
     const salt = randomBytes(16);
-    stored = { name, salt: salt.toString("hex"), hash: hashOf(password, salt).toString("hex") };
-    writeAtomic(file, JSON.stringify(stored));
+    stored = { name, salt: salt.toString("hex"), hash: (await derive(password, salt)).toString("hex"), devices };
+    persist();
   };
-  const matches = (password: string): boolean => {
+  const matches = async (password: string): Promise<boolean> => {
     if (!stored) return false;
-    const expected = Buffer.from(stored.hash, "hex");
-    return timingSafeEqual(hashOf(password, Buffer.from(stored.salt, "hex")), expected);
+    return timingSafeEqual(await derive(password, Buffer.from(stored.salt, "hex")), Buffer.from(stored.hash, "hex"));
+  };
+  const open = (): { sessionId: string; deviceId: string } => {
+    const sessionId = randomBytes(32).toString("base64url");
+    sessions.set(sessionId, { csrf: randomBytes(24).toString("base64url"), until: now() + SESSION_MS });
+    const deviceId = randomBytes(24).toString("base64url");
+    stored!.devices = [...stored!.devices, deviceId].slice(-MAX_DEVICES);
+    persist();
+    return { sessionId, deviceId };
   };
 
   return {
     hasLogin: () => stored !== undefined,
 
-    createLogin(name, password) {
-      if (stored) return { ok: false, problem: "A login already exists." };
-      const problem = problemWith(name, password);
-      if (problem) return { ok: false, problem };
-      save(name.trim(), password);
-      return { ok: true };
+    async createLogin(name, password) {
+      if (stored || creating) return { ok: false, problem: "A login already exists.", field: "none" };
+      const invalid = problemWith(name, password);
+      if (invalid) return { ok: false, ...invalid };
+      creating = true;
+      try {
+        await save(name.trim(), password, []);
+      } finally {
+        creating = false;
+      }
+      return { ok: true, ...open() };
     },
 
-    logIn(name, password) {
-      if (now() < lockedUntil) return { ok: false, problem: "Too many tries. Please wait a minute and try again." };
+    async logIn(name, password, deviceId) {
+      const known = deviceId !== undefined && stored?.devices.includes(deviceId) === true;
+      const key = known ? deviceId : "stranger";
+      if (known) {
+        if (now() < (wrong.get(key)?.lockedUntil ?? 0)) return { ok: false, problem: "Too many tries. Please wait a minute and try again." };
+      } else {
+        // Strangers are slowed down, not locked: otherwise anyone who can reach the page could keep the owner out.
+        if (now() < nextStrangerAt) return { ok: false, problem: "Please wait a moment and try again." };
+        nextStrangerAt = now() + STRANGER_GAP_MS;
+      }
       // The password is always checked, so a wrong name takes as long as a wrong password.
-      const passwordRight = matches(password);
+      const passwordRight = await matches(password);
       const nameRight = stored !== undefined && stored.name.toLowerCase() === name.trim().toLowerCase();
       if (!stored || !passwordRight || !nameRight) {
-        wrong += 1;
-        if (wrong >= MAX_WRONG) {
-          lockedUntil = now() + LOCK_MS;
-          wrong = 0;
+        if (known) {
+          const entry = wrong.get(key) ?? { count: 0, lockedUntil: 0 };
+          entry.count += 1;
+          if (entry.count >= MAX_WRONG) Object.assign(entry, { count: 0, lockedUntil: now() + LOCK_MS });
+          wrong.set(key, entry);
         }
         return { ok: false, problem: WRONG_ANSWER };
       }
-      wrong = 0;
-      const sessionId = randomBytes(32).toString("base64url");
-      sessions.set(sessionId, { csrf: randomBytes(24).toString("base64url"), until: now() + SESSION_MS });
-      return { ok: true, sessionId };
+      wrong.delete(key);
+      nextStrangerAt = 0;
+      return { ok: true, ...open() };
     },
 
     session(sessionId) {
@@ -114,11 +161,11 @@ export function createAuth({ file, now }: AuthDeps): Auth {
 
     logOut: (sessionId) => void sessions.delete(sessionId),
 
-    changePassword(oldPassword, newPassword) {
-      if (!stored || !matches(oldPassword)) return { ok: false, problem: "The old password is not right." };
-      const problem = problemWith(stored.name, newPassword);
-      if (problem) return { ok: false, problem };
-      save(stored.name, newPassword);
+    async changePassword(oldPassword, newPassword) {
+      if (!stored || !(await matches(oldPassword))) return { ok: false, problem: "The old password is not right." };
+      const invalid = problemWith(stored.name, newPassword);
+      if (invalid) return { ok: false, problem: invalid.problem };
+      await save(stored.name, newPassword, stored.devices);
       sessions.clear();
       return { ok: true };
     },

@@ -12,7 +12,7 @@ const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { connected?: boolean; hosts?: string[] } = {}) {
+async function start(over: { connected?: boolean; hosts?: string[]; owner?: string } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
@@ -23,7 +23,8 @@ async function start(over: { connected?: boolean; hosts?: string[] } = {}) {
     },
   };
   const auth = createAuth({ file: join(mkdtempSync(join(tmpdir(), "dash-")), "login.json"), now: Date.now });
-  const handler = createDashboard({ auth, claude, allowedHosts: over.hosts ?? [] });
+  const audited: unknown[] = [];
+  const handler = createDashboard({ auth, claude, audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -31,14 +32,14 @@ async function start(over: { connected?: boolean; hosts?: string[] } = {}) {
     const { cookie, headers, ...rest } = init;
     return fetch(base + path, { redirect: "manual", ...rest, headers: { ...(cookie ? { cookie } : {}), ...(headers as object) } });
   };
-  const form = (fields: Record<string, string>) => ({ method: "POST", body: new URLSearchParams(fields), headers: { "content-type": "application/x-www-form-urlencoded" } });
+  const form = (fields: Record<string, string>) => ({ method: "POST", body: new URLSearchParams(fields), headers: { "content-type": "application/x-www-form-urlencoded", origin: base } });
   /** Create the login and return the session cookie. */
   const signUp = async () => {
     const r = await go("/setup", form({ username: "ethan", password: PASSWORD, password2: PASSWORD }));
-    return r.headers.get("set-cookie")!.split(";")[0]!;
+    return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { base, go, form, signUp, csrfOf, saved };
+  return { base, go, form, signUp, csrfOf, saved, audited };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -62,9 +63,12 @@ describe("dashboard: first visit and login", () => {
     const r = await go("/setup", form({ username: "ethan", password: PASSWORD, password2: PASSWORD }));
     expect(r.status).toBe(303);
     expect(r.headers.get("location")).toBe("/claude");
-    const cookie = r.headers.get("set-cookie")!;
-    expect(cookie).toMatch(/HttpOnly/i);
-    expect(cookie).toMatch(/SameSite=Strict/i);
+    const cookies = r.headers.getSetCookie();
+    expect(cookies.map((c) => c.split("=")[0])).toEqual(["sid", "dev"]);
+    for (const cookie of cookies) {
+      expect(cookie).toMatch(/HttpOnly/i);
+      expect(cookie).toMatch(/SameSite=Strict/i);
+    }
   });
 
   it("explains a mistake and keeps the name, but never the password", async () => {
@@ -93,13 +97,13 @@ describe("dashboard: first visit and login", () => {
 
   it("logs in with the right password and says what is wrong otherwise", async () => {
     const { go, form, signUp } = await start();
-    await signUp();
-    const bad = await go("/login", form({ username: "ethan", password: "not the password" }));
+    const cookie = await signUp(); // the browser now carries this device's cookie, so its tries are counted on their own
+    const bad = await go("/login", { ...form({ username: "ethan", password: "not the password" }), cookie });
     expect(bad.status).toBe(401);
     expect(await bad.text()).toContain("That name or password is not right.");
-    const good = await go("/login", form({ username: "ethan", password: PASSWORD }));
+    const good = await go("/login", { ...form({ username: "ethan", password: PASSWORD }), cookie });
     expect([good.status, good.headers.get("location")]).toEqual([303, "/"]);
-    expect(good.headers.get("set-cookie")).toContain("HttpOnly");
+    expect(good.headers.getSetCookie().join(" ")).toContain("HttpOnly");
   });
 
   it("logs out, and the old cookie stops working", async () => {
@@ -126,7 +130,7 @@ describe("dashboard: connecting Claude", () => {
     expect([r.status, r.headers.get("location")]).toEqual([303, "/claude"]);
     expect(saved).toEqual([{ kind: "subscription", value: SUBSCRIPTION_KEY }]);
     const html = await (await go("/claude", { cookie })).text();
-    expect(html).toContain("Connected");
+    expect(html).toContain("Key saved");
     expect(html).not.toContain(SUBSCRIPTION_KEY);
   });
 
@@ -189,10 +193,63 @@ describe("dashboard: safety of the page itself", () => {
     expect(status).toBe(200);
   });
 
-  it("refuses a form sent from another site", async () => {
+  it("refuses a form sent from another site, from another port of this host, and one that says nothing about where it came from", async () => {
+    const { go, base } = await start();
+    const body = new URLSearchParams({ username: "x", password: PASSWORD, password2: PASSWORD });
+    const type = { "content-type": "application/x-www-form-urlencoded" };
+    const port = new URL(base).port;
+    for (const headers of [{ origin: "https://evil.example" }, { origin: `http://localhost:${Number(port) + 1}` }, { "sec-fetch-site": "same-site" }, { "sec-fetch-site": "cross-site" }, {}]) {
+      expect((await go("/setup", { method: "POST", body, headers: { ...type, ...headers } })).status, JSON.stringify(headers)).toBe(403);
+    }
+  });
+
+  it("accepts a form from a browser that says it is the same origin, without an Origin header", async () => {
+    const { go } = await start();
+    const r = await go("/setup", { method: "POST", body: new URLSearchParams({ username: "x", password: PASSWORD, password2: PASSWORD }), headers: { "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin" } });
+    expect(r.status).toBe(303);
+  });
+
+  it("refuses a form that is not an ordinary form (for example JSON)", async () => {
+    const { go, base } = await start();
+    const r = await go("/setup", { method: "POST", body: "{}", headers: { "content-type": "application/json", origin: base } });
+    expect(r.status).toBe(415);
+  });
+
+  it("over HTTPS (as behind Tailscale Serve) the cookies are Secure and carry the __Host- prefix, and work", async () => {
     const { go, form } = await start();
-    const r = await go("/setup", { ...form({ username: "x", password: PASSWORD, password2: PASSWORD }), headers: { origin: "https://evil.example", "content-type": "application/x-www-form-urlencoded" } });
-    expect(r.status).toBe(403);
+    const r = await go("/setup", { ...form({ username: "ethan", password: PASSWORD, password2: PASSWORD }), headers: { ...(form({}).headers), "x-forwarded-proto": "https" } });
+    const cookies = r.headers.getSetCookie();
+    expect(cookies.map((c) => c.split("=")[0])).toEqual(["__Host-sid", "__Host-dev"]);
+    for (const c of cookies) expect(c).toContain("Secure");
+    const cookie = cookies.map((c) => c.split(";")[0]).join("; ");
+    expect((await go("/claude", { cookie })).status).toBe(200);
+  });
+
+  it("when Tailscale names someone else, refuses; the owner and a visit from this computer itself are fine", async () => {
+    const { go } = await start({ owner: "ethan@example.com" });
+    expect((await go("/setup", { headers: { "tailscale-user-login": "guest@example.com" } })).status).toBe(403);
+    expect((await go("/setup", { headers: { "tailscale-user-login": "Ethan@Example.com" } })).status).toBe(200);
+    expect((await go("/setup")).status).toBe(200);
+  });
+
+  it("writes login, key changes and log out to the audit log, and never the key or password", async () => {
+    const { go, form, signUp, csrfOf, audited } = await start();
+    const cookie = await signUp();
+    await go("/claude", { ...form({ csrf: await csrfOf(cookie), kind: "subscription", key: SUBSCRIPTION_KEY }), cookie });
+    await go("/login", form({ username: "ethan", password: "not the password" }));
+    expect(audited.map((e) => (e as { op: string }).op)).toEqual(["create_login", "save_claude_key", "log_in"]);
+    expect(JSON.stringify(audited)).not.toContain(SUBSCRIPTION_KEY);
+    expect(JSON.stringify(audited)).not.toContain(PASSWORD);
+  });
+
+  it("refuses a key with odd characters or an absurd length", async () => {
+    const { go, form, signUp, csrfOf, saved } = await start();
+    const cookie = await signUp();
+    const csrf = await csrfOf(cookie);
+    for (const key of [`${SUBSCRIPTION_KEY}\nINJECT`, `${SUBSCRIPTION_KEY}"><x`, SUBSCRIPTION_KEY + "a".repeat(600)]) {
+      expect((await go("/claude", { ...form({ csrf, kind: "subscription", key }), cookie })).status).toBe(400);
+    }
+    expect(saved).toEqual([]);
   });
 
   it("refuses a form whose origin is \"null\", as sent by a sandboxed page", async () => {

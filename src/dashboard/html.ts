@@ -10,6 +10,12 @@ export interface NavItem {
 /** The pages that exist. A page is added here when it is built, so the menu never leads nowhere. */
 export const NAV: NavItem[][] = [[{ href: "/claude", label: "Claude" }]];
 
+/** A form that posts to `action`. Every form of a logged-in page carries the form token, so it cannot be forgotten. */
+export function postForm(action: string, csrf: string | undefined, inner: string, submit: { label: string; primary?: boolean }): string {
+  const token = csrf === undefined ? "" : `<input type="hidden" name="csrf" value="${esc(csrf)}">`;
+  return `<form class="form" method="post" action="${esc(action)}">${token}\n${inner}\n<div class="actions"><button class="btn${submit.primary === false ? "" : " btn-primary"}" type="submit">${esc(submit.label)}</button></div>\n</form>`;
+}
+
 const shell = (title: string, body: string): string => `<!DOCTYPE html>
 <html lang="en">
 <head>

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,62 +12,80 @@ const fresh = () => {
 };
 const GOOD = "a long enough password";
 
+/** Logs in and returns the ids, failing the test when it does not work. */
+async function logIn(auth: ReturnType<typeof createAuth>, name = "ethan", password = GOOD, deviceId?: string) {
+  const result = await auth.logIn(name, password, deviceId);
+  if (!result.ok) throw new Error(result.problem);
+  return result;
+}
+
 describe("dashboard login", () => {
   it("starts with no login, so the first visitor can create one", () => {
     expect(fresh().auth.hasLogin()).toBe(false);
   });
 
-  it("creates a login once, and refuses a second one", () => {
+  it("creates a login once, and refuses a second one", async () => {
     const { auth } = fresh();
-    expect(auth.createLogin("ethan", GOOD).ok).toBe(true);
+    expect((await auth.createLogin("ethan", GOOD)).ok).toBe(true);
     expect(auth.hasLogin()).toBe(true);
-    expect(auth.createLogin("someone", "another long password").ok).toBe(false);
+    expect((await auth.createLogin("someone", "another long password")).ok).toBe(false);
   });
 
-  it("asks for a longer password and a name, and says why", () => {
+  it("two first visitors at the same moment cannot both create a login", async () => {
     const { auth } = fresh();
-    expect(auth.createLogin("ethan", "short")).toEqual({ ok: false, problem: expect.stringContaining("12") });
-    expect(auth.createLogin("  ", GOOD)).toEqual({ ok: false, problem: expect.stringContaining("name") });
+    const [a, b] = await Promise.all([auth.createLogin("first", GOOD), auth.createLogin("second", "another long password")]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+  });
+
+  it("says how long the password is and what is needed, and asks for a name", async () => {
+    const { auth } = fresh();
+    expect(await auth.createLogin("ethan", "short")).toEqual({ ok: false, problem: "This password has 5 characters. Use at least 12.", field: "password" });
+    expect(await auth.createLogin("  ", GOOD)).toEqual({ ok: false, problem: expect.stringContaining("name"), field: "username" });
     expect(auth.hasLogin()).toBe(false);
   });
 
-  it("never stores the password, and the file is private", () => {
+  it("never stores the password, and the file is private", async () => {
     const { auth, file } = fresh();
-    auth.createLogin("ethan", GOOD);
+    await auth.createLogin("ethan", GOOD);
     expect(readFileSync(file, "utf8")).not.toContain(GOOD);
     expect(statSync(file).mode & 0o077).toBe(0);
   });
 
-  it("keeps the login after a restart", () => {
+  it("keeps the login after a restart", async () => {
     const { auth, make } = fresh();
-    auth.createLogin("ethan", GOOD);
+    await auth.createLogin("ethan", GOOD);
     expect(make().hasLogin()).toBe(true);
-    expect(make().logIn("ethan", GOOD).ok).toBe(true);
+    expect((await make().logIn("ethan", GOOD)).ok).toBe(true);
   });
 
-  it("logs in with the right name and password, and the session works", () => {
+  it("refuses to start when the login file is damaged, instead of letting a stranger create a new login", () => {
+    const { file, make } = fresh();
+    writeFileSync(file, "{ this is not json");
+    expect(make).toThrow(/damaged/);
+  });
+
+  it("logs in with the right name and password, and the session works", async () => {
     const { auth } = fresh();
-    auth.createLogin("Ethan", GOOD);
-    const result = auth.logIn("ethan", GOOD); // the name is not case sensitive
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(auth.session(result.sessionId)).toBeDefined();
+    await auth.createLogin("Ethan", GOOD);
+    const { sessionId } = await logIn(auth, "ethan"); // the name is not case sensitive
+    expect(auth.session(sessionId)).toBeDefined();
     expect(auth.session("nonsense")).toBeUndefined();
     expect(auth.session(undefined)).toBeUndefined();
   });
 
-  it("gives the same answer for a wrong name and a wrong password", () => {
-    const { auth } = fresh();
-    auth.createLogin("ethan", GOOD);
-    expect(auth.logIn("ethan", "wrong password!")).toEqual(auth.logIn("nobody", GOOD));
+  it("gives the same answer for a wrong name and a wrong password", async () => {
+    const { auth, advance } = fresh();
+    await auth.createLogin("ethan", GOOD);
+    const wrongPassword = await auth.logIn("ethan", "wrong password!");
+    advance(5_000);
+    expect(await auth.logIn("nobody", GOOD)).toEqual(wrongPassword);
   });
 
-  it("ends a session when logging out and when it gets old", () => {
+  it("ends a session when logging out and when it gets old", async () => {
     const { auth, advance } = fresh();
-    auth.createLogin("ethan", GOOD);
-    const a = auth.logIn("ethan", GOOD);
-    const b = auth.logIn("ethan", GOOD);
-    if (!a.ok || !b.ok) throw new Error("login failed");
+    await auth.createLogin("ethan", GOOD);
+    const a = await logIn(auth);
+    const b = await logIn(auth);
     auth.logOut(a.sessionId);
     expect(auth.session(a.sessionId)).toBeUndefined();
     expect(auth.session(b.sessionId)).toBeDefined();
@@ -75,12 +93,11 @@ describe("dashboard login", () => {
     expect(auth.session(b.sessionId)).toBeUndefined();
   });
 
-  it("gives each session its own form token, which only that session passes", () => {
+  it("gives each session its own form token, which only that session passes", async () => {
     const { auth } = fresh();
-    auth.createLogin("ethan", GOOD);
-    const a = auth.logIn("ethan", GOOD);
-    const b = auth.logIn("ethan", GOOD);
-    if (!a.ok || !b.ok) throw new Error("login failed");
+    await auth.createLogin("ethan", GOOD);
+    const a = await logIn(auth);
+    const b = await logIn(auth);
     const sa = auth.session(a.sessionId)!;
     const sb = auth.session(b.sessionId)!;
     expect(sa.csrf).not.toBe(sb.csrf);
@@ -89,25 +106,62 @@ describe("dashboard login", () => {
     expect(auth.checkCsrf(a.sessionId, undefined)).toBe(false);
   });
 
-  it("slows down guessing: five wrong tries lock the login for a minute, even for the right password", () => {
+  it("changes the password only with the old one, and ends the other sessions", async () => {
+    const { auth } = fresh();
+    await auth.createLogin("ethan", GOOD);
+    const s = await logIn(auth);
+    expect((await auth.changePassword("wrong password!", "a brand new password")).ok).toBe(false);
+    expect((await auth.changePassword(GOOD, "a brand new password")).ok).toBe(true);
+    expect(auth.session(s.sessionId)).toBeUndefined();
+    expect((await auth.logIn("ethan", GOOD)).ok).toBe(false);
+  });
+});
+
+describe("guessing the password", () => {
+  it("a device the Dashboard knows is locked for a minute after five wrong tries, even for the right password", async () => {
     const { auth, advance } = fresh();
-    auth.createLogin("ethan", GOOD);
-    for (let i = 0; i < 5; i++) expect(auth.logIn("ethan", "wrong password!").ok).toBe(false);
-    const locked = auth.logIn("ethan", GOOD);
-    expect(locked).toEqual({ ok: false, problem: expect.stringContaining("wait") });
+    await auth.createLogin("ethan", GOOD);
+    const { deviceId } = await logIn(auth);
+    for (let i = 0; i < 5; i++) expect((await auth.logIn("ethan", "wrong password!", deviceId)).ok).toBe(false);
+    expect(await auth.logIn("ethan", GOOD, deviceId)).toEqual({ ok: false, problem: expect.stringContaining("wait a minute") });
     advance(61_000);
-    expect(auth.logIn("ethan", GOOD).ok).toBe(true);
+    expect((await auth.logIn("ethan", GOOD, deviceId)).ok).toBe(true);
   });
 
-  it("changes the password only with the old one, and ends the other sessions", () => {
+  it("a stranger cannot lock the owner out: the owner's device still logs in while a stranger keeps guessing", async () => {
+    const { auth, advance } = fresh();
+    await auth.createLogin("ethan", GOOD);
+    const { deviceId } = await logIn(auth);
+    for (let i = 0; i < 20; i++) {
+      await auth.logIn("ethan", `guess number ${i} here`);
+      advance(2_100);
+    }
+    await auth.logIn("ethan", "one more wrong guess"); // a stranger's try right before the owner's
+    expect((await auth.logIn("ethan", GOOD, deviceId)).ok).toBe(true);
+  });
+
+  it("strangers get one try every two seconds, wrong or right", async () => {
+    const { auth, advance } = fresh();
+    await auth.createLogin("ethan", GOOD);
+    expect((await auth.logIn("ethan", "wrong password!")).ok).toBe(false);
+    expect(await auth.logIn("ethan", GOOD)).toEqual({ ok: false, problem: expect.stringContaining("wait a moment") });
+    advance(2_100);
+    expect((await auth.logIn("ethan", GOOD)).ok).toBe(true);
+  });
+
+  it("does not accept a device cookie it never issued, as if the device were known", async () => {
     const { auth } = fresh();
-    auth.createLogin("ethan", GOOD);
-    const s = auth.logIn("ethan", GOOD);
-    if (!s.ok) throw new Error("login failed");
-    expect(auth.changePassword("wrong password!", "a brand new password").ok).toBe(false);
-    expect(auth.changePassword(GOOD, "a brand new password").ok).toBe(true);
-    expect(auth.session(s.sessionId)).toBeUndefined();
-    expect(auth.logIn("ethan", GOOD).ok).toBe(false);
-    expect(auth.logIn("ethan", "a brand new password").ok).toBe(true);
+    await auth.createLogin("ethan", GOOD);
+    await auth.logIn("ethan", "wrong password!", "made-up-device");
+    expect(await auth.logIn("ethan", GOOD, "made-up-device")).toEqual({ ok: false, problem: expect.stringContaining("wait a moment") });
+  });
+
+  it("remembers the owner's devices after a restart", async () => {
+    const { auth, make } = fresh();
+    await auth.createLogin("ethan", GOOD);
+    const { deviceId } = await logIn(auth);
+    const again = make();
+    for (let i = 0; i < 5; i++) await again.logIn("ethan", "wrong password!", deviceId);
+    expect(await again.logIn("ethan", GOOD, deviceId)).toEqual({ ok: false, problem: expect.stringContaining("wait a minute") });
   });
 });

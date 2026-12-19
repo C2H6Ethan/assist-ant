@@ -12,6 +12,12 @@ describe("config loader", () => {
     expect(parseConfig(example, "example").timeZone).toBe("Europe/Zurich");
   });
 
+  it("gives the Dashboard a port and no extra names by default, and takes the owner's Tailscale login", () => {
+    expect(parseConfig(example, "example").dashboard).toEqual({ port: 8787, allowedHosts: [] });
+    const withOwner = { ...JSON.parse(example), dashboard: { ownerTailscaleLogin: "me@example.com" } };
+    expect(parseConfig(JSON.stringify(withOwner), "x").dashboard).toEqual({ port: 8787, allowedHosts: [], ownerTailscaleLogin: "me@example.com" });
+  });
+
   it("loads the file named by CONFIG_PATH", () => {
     const dir = mkdtempSync(join(tmpdir(), "cfg-"));
     const file = join(dir, "config.json");
