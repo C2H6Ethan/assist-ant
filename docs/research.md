@@ -484,3 +484,7 @@ Own judgement, no external source. The Talk page renders paragraphs, lists, head
 ## Saying why an answer failed
 
 Claude gives each failure an error code, an HTTP status and, for a limit, a reset time (`SDKAssistantMessageError`, `SDKRateLimitInfo` in the Claude Agent SDK types, `@anthropic-ai/claude-agent-sdk/sdk.d.ts`). AssistAnt goes by these and tells the owner which it was; matching the wording is only the fallback. Rejected: wording alone, which missed "You've hit your 5-hour limit". The audit log keeps the codes, never the text.
+
+## Which model writes connectors
+
+Own comparison, 2026-12-19, two requests each (a currency service, Swiss trains), same app otherwise: Sonnet 5.5 took 24 s and 11 s, Haiku 5.5 50 s and 25 s. Sonnet's train connector had platforms, station names and date and time; Haiku's did not. Choice: Sonnet 5.5 at `medium` effort writes and repairs connectors; chat stays on Haiku 5.5, now really set to `low` effort as decided above (the code had never set it), and the web agent to `medium`. A small sample: Sonnet's currency list kept only three currencies, so drafts can still be wrong. Rejected: Haiku for writing (slower here and thinner), Sonnet for chat (uses the plan's limit faster on every message).

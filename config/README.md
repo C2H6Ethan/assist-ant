@@ -9,7 +9,8 @@ Every setting has a default, so `{}` is a working setup. Put your changes in a `
 | `web.browserUrl` | The browser for web tasks. Leave `web` out and web tasks are off. `web.lanTargets` lists addresses the browser must not reach. | off |
 | `dashboard` | `port` (8787), `allowedHosts` (extra names it answers to), `ownerTailscaleLogin`. | |
 | `connectors` | Apps fixed by file instead of turned on in the Dashboard: `manifestPath`, `baseUrl`, `network`, `allowedAddresses`, `timeoutMs`. | none |
-| `models` | `home`, `web`, `reflect`: exact model IDs. | Haiku, Sonnet, Haiku |
+| `models` | `home` (chat), `web`, `reflect` (nightly), `writer` (connectors): exact model IDs. | Haiku, Sonnet, Haiku, Sonnet |
+| `effort` | `home`, `web`, `writer`: `low`, `medium` or `high`. | low, medium, medium |
 | `paths.dataDir` | Facts, skills, logs and saved keys. Back it up. | `/data` |
 | `limits` | Turns and dollar guards per request, `dailyRequestCap` (100), `dailyWebTasks` (20), `maxFacts` (50), `maxLearnedSkills` (30). | |
 | `schedule` | `reflectionTime` (03:00), `digestDay` (sun), `digestTime` (09:00). | |

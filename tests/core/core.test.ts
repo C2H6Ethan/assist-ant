@@ -48,6 +48,21 @@ describe("core", () => {
     expect(sent.map((m) => m.text)).toContain("Started a new conversation.");
   });
 
+  it("starts fresh by itself after 30 quiet minutes, so a conversation does not fill up for ever", async () => {
+    let now = 0;
+    let resets = 0;
+    const runner = new ScriptedAgentRunner();
+    const confirmation = createConfirmation({ now: () => now, newId: () => "a", executor: { run: async () => ({ ok: true, message: "" }) } });
+    const core = createCore({ runner, send: async () => {}, confirmation, now: () => now, onNewConversation: () => resets++ });
+    await core.handle(msg("one"));
+    now += 29 * 60_000;
+    await core.handle(msg("two"));
+    now += 30 * 60_000;
+    await core.handle(msg("three"));
+    expect(runner.requests.map((r) => r.sessionId)).toEqual([undefined, "s1", undefined]);
+    expect(resets).toBe(1);
+  });
+
   it("tells the rest of the app when a new conversation starts", async () => {
     const sent: Outbound[] = [];
     let resets = 0;

@@ -1170,6 +1170,8 @@ describe("dashboard: connectors the assistant drafted", () => {
     const { get } = await open();
     expect(await get("/connectors/add")).toContain("Written by AssistAnt");
     const page = await get("/connectors/setup?app=weather");
+    // The address AssistAnt picked is filled in to be checked; the owner does not have to copy it over.
+    expect(page).toContain('name="address" type="text" autocomplete="off" value="https://api.example.com"');
     for (const text of ["It can be wrong", "GET /v1/forecast", "POST /v1/reports", "do it", "https://api.example.com", "Delete draft"]) expect(page, text).toContain(text);
     expect(page).not.toContain("<b>weather</b>");
   });

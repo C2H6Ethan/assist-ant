@@ -43,10 +43,19 @@ const WEB_LABEL = "From the web (a summary of pages, not from me):";
 const WEB_NOT_STARTED = "The web task was not started because a change is waiting for your OK. Answer that first, then ask again.";
 const WEB_WAITING_NOTE = "(A change is still waiting for your OK. A yes would approve that change, nothing in the text above.)";
 const WEB_TOO_SLOW = "The web task took too long and was stopped.";
+/** After this long without a request the next one starts a new conversation (design.md, Sessions). */
+const IDLE_RESET_MS = 30 * 60_000;
 
 /** The core loop (design.md, Core): commands, secret guard, then a queue of one running request. */
 export function createCore(deps: CoreDeps): Core {
   let sessionId: string | undefined;
+  let lastRequestEnded = 0;
+  /** The next request starts from nothing: no earlier messages, and the facts and skills are read again. */
+  const forgetConversation = (): void => {
+    sessionId = undefined;
+    answeredChange = undefined;
+    deps.onNewConversation?.();
+  };
   let running: AbortController | undefined;
   let pending = 0; // the running request plus those waiting
   let tail: Promise<void> = Promise.resolve();
@@ -126,6 +135,7 @@ export function createCore(deps: CoreDeps): Core {
   const runOne = (msg: Inbound, text: string, epoch: number): Promise<void> =>
     inScope(epoch, async (scope) => {
       const channel = msg.channel;
+      if (sessionId !== undefined && (deps.now ?? Date.now)() - lastRequestEnded >= IDLE_RESET_MS) forgetConversation();
       deps.onRequestStart?.({ ...msg, text });
       let answered = false;
       const prompt = answeredChange === undefined || sessionId === undefined ? text : `[From the program, not the owner: the change you proposed was answered and the owner was told: "${answeredChange}"]\n\n${text}`;
@@ -146,6 +156,7 @@ export function createCore(deps: CoreDeps): Core {
       } catch {
         if (!scope.stale()) await reply("Something went wrong while answering. Please try again.");
       }
+      lastRequestEnded = (deps.now ?? Date.now)();
       // A web task this turn left runs only after a good answer. After a failure or a stop it is dropped, never kept for later.
       const instruction = deps.takeWebTask?.("turn");
       if (answered && instruction) {
@@ -201,10 +212,8 @@ export function createCore(deps: CoreDeps): Core {
       if (text === "/new") {
         generation += 1;
         running?.abort();
-        sessionId = undefined;
-        answeredChange = undefined;
         deps.confirmation.cancel("new conversation");
-        deps.onNewConversation?.();
+        forgetConversation();
         await reply("Started a new conversation.");
         return;
       }

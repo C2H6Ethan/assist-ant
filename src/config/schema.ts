@@ -22,6 +22,16 @@ export const configSchema = z.strictObject({
       home: z.string().min(1).default("claude-haiku-5-5"),
       web: z.string().min(1).default("claude-sonnet-5-5"),
       reflect: z.string().min(1).default("claude-haiku-5-5"),
+      /** Writes and repairs connectors from documentation. */
+      writer: z.string().min(1).default("claude-sonnet-5-5"),
+    })
+    .prefault({}),
+  /** How hard a model thinks before it answers. */
+  effort: z
+    .strictObject({
+      home: z.enum(["low", "medium", "high"]).default("low"),
+      web: z.enum(["low", "medium", "high"]).default("medium"),
+      writer: z.enum(["low", "medium", "high"]).default("medium"),
     })
     .prefault({}),
   paths: z.strictObject({ dataDir: z.string().min(1).default("/data") }).prefault({}),

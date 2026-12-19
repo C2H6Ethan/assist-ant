@@ -12,6 +12,8 @@ const SERVER_NAME = "nas";
 
 export interface ClaudeAgentRunnerOptions {
   model: string;
+  /** How hard the model thinks before answering. Left out: the model's own default. */
+  effort?: "low" | "medium" | "high";
   maxTurns: number;
   maxBudgetUsd: number;
   /** The prompt, or a function that gives it. A function is asked for it on every request. */
@@ -81,6 +83,7 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
           prompt: req.prompt,
           options: {
             model: options.model,
+            ...(options.effort ? { effort: options.effort } : {}),
             systemPrompt: typeof options.systemPrompt === "function" ? options.systemPrompt() : options.systemPrompt,
             tools: builtins,
             settingSources: [],

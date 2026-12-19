@@ -185,6 +185,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   let prompt = buildPrompt();
   const homeRunner = createClaudeAgentRunner({
     model: config.models.home,
+    effort: config.effort.home,
     maxTurns: config.limits.maxTurnsHome,
     maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
     systemPrompt: () => prompt,
@@ -198,7 +199,8 @@ export async function createApp(options: AppOptions): Promise<App> {
         // A separate helper with nothing but web search: the page text never reaches this conversation.
         write: createManifestWriter(
           createClaudeAgentRunner({
-            model: config.models.home,
+            model: config.models.writer,
+            effort: config.effort.writer,
             maxTurns: config.limits.maxTurnsHome,
             maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
             systemPrompt: WRITER_PROMPT,
@@ -243,6 +245,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   const webRunner = config.web
     ? createClaudeAgentRunner({
         model: config.models.web,
+        effort: config.effort.web,
         maxTurns: config.limits.maxTurnsWeb,
         maxBudgetUsd: config.limits.maxBudgetUsdWeb,
         systemPrompt: webSystemPrompt(),

@@ -16,7 +16,7 @@ const back = `<a class="back" href="/connectors/add">Add a connector</a>`;
 export function setupConnectorPage(entry: CatalogueEntry, values: SetupValues, chrome: Chrome): string {
   const needsKey = entry.manifest.auth.type !== "none";
   const fields = [
-    field({ name: "address", label: "Address", hint: `What you type in the browser to open ${entry.name}, for example ${entry.exampleAddress}`, value: values.address ?? "", ...(values.problem?.field === "address" ? { error: values.problem.text } : {}) }, "address"),
+    field({ name: "address", label: "Address", hint: entry.draft ? "AssistAnt filled this in. Check it, and change it if it is wrong." : `What you type in the browser to open ${entry.name}, for example ${entry.exampleAddress}`, value: values.address ?? entry.draft?.baseUrl ?? "", ...(values.problem?.field === "address" ? { error: values.problem.text } : {}) }, "address"),
     needsKey ? field({ name: "key", label: "Key", hint: entry.keyHelp, type: "password", ...(values.problem?.field === "key" ? { error: values.problem.text } : {}) }, "key") : "",
     `<input type="hidden" name="app" value="${esc(entry.id)}">`,
   ].join("\n");

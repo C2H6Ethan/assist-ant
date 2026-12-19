@@ -21,7 +21,7 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function build(script: Turn[], respond = () => json({ id: 7, title: "Groceries" }), credential?: () => Record<string, string>) {
+async function build(script: Turn[], respond = () => json({ id: 7, title: "Groceries" }), credential?: () => Record<string, string>, effort?: "low") {
   api = await startFakeMessagesApi(script);
   const kit = setup({ respond });
   const session = createSession();
@@ -29,6 +29,7 @@ async function build(script: Turn[], respond = () => json({ id: 7, title: "Groce
   const audit = createAuditLog(auditPath);
   const runner = createClaudeAgentRunner({
     model: "claude-haiku-5-5",
+    ...(effort ? { effort } : {}),
     maxTurns: 4,
     maxBudgetUsd: 1,
     systemPrompt: homeSystemPrompt({ operationIndex: kit.engine.index() }),
@@ -55,6 +56,12 @@ describe("ClaudeAgentRunner (real SDK, fake Messages API)", () => {
     const first = fake.turnRequests()[0];
     expect(toolNames(first)).toEqual(["mcp__nas__connector_read"]);
     expect(JSON.stringify(first?.["system"])).toContain("notes.get_note(id: integer, required)");
+  }, 60_000);
+
+  it("asks for the effort it was set to", async () => {
+    const { run, api: fake } = await build([{ text: "Hello" }], undefined, undefined, "low");
+    await run("hi");
+    expect(fake.turnRequests()[0]?.["output_config"]).toMatchObject({ effort: "low" });
   }, 60_000);
 
   it("reads the credential again for every request, so a key saved in the Dashboard works at once", async () => {
