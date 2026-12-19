@@ -148,3 +148,28 @@ describe("leaving the writing to the documentation helper", () => {
     expect((await run({ service: "Weather" })).out.isError).toBe(true);
   });
 });
+
+describe("what the documentation helper is given and may give back", () => {
+  const run = async (args: Record<string, unknown>, returns = manifest) => {
+    const session = createSession();
+    session.ownerMessage = MESSAGE;
+    const asked: unknown[] = [];
+    const tool = createDraftTool({ drafts, session, audit: { record: () => true }, write: async (wanted) => (asked.push(wanted), JSON.parse(returns)) });
+    return { out: await tool.handler({ address: "https://api.example.com", ownerQuote: MESSAGE, service: "Weather", need: "today", ...args }), asked };
+  };
+
+  it("never gets the example values, which the assistant may have filled with something personal", async () => {
+    const withExample = JSON.parse(manifest) as { reads: Record<string, unknown>[] };
+    withExample.reads[0] = { ...withExample.reads[0], params: { q: { type: "string", in: "query" } }, example: { q: "secret street 1" } };
+    drafts.save(withExample, "https://api.example.com");
+    const { asked } = await run({ id: "weather" });
+    expect(JSON.stringify(asked)).not.toContain("secret street");
+  });
+
+  it("cannot turn a repair into a different connector", async () => {
+    drafts.save(JSON.parse(manifest), "https://api.example.com");
+    const other = JSON.stringify({ ...(JSON.parse(manifest) as object), id: "other" });
+    expect((await run({ id: "weather" }, other)).out.isError).toBe(true);
+    expect(drafts.list().map((d) => d.manifest.id)).toEqual(["weather"]);
+  });
+});

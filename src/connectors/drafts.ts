@@ -51,6 +51,9 @@ const sensitive = (m: Manifest): string => {
   return JSON.stringify([m.auth, m.writes, m.reads.filter((r) => used.has(r.id))]);
 };
 
+/** A fix changes look-ups that are there. A new one is a new power, so it waits for the owner. */
+const addsLookUp = (next: Manifest, current: Manifest): boolean => next.reads.some((r) => !current.reads.some((c) => c.id === r.id));
+
 const versionOf = (m: Manifest): string => createHash("sha256").update(JSON.stringify(m)).digest("hex");
 
 const WORDS = ["title", "name", "summary", "keyHelp", "exampleAddress"];
@@ -139,7 +142,7 @@ export function createDrafts(deps: DraftsDeps): Drafts {
       const found = newVersion(input);
       if ("errors" in found) return { ok: false, errors: found.errors };
       const { current, manifest } = found;
-      if (options?.ask || sensitive(manifest) !== sensitive(current.manifest)) return { ok: true, applied: false, id: manifest.id, changes: describeChanges(manifest), base: versionOf(current.manifest) };
+      if (options?.ask || addsLookUp(manifest, current.manifest) || sensitive(manifest) !== sensitive(current.manifest)) return { ok: true, applied: false, id: manifest.id, changes: describeChanges(manifest), base: versionOf(current.manifest) };
       keep({ ...current, manifest: keepWords(manifest, current.manifest) });
       return { ok: true, applied: true, id: manifest.id };
     },

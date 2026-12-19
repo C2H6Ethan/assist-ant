@@ -16,11 +16,11 @@ export interface DraftToolDeps {
   audit: Pick<AuditLog, "record">;
   /** Tries the look-ups of a public service that needs no key; returns what failed. */
   tryOut?: (manifest: Manifest, address: string) => Promise<string[]>;
-  /** For a new version of a connector that is already on. */
   /** Writes a manifest from the service's documentation, when the model leaves it out. */
   write?: ManifestWriter;
   /** True when a text holds something personal, which may not go into a web search. */
   holdsPersonalData?: (text: string) => boolean;
+  /** For a new version of a connector that is already on. */
   repair?: {
     isOn: (id: string) => boolean;
     /** Tries the look-ups with the saved key; returns what failed. */
@@ -39,6 +39,9 @@ const parsed = (text: unknown): unknown => {
     return undefined;
   }
 };
+
+/** What leaves for a web search: the example values and filters the assistant chose stay here. */
+const withoutExamples = (manifest: Manifest): unknown => ({ ...manifest, reads: manifest.reads.map((r) => ({ ...r, example: undefined, filter: undefined })) });
 
 /** Only a name that looks public: nothing is sent to a home address before the owner has seen it. The request itself checks the resolved addresses again. */
 const looksPublic = (address: string): boolean => {
@@ -67,8 +70,9 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
     if (!write || !service || !need) return { refusal: "Give a manifest, or the service and what is needed so it can be written from the documentation." };
     if (holdsPersonalData?.(`${service} ${need}`)) return { refusal: "service and need are searched on the web, so they may not hold anything personal. Say them without it." };
     const existing = id ? current(id) : undefined;
-    const manifest = await write({ service, need, ...(existing ? { current: existing, problem: need } : {}) });
-    return manifest === undefined ? { refusal: "The documentation could not be turned into a connector. Say so." } : { manifest };
+    const manifest = await write({ service, need, ...(existing ? { current: withoutExamples(existing), problem: need } : {}) });
+    if (manifest === undefined) return { refusal: "The documentation could not be turned into a connector. Say so." };
+    return id && (manifest as { id?: unknown } | null)?.id !== id ? { refusal: "What came back is not a new version of that connector. Say so." } : { manifest };
   };
   /** A connector that is on keeps its address. Code decides whether the new version applies or waits for the owner. */
   const repaired = async (manifest: unknown, how: NonNullable<DraftToolDeps["repair"]>) => {

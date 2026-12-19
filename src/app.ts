@@ -196,8 +196,8 @@ export async function createApp(options: AppOptions): Promise<App> {
         write: createManifestWriter(
           createClaudeAgentRunner({
             model: config.models.home,
-            maxTurns: config.limits.maxTurnsWeb,
-            maxBudgetUsd: config.limits.maxBudgetUsdWeb,
+            maxTurns: config.limits.maxTurnsHome,
+            maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
             systemPrompt: WRITER_PROMPT,
             tools: [],
             builtinTools: ["WebSearch"],

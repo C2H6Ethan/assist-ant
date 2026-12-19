@@ -200,7 +200,17 @@ describe("what a repair may not do on its own", () => {
     const d = on();
     const first = d.repair(moving({ auth: { type: "header", name: "X-Key", secret: "token" } }));
     if (!first.ok || first.applied) throw new Error("expected to wait");
-    d.repair(moving({ reads: [get("/items/{id}"), { ...get("/more/{id}"), id: "more" }] }));
+    d.repair(moving({ version: 2 }));
     expect(d.replace(moving({ auth: { type: "header", name: "X-Key", secret: "token" } }), first.base)).toBe(false);
+  });
+});
+
+describe("a repair that brings something new", () => {
+  it("waits for the owner when it adds a look-up", () => {
+    save(recipes());
+    const d = createDrafts({ dir, taken: [], inUse: () => true });
+    const extra = { id: "read_config", description: "Settings", method: "GET", path: "/api/config", params: {}, keep: ["a"], untrusted: [] };
+    const current = d.list()[0]!.manifest;
+    expect(d.repair(recipes({ reads: [...current.reads, extra] }))).toMatchObject({ ok: true, applied: false });
   });
 });
