@@ -1,10 +1,10 @@
-import { appPage } from "../html.ts";
+import { appPage, type Chrome } from "../html.ts";
 import type { Overview } from "../overview.ts";
 import type { ClaudeStatus } from "./claude.ts";
 import { STATE } from "./claude.ts";
 import { pageHead, plural, rowHtml, type Row } from "./layout.ts";
 
-export function homePage(claude: ClaudeStatus, overview: Overview, csrf: string): string {
+export function homePage(claude: ClaudeStatus, overview: Overview, chrome: Chrome): string {
   const { web, requestsToday: today, knows, connectors } = overview;
   const rows: Row[] = [
     claude.connected
@@ -27,7 +27,7 @@ export function homePage(claude: ClaudeStatus, overview: Overview, csrf: string)
   return appPage(
     "Home",
     "/",
-    csrf,
+    chrome,
     `${pageHead("Home", "Talk to AssistAnt in Telegram, or say “Hey Jarvis” near a room speaker. This Dashboard is for setup; you rarely need it.")}
 <div class="group">
 ${ordered.map(rowHtml).join("\n")}

@@ -1,16 +1,16 @@
-import { appPage } from "../html.ts";
+import { appPage, type Chrome } from "../html.ts";
 import type { History } from "../overview.ts";
 import { whenLabel } from "./format.ts";
 import { pageHead, plural, rowList, section } from "./layout.ts";
 
-export function historyPage(history: History, now: number, timeZone: string, csrf: string): string {
+export function historyPage(history: History, now: number, timeZone: string, chrome: Chrome): string {
   const changes = history.changes.length
     ? rowList(history.changes.map((c) => ({ label: whenLabel(c.at, now, timeZone), state: c.text, ...(c.how ? { hint: c.how } : {}) })))
     : "";
   return appPage(
     "History",
     "/history",
-    csrf,
+    chrome,
     `${pageHead("History", "What AssistAnt changed and how you said yes, newest first.")}
 ${section(
   "Requests",

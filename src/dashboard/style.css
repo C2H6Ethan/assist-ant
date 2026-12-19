@@ -323,3 +323,8 @@ input[type="file"]::file-selector-button {
 code { white-space: nowrap; }
 .page > .state:first-child { margin-top: 0; }
 .form + .prose, form + .prose { margin-top: var(--s5); }
+
+/* ---------- Approve / refuse side by side ---------- */
+.decide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); margin: var(--s5) 0 var(--s6); }
+.decide .form { margin: 0; }
+.decide .actions { margin-top: 0; }

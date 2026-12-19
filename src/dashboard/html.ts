@@ -2,6 +2,12 @@
 export const esc = (text: string): string =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+/** What every page of the Dashboard needs to draw its frame: the form token, and how many things wait for the owner. */
+export interface Chrome {
+  csrf: string;
+  waiting: number;
+}
+
 export interface NavItem {
   href: string;
   label: string;
@@ -15,6 +21,7 @@ export const NAV: NavItem[][] = [
     { href: "/connectors", label: "Connectors" },
   ],
   [
+    { href: "/needs-your-ok", label: "Needs your OK" },
     { href: "/what-it-knows", label: "What it knows" },
     { href: "/history", label: "History" },
   ],
@@ -43,10 +50,15 @@ ${body}
 /** A page for someone who is not logged in: no menu, one centred column. */
 export const authPage = (title: string, inner: string): string => shell(title, `<main class="auth">\n<span class="brand">AssistAnt</span>\n${inner}\n</main>`);
 
-/** A page inside the Dashboard, with the menu. `csrf` is the form token for the Log out button. */
-export function appPage(title: string, current: string, csrf: string, inner: string): string {
+/** A page inside the Dashboard, with the menu. */
+export function appPage(title: string, current: string, chrome: Chrome, inner: string): string {
   const groups = NAV.map((group) =>
-    group.map((item) => `<li><a href="${esc(item.href)}"${item.href === current ? ' aria-current="page"' : ""}><span>${esc(item.label)}</span></a></li>`).join("\n"),
+    group
+      .map((item) => {
+        const count = item.href === "/needs-your-ok" && chrome.waiting > 0 ? `<span class="n" aria-label="${chrome.waiting} waiting">${chrome.waiting}</span>` : "";
+        return `<li><a href="${esc(item.href)}"${item.href === current ? ' aria-current="page"' : ""}><span>${esc(item.label)}</span>${count}</a></li>`;
+      })
+      .join("\n"),
   ).join('\n<li class="nav-sep" role="separator"></li>\n');
   return shell(
     title,
@@ -58,7 +70,7 @@ export function appPage(title: string, current: string, csrf: string, inner: str
 <ul class="nav">
 ${groups}
 <li class="nav-sep" role="separator"></li>
-<li><form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="link-btn" type="submit">Log out</button></form></li>
+<li><form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(chrome.csrf)}"><button class="link-btn" type="submit">Log out</button></form></li>
 </ul>
 </nav>
 <main class="main" id="main"><div class="page">

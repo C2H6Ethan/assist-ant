@@ -7,13 +7,15 @@ import type { SkillStore } from "../skills/store.ts";
 import type { UsageLog } from "../usage/usage.ts";
 import type { WatchStore } from "../watch/store.ts";
 import type { WebHealth } from "../web/health.ts";
-import type { History, Knowledge, Overview } from "./overview.ts";
+import type { Confirmation } from "../confirm/confirmation.ts";
+import type { History, Knowledge, Overview, Waiting } from "./overview.ts";
 
 /** What the Dashboard may ask the running assistant. Each call gives a fresh snapshot of plain facts, never a secret. */
 export interface Views {
   overview(): Overview;
   knowledge(): Knowledge;
   history(): History;
+  waiting(): Waiting | undefined;
 }
 
 export interface ViewSources {
@@ -26,6 +28,7 @@ export interface ViewSources {
   skills: SkillStore;
   watches: WatchStore;
   changes: ChangeLog;
+  confirmation: Pick<Confirmation, "current">;
   dataDir: string;
   now: () => number;
 }
@@ -43,6 +46,10 @@ export function createViews(sources: ViewSources): Views {
         requestsToday: { used: usage.today()?.requests ?? 0, limit: sources.dailyRequestCap },
         knows: { facts: facts.list().length, skills: skills.list().length, watches: watches.list().length },
       };
+    },
+    waiting() {
+      const action = sources.confirmation.current();
+      return action ? { id: action.id, summary: action.summary, ...(action.note ? { note: action.note } : {}), where: action.origin, ...(action.room ? { room: action.room } : {}), askedAt: action.createdAt, expiresAt: action.expiresAt } : undefined;
     },
     knowledge: () => ({
       facts: [...facts.list()].sort((a, b) => b.savedOn.localeCompare(a.savedOn)).map((f) => ({ key: f.key, text: f.text, savedOn: f.savedOn })),

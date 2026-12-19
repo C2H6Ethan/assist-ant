@@ -39,6 +39,7 @@ const dashboard = createServer(
     auth: createAuth({ file: join(config.paths.dataDir, "dashboard", "login.json"), now: Date.now }), // refuses to start when the login file is damaged
     claude,
     views: app.views,
+    actions: app.actions,
     now: Date.now,
     timeZone: config.timeZone,
     audit: createAuditLog(join(config.paths.dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() }),

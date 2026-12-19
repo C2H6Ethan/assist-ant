@@ -10,7 +10,7 @@ import { actionDetail, auditedExecutor } from "./audit/audited-executor.ts";
 import { createAuditLog } from "./audit/log.ts";
 import { TelegramChannel } from "./channels/telegram/channel.ts";
 import type { Config } from "./config/schema.ts";
-import { createConfirmation } from "./confirm/confirmation.ts";
+import { createConfirmation, type Confirmation } from "./confirm/confirmation.ts";
 import type { Where } from "./confirm/proposer.ts";
 import { createCore } from "./core/core.ts";
 import { createExecutor } from "./executor/index.ts";
@@ -55,6 +55,8 @@ export interface AppOptions {
 export interface App {
   /** What the Dashboard shows: a fresh snapshot each time. */
   views: Views;
+  /** Approve or refuse the waiting change from the Dashboard. */
+  actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard">;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -276,6 +278,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       if (digestTimer) clearInterval(digestTimer);
       return channel?.stop() ?? Promise.resolve();
     },
-    views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, dataDir, now: Date.now }),
+    actions: confirmation,
+    views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, confirmation, dataDir, now: Date.now }),
   };
 }

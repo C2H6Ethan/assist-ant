@@ -20,3 +20,17 @@ export interface History {
   /** Newest first. `at` is milliseconds since the epoch. */
   changes: { at: number; text: string; how?: string }[];
 }
+
+/** The one change that is waiting for the owner's answer, if any. */
+export interface Waiting {
+  id: string;
+  /** Completes "I will ...", written by code from checked data. */
+  summary: string;
+  /** The assistant's own words about the impact. Shown as the assistant's words, not as a fact. */
+  note?: string;
+  where: "telegram" | "voice";
+  room?: string;
+  /** Milliseconds since the epoch. */
+  askedAt: number;
+  expiresAt: number;
+}

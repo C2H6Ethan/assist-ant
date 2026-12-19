@@ -1,9 +1,9 @@
-import { appPage } from "../html.ts";
+import { appPage, type Chrome } from "../html.ts";
 import type { Knowledge } from "../overview.ts";
 import { dayLabel, every, LIST_LIMIT, sentence, WATCH_STATE } from "./format.ts";
 import { pageHead, rowList, section, type Row } from "./layout.ts";
 
-export function whatItKnowsPage(knowledge: Knowledge, showAll: boolean, csrf: string): string {
+export function whatItKnowsPage(knowledge: Knowledge, showAll: boolean, chrome: Chrome): string {
   const cut = <T,>(items: T[]): T[] => (showAll ? items : items.slice(0, LIST_LIMIT));
   const more = (count: number): string => (!showAll && count > LIST_LIMIT ? `<p><a href="/what-it-knows?all=1">Show all ${count}</a></p>` : "");
   /** One block of the page: its rows, a "Show all" link when cut, or the empty text when there is nothing. */
@@ -13,7 +13,7 @@ export function whatItKnowsPage(knowledge: Knowledge, showAll: boolean, csrf: st
   return appPage(
     "What it knows",
     "/what-it-knows",
-    csrf,
+    chrome,
     `${pageHead("What it knows", "What AssistAnt remembers about you, the skills it uses and what it watches for you. To change something, tell it, for example “Forget my delivery area”.")}
 ${block(
   "About you",

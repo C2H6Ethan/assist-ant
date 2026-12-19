@@ -1,8 +1,8 @@
-import { appPage } from "../html.ts";
+import { appPage, type Chrome } from "../html.ts";
 import type { Overview } from "../overview.ts";
 import { pageHead, plural, rowHtml } from "./layout.ts";
 
-export function connectorsPage(overview: Overview, csrf: string): string {
+export function connectorsPage(overview: Overview, chrome: Chrome): string {
   const list = overview.connectors.length
     ? `<div class="group">\n${overview.connectors
         .map((c) =>
@@ -13,7 +13,7 @@ export function connectorsPage(overview: Overview, csrf: string): string {
   return appPage(
     "Connectors",
     "/connectors",
-    csrf,
+    chrome,
     `${pageHead("Connectors", "Connectors let AssistAnt use apps you already run, such as Sonarr or Home Assistant. Each one can only do what is listed here, and every change needs your OK.")}
 ${list}`,
   );

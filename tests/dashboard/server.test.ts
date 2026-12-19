@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAuth } from "../../src/dashboard/auth.ts";
-import type { History, Knowledge, Overview } from "../../src/dashboard/overview.ts";
+import type { History, Knowledge, Overview, Waiting } from "../../src/dashboard/overview.ts";
 import { createDashboard, type ClaudeConnection } from "../../src/dashboard/server.ts";
 
 const KNOWLEDGE: Knowledge = {
@@ -33,6 +33,8 @@ const HISTORY: History = {
   ],
 };
 
+const WAITING: Waiting = { id: "a1b2", summary: "turn on Sonarr, so I can add and remove shows", where: "voice", room: "kitchen", askedAt: NOW - 2 * 60_000, expiresAt: NOW + 9 * 60_000 };
+
 const OVERVIEW: Overview = {
   connectors: [
     { id: "sonarr", title: "Sonarr", reads: 4, changes: 2 },
@@ -48,7 +50,7 @@ const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History } = {}) {
+async function start(over: { connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
@@ -59,8 +61,13 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
     },
   };
   const auth = createAuth({ file: join(mkdtempSync(join(tmpdir(), "dash-")), "login.json"), now: Date.now });
+  const decisions: string[] = [];
+  const actions = {
+    approveOnDashboard: async (id: string) => (decisions.push(`approve ${id}`), id === "a1b2" ? { handled: true as const, reply: "Done." } : { handled: false as const }),
+    denyOnDashboard: async (id: string) => (decisions.push(`deny ${id}`), { handled: true as const, reply: "Cancelled." }),
+  };
   const audited: unknown[] = [];
-  const handler = createDashboard({ auth, claude, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ auth, claude, actions, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -75,7 +82,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { base, go, form, signUp, csrfOf, saved, audited };
+  return { base, go, form, signUp, csrfOf, saved, audited, decisions };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -276,6 +283,68 @@ describe("dashboard: what it knows", () => {
     const { go, signUp } = await start({ knowledge: { facts: [{ key: "x", text: "<script>alert(1)</script>", savedOn: "2026-12-01" }], skills: [], watches: [] } });
     const html = await (await go("/what-it-knows", { cookie: await signUp() })).text();
     expect(html).not.toContain("<script>alert");
+  });
+});
+
+describe("dashboard: needs your OK", () => {
+  it("shows what waits, who asked and how long is left, with the assistant's note marked as its own", async () => {
+    const { go, signUp } = await start({ waiting: { ...WAITING, note: "This also lets it remove files." } });
+    const html = await (await go("/needs-your-ok", { cookie: await signUp() })).text();
+    for (const text of ["turn on Sonarr, so I can add and remove shows", "kitchen", "2 min ago", "cancelled in 9 min", "Note from the assistant: This also lets it remove files.", "Approve", "Don&#39;t do it"]) expect(html, text).toContain(text);
+  });
+
+  it("says nothing waits, and points to History", async () => {
+    const { go, signUp } = await start();
+    const html = await (await go("/needs-your-ok", { cookie: await signUp() })).text();
+    expect(html).toContain("Nothing needs your OK");
+    expect(html).toContain("/history");
+  });
+
+  it("shows how many wait next to the menu entry on every page", async () => {
+    const { go, signUp } = await start({ waiting: WAITING });
+    const html = await (await go("/connectors", { cookie: await signUp() })).text();
+    expect(html).toContain('aria-label="1 waiting"');
+  });
+
+  it("approves by id, tells the result, and writes it to the audit log", async () => {
+    const { go, form, signUp, csrfOf, decisions, audited } = await start({ waiting: WAITING });
+    const cookie = await signUp();
+    const csrf = await csrfOf(cookie, "/needs-your-ok");
+    const r = await go("/needs-your-ok/approve", { ...form({ csrf, id: "a1b2" }), cookie });
+    expect([r.status, r.headers.get("location")]).toEqual([303, "/needs-your-ok?result=approved"]);
+    expect(decisions).toEqual(["approve a1b2"]);
+    expect(audited.map((e) => (e as { op: string }).op)).toContain("approve_action");
+    expect(await (await go("/needs-your-ok?result=approved", { cookie })).text()).toContain("Done.");
+  });
+
+  it("denies by id", async () => {
+    const { go, form, signUp, csrfOf, decisions } = await start({ waiting: WAITING });
+    const cookie = await signUp();
+    const r = await go("/needs-your-ok/deny", { ...form({ csrf: await csrfOf(cookie, "/needs-your-ok"), id: "a1b2" }), cookie });
+    expect(r.headers.get("location")).toBe("/needs-your-ok?result=denied");
+    expect(decisions).toEqual(["deny a1b2"]);
+  });
+
+  it("says so when the action already ran out of time or was answered elsewhere", async () => {
+    const { go, form, signUp, csrfOf } = await start({ waiting: WAITING });
+    const cookie = await signUp();
+    const r = await go("/needs-your-ok/approve", { ...form({ csrf: await csrfOf(cookie, "/needs-your-ok"), id: "old-one" }), cookie });
+    expect(r.headers.get("location")).toBe("/needs-your-ok?result=gone");
+    expect(await (await go("/needs-your-ok?result=gone", { cookie })).text()).toContain("ran out of time");
+  });
+
+  it("does not approve without the form token", async () => {
+    const { go, form, signUp, decisions } = await start({ waiting: WAITING });
+    const cookie = await signUp();
+    expect((await go("/needs-your-ok/approve", { ...form({ csrf: "forged", id: "a1b2" }), cookie })).status).toBe(403);
+    expect(decisions).toEqual([]);
+  });
+
+  it("shows text from outside as plain text only", async () => {
+    const { go, signUp } = await start({ waiting: { ...WAITING, summary: "<img src=x onerror=alert(1)>", note: "<script>x</script>" } });
+    const html = await (await go("/needs-your-ok", { cookie: await signUp() })).text();
+    expect(html).not.toContain("<img src=x");
+    expect(html).not.toContain("<script>x");
   });
 });
 
