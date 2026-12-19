@@ -4,6 +4,12 @@ const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "lowercase letters, digi
 
 const secretName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/, "letters, digits and _");
 
+// A header name that cannot be used to break the request: no Host, length or connection headers.
+const headerName = z
+  .string()
+  .regex(/^[A-Za-z][A-Za-z0-9-]{0,63}$/, "letters, digits and -")
+  .refine((n) => !["host", "content-length", "transfer-encoding", "connection", "upgrade", "te", "trailer"].includes(n.toLowerCase()), "this header may not be set");
+
 const param = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("integer"),
@@ -30,7 +36,8 @@ const readOperation = z.strictObject({
   id: name,
   description: z.string().min(1).max(200),
   method: z.literal("GET"),
-  path: z.string().regex(/^\/[A-Za-z0-9_\-./{}]*$/, "a path starting with /"),
+  // Never "//": a path that starts with two slashes names another host.
+  path: z.string().regex(/^\/(?!\/)[A-Za-z0-9_\-./{}]*$/, "a path starting with a single /"),
   params: z.record(name, param),
   /** Response fields to keep: dot paths, `[]` walks an array. Everything else is dropped. */
   keep: z.array(z.string().min(1)).min(1),
@@ -40,7 +47,7 @@ const readOperation = z.strictObject({
 
 const auth = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("none") }),
-  z.strictObject({ type: z.literal("header"), name: z.string().min(1), secret: secretName }),
+  z.strictObject({ type: z.literal("header"), name: headerName, secret: secretName }),
   z.strictObject({ type: z.literal("bearer"), secret: secretName }),
 ]);
 

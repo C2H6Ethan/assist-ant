@@ -1,5 +1,5 @@
 import { capResult } from "../tools/cap.ts";
-import { classifyAddress } from "./egress.ts";
+import { canonicalAddress, classifyAddress } from "./egress.ts";
 import type { Manifest, ParamSpec, ReadOperation } from "./manifest.ts";
 
 /** One installed pack: the manifest plus what the owner told us at install time. */
@@ -9,10 +9,17 @@ export interface Install {
   baseUrl: string;
   /** "lan" packs may reach private addresses; "internet" packs may not. */
   network: "lan" | "internet";
+  /**
+   * For a "lan" pack: the addresses the owner confirmed at install time. The pack may reach
+   * only these, so a changed DNS answer cannot send its secret to the router or another device.
+   */
+  allowedAddresses?: string[];
 }
 
 export interface SecretReader {
   get(pack: string, name: string): string | undefined;
+  /** Every stored secret value, so results can be scrubbed of any of them. */
+  allValues(): string[];
 }
 
 export interface HttpRequest {
@@ -27,6 +34,10 @@ export interface HttpResponse {
   headers: Record<string, string>;
   body: string;
 }
+/**
+ * Sends the request to `address` (never a second DNS lookup), follows no redirect and
+ * reads at most a bounded amount of the body.
+ */
 export type HttpClient = (req: HttpRequest) => Promise<HttpResponse>;
 export type Resolver = (hostname: string) => Promise<string[]>;
 
@@ -54,7 +65,7 @@ export interface PackEngineDeps {
 
 const UNTRUSTED_FIELD_LIMIT = 500;
 const RESULT_LIMIT_BYTES = 8192;
-const SECRET_LOOKING_NAME = /key|password|passwd|secret|token|credential|authorization/i;
+const SECRET_LOOKING_NAME = /key|pass(word|wd|phrase)?$|^pass|pwd|secret|token|credential|authoriz|cookie|session[_-]?(id|key|token)|private|signature/i;
 
 export function createPackEngine(deps: PackEngineDeps): PackEngine {
   let evidenceCounter = 0;
@@ -76,14 +87,18 @@ export function createPackEngine(deps: PackEngineDeps): PackEngine {
       const checked = validateParams(op, call.params);
       if (!checked.ok) return { ok: false, error: checked.error };
       const url = buildUrl(install.baseUrl, op, checked.values);
-      const addresses = await deps.resolve(url.hostname);
+      if (!url) return { ok: false, error: "the request would leave the pack's own host" };
+      const addresses = await deps.resolve(url.hostname.replace(/^\[|\]$/g, ""));
       const [address] = addresses;
       if (!address) return { ok: false, error: `cannot resolve ${url.hostname}` };
+      const pinned = new Set((install.allowedAddresses ?? []).map(canonicalAddress));
       for (const a of addresses) {
         const kind = classifyAddress(a);
-        if (kind === "forbidden" || (kind === "private" && install.network !== "lan")) {
-          return { ok: false, error: `${url.hostname} resolves to an address this pack may not reach` };
-        }
+        const refused =
+          kind === "forbidden" ||
+          (kind === "private" && install.network !== "lan") ||
+          (install.network === "lan" && !pinned.has(canonicalAddress(a)));
+        if (refused) return { ok: false, error: `${url.hostname} resolves to an address this pack may not reach` };
       }
 
       const headers: Record<string, string> = {};
@@ -112,12 +127,11 @@ export function createPackEngine(deps: PackEngineDeps): PackEngine {
       }
 
       const kept = keepFields(parsed, [...op.keep, ...op.untrusted]);
-      const ownSecrets = install.manifest.secrets
-        .map((name) => deps.secrets.get(install.manifest.id, name))
-        .filter((v): v is string => v !== undefined && v.length > 0);
-      const clean = sanitize(kept, ownSecrets);
-      const tainted = op.untrusted.some((path) => hasPath(clean, path.split(".")));
-      for (const path of op.untrusted) truncatePath(clean, path.split("."));
+      const clean = sanitize(kept, secretForms(deps.secrets.allValues()));
+      let tainted = false;
+      for (const path of op.untrusted) {
+        if (atPath(clean, path.split("."), (holder, key) => (holder[key] = limitUntrusted(holder[key])))) tainted = true;
+      }
 
       const text = JSON.stringify(clean);
       const data = Buffer.byteLength(text) > RESULT_LIMIT_BYTES ? capResult(text, RESULT_LIMIT_BYTES) : clean;
@@ -133,7 +147,7 @@ type Checked = { ok: true; values: Record<string, string | number | boolean> } |
 function validateParams(op: ReadOperation, given: Record<string, unknown>): Checked {
   const values: Record<string, string | number | boolean> = {};
   for (const key of Object.keys(given)) {
-    if (!(key in op.params)) return { ok: false, error: `unknown parameter "${key}"; allowed: ${Object.keys(op.params).join(", ")}` };
+    if (!Object.hasOwn(op.params, key)) return { ok: false, error: `unknown parameter "${key}"; allowed: ${Object.keys(op.params).join(", ")}` };
   }
   for (const [key, spec] of Object.entries(op.params)) {
     const value = given[key];
@@ -174,9 +188,12 @@ function checkValue(spec: ParamSpec, value: unknown): string | undefined {
   }
 }
 
-function buildUrl(baseUrl: string, op: ReadOperation, values: Record<string, string | number | boolean>): URL {
+/** The full URL, keeping any path prefix of the base URL, or undefined if it would not stay on the base URL's origin. */
+function buildUrl(baseUrl: string, op: ReadOperation, values: Record<string, string | number | boolean>): URL | undefined {
+  const base = new URL(baseUrl);
   const path = op.path.replace(/\{([^}]+)\}/g, (_, key: string) => encodeURIComponent(String(values[key])));
-  const url = new URL(path, baseUrl);
+  const url = new URL(`${base.pathname.replace(/\/+$/, "")}${path}`, base.origin);
+  if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname.replace(/\/+$/, "") + "/")) return undefined;
   for (const [key, spec] of Object.entries(op.params)) {
     const value = values[key];
     if (spec.in === "query" && value !== undefined) url.searchParams.set(key, String(value));
@@ -209,46 +226,56 @@ function copyPath(source: unknown, target: Record<string, unknown>, parts: strin
   }
 }
 
-/** Drop fields named like secrets and blank out the pack's own secret values wherever they appear. */
-function sanitize(value: unknown, secrets: string[]): unknown {
-  if (typeof value === "string") {
-    return secrets.reduce((text, secret) => text.split(secret).join("[redacted]"), value);
+/** The forms a secret may take when a service echoes it: as is, base64, URL-encoded, hex. Longest first. */
+function secretForms(secrets: string[]): string[] {
+  const forms = new Set<string>();
+  for (const secret of secrets) {
+    if (secret.length === 0) continue;
+    forms.add(secret);
+    forms.add(Buffer.from(secret).toString("base64"));
+    forms.add(Buffer.from(secret).toString("base64url"));
+    forms.add(encodeURIComponent(secret));
+    forms.add(Buffer.from(secret).toString("hex"));
   }
-  if (Array.isArray(value)) return value.map((item) => sanitize(item, secrets));
+  return [...forms].sort((x, y) => y.length - x.length);
+}
+
+/** Drop fields named like secrets and blank out secret values wherever they appear, in text or in keys. */
+function sanitize(value: unknown, forms: string[]): unknown {
+  const scrub = (text: string) => forms.reduce((t, form) => t.split(form).join("[redacted]"), text);
+  if (typeof value === "string") return scrub(value);
+  if (Array.isArray(value)) return value.map((item) => sanitize(item, forms));
   if (typeof value === "object" && value !== null) {
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
-      if (!SECRET_LOOKING_NAME.test(key)) out[key] = sanitize(item, secrets);
+      if (!SECRET_LOOKING_NAME.test(key)) out[scrub(key)] = sanitize(item, forms);
     }
     return out;
   }
   return value;
 }
 
-function hasPath(value: unknown, parts: string[]): boolean {
+/** Walk a dot path; a list on the way is walked element by element, whether or not the path wrote `[]`. */
+function atPath(value: unknown, parts: string[], visit: (holder: Record<string, unknown>, key: string) => void): boolean {
+  if (Array.isArray(value)) return value.map((item) => atPath(item, parts, visit)).some(Boolean);
   const [head, ...rest] = parts;
-  if (head === undefined) return true;
-  if (typeof value !== "object" || value === null) return false;
-  const key = head.endsWith("[]") ? head.slice(0, -2) : head;
-  const child = (value as Record<string, unknown>)[key];
-  if (child === undefined) return false;
-  if (head.endsWith("[]") && Array.isArray(child)) return child.some((item) => hasPath(item, rest));
-  return hasPath(child, rest);
-}
-
-function truncatePath(value: unknown, parts: string[]): void {
-  const [head, ...rest] = parts;
-  if (head === undefined || typeof value !== "object" || value === null) return;
+  if (head === undefined || typeof value !== "object" || value === null) return false;
   const key = head.endsWith("[]") ? head.slice(0, -2) : head;
   const record = value as Record<string, unknown>;
-  const child = record[key];
+  if (!Object.hasOwn(record, key)) return false;
   if (rest.length === 0) {
-    if (typeof child === "string" && child.length > UNTRUSTED_FIELD_LIMIT) {
-      record[key] = `${child.slice(0, UNTRUSTED_FIELD_LIMIT)}…`;
-    }
-  } else if (head.endsWith("[]") && Array.isArray(child)) {
-    child.forEach((item) => truncatePath(item, rest));
-  } else {
-    truncatePath(child, rest);
+    visit(record, key);
+    return true;
   }
+  return atPath(record[key], rest, visit);
+}
+
+/** Cut every string inside an untrusted value (text, list or object) to the limit. */
+function limitUntrusted(value: unknown): unknown {
+  if (typeof value === "string") return value.length > UNTRUSTED_FIELD_LIMIT ? `${value.slice(0, UNTRUSTED_FIELD_LIMIT)}…` : value;
+  if (Array.isArray(value)) return value.map(limitUntrusted);
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, limitUntrusted(v)]));
+  }
+  return value;
 }

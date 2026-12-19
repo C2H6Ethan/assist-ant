@@ -6,7 +6,7 @@ describe("parseManifest", () => {
   it("accepts a valid pack and returns it with its read operations", () => {
     const result = parseManifest(structuredClone(notesManifest));
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.manifest.reads.map((r) => r.id)).toEqual(["get_note", "search_notes", "get_settings"]);
+    if (result.ok) expect(result.manifest.reads.map((r) => r.id)).toEqual(["get_note", "search_notes", "get_note_by_slug", "list_items", "get_comments", "get_settings"]);
   });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -42,5 +42,16 @@ describe("parseManifest", () => {
 
   it("refuses a duplicate operation id", () => {
     expect(bad((m) => (m.reads[1].id = "get_note")).ok).toBe(false);
+  });
+
+  it("refuses a path that starts with // (it would mean another host)", () => {
+    expect(bad((m) => (m.reads[2].path = "//evil.example/api/{slug}")).ok).toBe(false);
+    expect(bad((m) => (m.reads[1].path = "//evil.example/api")).ok).toBe(false);
+  });
+
+  it("refuses an auth header name that could break the request", () => {
+    for (const name of ["Host", "Content-Length", "Transfer-Encoding", "Connection", "X Bad", "X-A\r\nB"]) {
+      expect(bad((m) => (m.auth.name = name)).ok).toBe(false);
+    }
   });
 });

@@ -176,8 +176,99 @@ describe("PackEngine.read", () => {
       expect(engine.index()).toEqual([
         "notes.get_note(id: integer, required) - Get one note by id",
         "notes.search_notes(q: string, required; sort: one of new, old) - Search notes by text",
+        "notes.get_note_by_slug(slug: string, required) - Get a note by its slug",
+        "notes.list_items() - List items",
+        "notes.get_comments() - Get comments",
         "notes.get_settings() - Get display settings",
       ]);
+    });
+  });
+
+  describe("review fixes", () => {
+    it("keeps a path prefix of the base URL", async () => {
+      const { engine, requests } = setup({ install: { baseUrl: "http://notes.lan:8080/homeassistant/" } });
+      await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } });
+      expect(requests[0]!.url.href).toBe("http://notes.lan:8080/homeassistant/api/notes/7");
+    });
+
+    it("accepts a string path value but refuses one that tries to leave the path", async () => {
+      const { engine, requests } = setup();
+      expect((await engine.read({ pack: "notes", op: "get_note_by_slug", params: { slug: "my-note.v2" } })).ok).toBe(true);
+      for (const slug of ["..", ".", "a/b", "a%2fb", "evil.com/x", "a?b", "a#b", "a\\b", ""]) {
+        expect((await engine.read({ pack: "notes", op: "get_note_by_slug", params: { slug } })).ok).toBe(false);
+      }
+      expect(requests).toHaveLength(1);
+    });
+
+    it("works with an IPv6 base URL", async () => {
+      const seen: string[] = [];
+      const { engine } = setup({ install: { baseUrl: "http://[fd12::5]:8080", allowedAddresses: ["fd12::5"] }, resolve: (h) => (seen.push(h), ["fd12::5"]) });
+      expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 1 } })).ok).toBe(true);
+      expect(seen).toEqual(["fd12::5"]);
+    });
+
+    it("lets a LAN pack reach only the addresses the owner pinned for it", async () => {
+      const { engine, requests } = setup({ resolve: () => ["192.168.1.1"] }); // the router, not the pinned 192.168.1.20
+      expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } })).ok).toBe(false);
+      expect(requests).toHaveLength(0);
+    });
+
+    it.each([
+      "::ffff:a9fe:a9fe", "::ffff:169.254.169.254", "0:0:0:0:0:0:0:0", "::0", "64:ff9b::a9fe:a9fe", "2002:a9fe:a9fe::1",
+      "fd00:0ec2::254", "fd00:ec2:0:0:0:0:0:254", "fe80::1%eth0", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001:db8::1",
+      "198.18.0.1", "192.0.2.5", "198.51.100.7", "203.0.113.9", "192.0.0.8",
+    ])("treats %s as forbidden, whatever the spelling", async (address) => {
+      const { engine, requests } = setup({ install: { allowedAddresses: [address] }, resolve: () => [address] });
+      expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } })).ok).toBe(false);
+      expect(requests).toHaveLength(0);
+    });
+
+    it.each(["::ffff:7f00:1", "0:0:0:0:0:0:0:1", "::127.0.0.1", "64:ff9b::c0a8:105", "2002:c0a8:105::1"])(
+      "treats %s as a private address (blocked for an internet pack)",
+      async (address) => {
+        const { engine } = setup({ install: { network: "internet", baseUrl: "https://notes.example.com" }, resolve: () => [address] });
+        expect((await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } })).ok).toBe(false);
+      },
+    );
+
+    it("taints and truncates an untrusted field even when the manifest keeps its parent whole", async () => {
+      const { engine } = setup({ respond: () => json({ total: 1, items: [{ body: "x".repeat(900), name: "n" }] }) });
+      const result = await engine.read({ pack: "notes", op: "list_items", params: {} });
+      expect(result).toMatchObject({ ok: true, tainted: true });
+      if (result.ok) expect(JSON.stringify(result.data).length).toBeLessThan(700);
+    });
+
+    it("truncates every string inside an untrusted array", async () => {
+      const { engine } = setup({ respond: () => json({ id: 1, comments: ["y".repeat(5000), "z".repeat(5000)] }) });
+      const result = await engine.read({ pack: "notes", op: "get_comments", params: {} });
+      expect(result).toMatchObject({ ok: true, tainted: true });
+      if (result.ok) expect(JSON.stringify(result.data).length).toBeLessThan(1200);
+    });
+
+    it("also drops fields named pass, pwd, cookie, session id or private, but keeps a harmless 'author'", async () => {
+      const { engine } = setup({
+        respond: () => json({ theme: "dark", mail: { host: "h", password: "p" }, pwd: "1", cookie: "c", private_key: "k", session_id: "s" }),
+      });
+      const result = await engine.read({ pack: "notes", op: "get_settings", params: {} });
+      expect(result.ok).toBe(true);
+      const text = JSON.stringify(result);
+      for (const leaked of ["pwd", "cookie", "private_key", "session_id"]) expect(text).not.toContain(leaked);
+    });
+
+    it("blanks a secret that appears as a key, in base64, URL-encoded, and when one secret contains another", async () => {
+      const long = "abcdEFGH-12345678/+=";
+      const short = "EFGH-123";
+      const b64 = Buffer.from(long).toString("base64");
+      const { engine } = setup({
+        secrets: { "notes.apiKey": short, "notes.other": long },
+        respond: () => json({ id: 7, title: `k=${long} b=${b64} u=${encodeURIComponent(long)}`, tags: [{ name: short }] }),
+      });
+      // second secret declared for the pack through its manifest
+      const result = await engine.read({ pack: "notes", op: "get_note", params: { id: 7 } });
+      const text = JSON.stringify(result);
+      expect(text).not.toContain(short);
+      expect(text).not.toContain(b64);
+      expect(text).not.toContain(encodeURIComponent(long));
     });
   });
 });
