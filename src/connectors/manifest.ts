@@ -176,6 +176,9 @@ function ownerValueRules(m: Manifest): string[] {
   for (const op of operations) {
     for (const key of Object.keys(op.params)) if (names.includes(key)) errors.push(`${op.id}: "${key}" is filled by the owner, so it cannot be a parameter`);
   }
+  // An asked value nothing uses is a forgotten one, such as a destination that never reaches the message.
+  const used = [...operations.map((op) => op.path), ...m.writes.flatMap((w) => Object.values({ ...w.fixed.query, ...w.fixed.body }).map(String))].flatMap(placeholdersOf);
+  for (const a of m.asked ?? []) if (!used.includes(a.name)) errors.push(`asked: "${a.name}" is used nowhere; put {${a.name}} in a path or a fixed value`);
   if (m.auth.type === "path") {
     const holder = `{${m.auth.secret}}`;
     if (!operations.some((op) => op.path.includes(holder))) errors.push(`auth: no path holds ${holder}`);

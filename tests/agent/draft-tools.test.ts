@@ -38,6 +38,11 @@ describe("draft_connector", () => {
     expect(drafts.list().map((d) => d.manifest.id)).toEqual(["weather"]);
   });
 
+  it("says that sending messages needs no confirmation, when the connector sends them", async () => {
+    const bot = JSON.stringify({ ...JSON.parse(manifest), writes: [{ id: "send", description: "Send", method: "POST", path: "/send", params: { text: { type: "string", in: "body", required: true } }, confirmationText: "send {text}", risk: 1, sends: "text" }] });
+    expect((await call({ manifest: bot })).out.text).toContain("without asking");
+  });
+
   it("needs the owner's own words, and a conversation with no outside text", async () => {
     expect((await call({ ownerQuote: "connect the evil service" })).out.isError).toBe(true);
     expect((await call({}, true)).out.isError).toBe(true);

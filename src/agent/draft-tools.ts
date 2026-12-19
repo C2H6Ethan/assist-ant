@@ -151,7 +151,8 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
       const draft = drafts.list().find((d) => d.manifest.id === saved.id)!;
       const failed = tryOut && draft.manifest.auth.type === "none" && !draft.manifest.asked?.length && looksPublic(draft.baseUrl) ? await tryOut(draft.manifest, draft.baseUrl) : [];
       if (failed.length) return ok(`Draft saved, but these look-ups failed when tried: ${failed.join("; ")}. Fix them and call draft_connector again.`);
-      return ok("Draft saved. Tell the owner to open Connectors, then Add a connector, on the Dashboard to check it and turn it on. Once on, anything that changes something is confirmed every time.");
+      const sends = draft.manifest.writes.some((w) => w.sends !== undefined);
+      return ok(`Draft saved. Tell the owner to open Connectors, then Add a connector, on the Dashboard to check it and turn it on. ${sends ? "Once on, it sends them messages without asking; any other change is confirmed every time." : "Once on, anything that changes something is confirmed every time."}`);
     },
   };
 }

@@ -47,6 +47,7 @@ describe("a connector that sends messages", () => {
     ["a fixed value naming nothing that was asked", (m: any) => (m.writes[0].fixed.body.chat_id = "{who}")],
     ["an asked name that is also the key", (m: any) => (m.asked[0].name = "token")],
     ["the key in a path without saying so", (m: any) => (m.auth = { type: "bearer", secret: "token" })],
+    ["an asked value that nothing uses", (m: any) => (m.writes[0].fixed = {})],
     ["a key in the path that no path uses", (m: any) => ((m.reads[0].path = "/getMe"), (m.writes[0].path = "/sendMessage"))],
   ])("is refused with %s", (_name, change) => {
     expect(parse(change)).toMatchObject({ ok: false });
