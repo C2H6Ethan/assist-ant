@@ -1,3 +1,4 @@
+import type { ActionOrigin } from "../confirm/confirmation.ts";
 /** What the Dashboard may show about the running assistant. A snapshot of plain facts; it holds no secrets and no way to change anything. */
 export interface Overview {
   connectors: { id: string; title: string; reads: number; changes: number }[];
@@ -28,7 +29,7 @@ export interface Waiting {
   summary: string;
   /** The assistant's own words about the impact. Shown as the assistant's words, not as a fact. */
   note?: string;
-  where: "telegram" | "voice" | "dashboard";
+  where: ActionOrigin;
   room?: string;
   /** Milliseconds since the epoch. */
   askedAt: number;

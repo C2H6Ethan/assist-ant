@@ -26,3 +26,6 @@ export function sizeLabel(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 }
+
+/** "19 December", in the owner's time zone. */
+export const dayText = (at: number, timeZone: string): string => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone });

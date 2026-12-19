@@ -44,6 +44,7 @@ Rules for the voice channel, each with a test:
 - The voice channel needs the satellite ID and conversation ID of every utterance, and the time the confirmation finished playing. Whether Home Assistant passes these to our conversation agent is checked in the voice spike.
 - Half-duplex behaviour and the quiet gap of the chosen speaker must be checked before buying it.
 - Speech-to-text must recognise the phrases reliably. Home Assistant's fast local engine (Speech-to-Phrase) understands only known sentences, so open-ended requests need Whisper or a cloud engine; this is measured in the spikes.
+- Tier 3 today: restoring a backup (started by the owner on the Dashboard, origin `dashboard`; chat and voice cannot start or answer it). Connector changes, updates and login changes join it when they exist.
 - One pending action at a time stays. A tier 3 or strict-mode action that waits on the Dashboard blocks new proposals until it is approved, denied or expires; the assistant says so.
 - On voice, saving or forgetting a fact is tier 1, because the owner quote check cannot tell who spoke (ADR 0009 amendment). On Telegram the silent save stays.
 

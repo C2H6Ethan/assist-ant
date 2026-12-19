@@ -28,7 +28,7 @@ export interface DashboardDeps {
   auth: Auth;
   claude: ClaudeConnection;
   backups: BackupStore;
-  /** Answers to the one waiting change. The Dashboard may only approve or refuse it, by its id. */
+  /** Answers to the one waiting change (approve or refuse it by id), and the start of a change the owner asks for on a page. */
   actions: Pick<Confirmation, "approveOnDashboard" | "denyOnDashboard" | "propose">;
   /** Fresh snapshots of the running assistant, asked for when a page is opened. */
   views: Views;

@@ -56,6 +56,8 @@ export function createBackupStore({ dataDir, now, timeZone }: BackupStoreDeps): 
       .sort((a, b) => b.at - a.at || b.name.localeCompare(a.name));
   };
 
+  const pathOf = (name: string): string | undefined => (NAME.test(name) && regularFile(join(folder, name)) ? join(folder, name) : undefined);
+
   return {
     folder,
     list,
@@ -70,9 +72,9 @@ export function createBackupStore({ dataDir, now, timeZone }: BackupStoreDeps): 
       return { name, bytes: regularFile(join(folder, name))?.size ?? 0 };
     },
     restore(name) {
-      const path = this.pathOf(name);
+      const path = pathOf(name);
       return path ? restoreBackup(path, dataDir, { force: true, now }) : { ok: false, error: "There is no such backup." };
     },
-    pathOf: (name) => (NAME.test(name) && regularFile(join(folder, name)) ? join(folder, name) : undefined),
+    pathOf,
   };
 }

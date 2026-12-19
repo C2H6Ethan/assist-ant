@@ -68,10 +68,12 @@ export function restoreBackup(backupPath: string, dataDir: string, options: { fo
   }
   const clashing = entries.map(([rel]) => rel).filter((rel) => existsSync(join(dataDir, rel)));
   if (clashing.length && !options.force) return { ok: false, error: `these files already exist: ${clashing.join(", ")}. Use force to replace them (the old ones are kept aside).` };
+  // A forced restore makes the data exactly what the backup holds: files made after it are set aside too, not left mixed in.
+  const toSetAside = options.force ? [...new Set([...clashing, ...walk(dataDir).filter(isIncluded)])] : clashing;
   let keptAside: string | undefined;
-  if (clashing.length) {
+  if (toSetAside.length) {
     keptAside = `before-restore-${new Date((options.now ?? Date.now)()).toISOString().replace(/[:.]/g, "-")}`;
-    for (const rel of clashing) {
+    for (const rel of toSetAside) {
       const to = join(dataDir, keptAside, rel);
       mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
       renameSync(join(dataDir, rel), to);

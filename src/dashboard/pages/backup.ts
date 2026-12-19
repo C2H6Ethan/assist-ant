@@ -1,6 +1,6 @@
 import type { BackupInfo } from "../../backup/store.ts";
 import { appPage, esc, postForm, type Chrome } from "../html.ts";
-import { daysAgo, sizeLabel } from "./format.ts";
+import { dayText, daysAgo, sizeLabel } from "./format.ts";
 import { notice, pageHead, rowList, section, type Row } from "./layout.ts";
 
 const RESULT_TEXT: Record<string, string> = { made: "Backup finished." };
@@ -15,8 +15,6 @@ export interface BackupView {
   /** Set when a backup could not be made. */
   problem?: string | undefined;
 }
-
-export const dayText = (at: number, timeZone: string): string => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone });
 
 export function backupPage(view: BackupView, chrome: Chrome): string {
   const { backups, now, timeZone } = view;

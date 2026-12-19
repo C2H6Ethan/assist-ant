@@ -1,6 +1,6 @@
 import type { BackupInfo } from "../../backup/store.ts";
 import { appPage, esc, postForm, type Chrome } from "../html.ts";
-import { dayText } from "./backup.ts";
+import { dayText } from "./format.ts";
 import { notice, pageHead, rowList } from "./layout.ts";
 
 /** The question before a restore: what goes back, what is lost, what stays. A page, not a pop-up. */
@@ -25,4 +25,4 @@ ${postForm("/backup/restore", chrome.csrf, `<input type="hidden" name="name" val
 }
 
 export const restoreSummary = (backup: BackupInfo, timeZone: string): string =>
-  `restore the backup from ${dayText(backup.at, timeZone)}. What AssistAnt remembered, learned or watched after that day is replaced; the replaced files are kept aside in the data folder`;
+  `restore the backup from ${dayText(backup.at, timeZone)}. What AssistAnt remembered, learned or watched after that day is replaced. The current files are first copied into a folder called before-restore, in case you need them`;

@@ -55,6 +55,20 @@ describe("backup", () => {
     expect(readFileSync(join(target, aside!, "facts.md"), "utf8")).toContain("different");
   });
 
+  it("a forced restore also sets aside what was made after the backup, so the data is exactly as it was", () => {
+    createBackup(data, out);
+    const target = mkdtempSync(join(tmpdir(), "bk-restore-"));
+    mkdirSync(join(target, "skills/learned"), { recursive: true });
+    writeFileSync(join(target, "skills/learned/made-later.md"), "later");
+    writeFileSync(join(target, "watches.json"), "{}");
+    writeFileSync(join(target, "login.json"), "keep me"); // not part of backups: untouched
+    expect(restoreBackup(out, target, { force: true })).toMatchObject({ ok: true });
+    expect(existsSync(join(target, "skills/learned/made-later.md"))).toBe(false);
+    const aside = readdirSync(target).find((n) => n.startsWith("before-restore-"))!;
+    expect(readFileSync(join(target, aside, "skills/learned/made-later.md"), "utf8")).toBe("later");
+    expect(readFileSync(join(target, "login.json"), "utf8")).toBe("keep me");
+  });
+
   it.each([
     ["a path that climbs out", "../evil.txt"],
     ["an absolute path", "/tmp/evil.txt"],
