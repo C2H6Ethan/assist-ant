@@ -31,7 +31,8 @@ Isolation now has two backends, chosen by the platform adapter (ADR 0015):
 - On Linux it blocks user namespaces by default, which Chromium's own sandbox needs. The option `allowNestedUserNamespaces` fixes that, but then its docs say to treat `denyWrite` and the mandatory denies as not holding against any command run under it. So on Linux the srt backend is weaker for the browser; this needs the S1 spike.
 - Private LAN ranges are not denied by default ("because allow-listing an intranet hostname is legitimate"). We add 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 and fc00::/7 to `deniedResolvedAddresses`. Loopback, link-local and cloud metadata addresses are denied by default.
 - Claude Code's own Bash sandboxing docs say it "isn't a security boundary" (whether it uses the same runtime was not checked). We use `srt` around the browser process, not as the model's shell, and rely on the self-test, not on the label.
-- Not tested yet: `srt` with Playwright's Chromium on macOS and Linux (S1).
+- **macOS, measured (S1, M3 and M5 in research.md):** srt's ready-made profile stops headless Chromium from starting once file protection is on, and Chromium's own sandbox must be off. srt as shipped therefore gives only a network fence on a Mac. A hand-written Seatbelt (`sandbox-exec`) profile with denied network and a filtering proxy worked: a planted file and `~/.zshrc` could not be read, the allowed site loaded, and loopback, LAN and other sites were blocked (`docs/seatbelt-browser.example.sb`). Caveats: `sandbox-exec` is deprecated though Chrome still uses the same functions; the real srt proxy with this profile is untried; other macOS versions untested. Decision: on a Mac the platform adapter uses our own Seatbelt profile plus the proxy, with the start-up self-test as the check. Also block `file://` addresses in the browser tool.
+- Not tested yet: Linux and Windows without Docker (no device).
 
 ## Sources
 docs/research.md, D6 and D23.

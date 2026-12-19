@@ -176,7 +176,7 @@ The old runner (ADR 0005, 0007) now sits behind the Docker host-control pack: a 
 
 ### Browser and sandbox
 
-Playwright MCP, headless Chromium, `--isolated`, `--idle-timeout`. The platform adapter picks the sandbox backend (ADR 0006, 0015): Docker (own container on an internal network, `--proxy-server` set to smokescreen, which refuses private and Docker ranges) or Anthropic's `srt` (beta; Windows alpha; on Linux Chromium needs `allowNestedUserNamespaces`, which weakens it; private LAN ranges added to `deniedResolvedAddresses`). A start-up self-test shows on the panel that browser requests to the LAN, the router and the host fail. If no backend works, web tasks are OFF and the panel says why.
+Playwright MCP, headless Chromium, `--isolated`, `--idle-timeout`. The platform adapter picks the sandbox backend (ADR 0006, 0015): Docker (own container on an internal network, `--proxy-server` set to smokescreen, which refuses private and Docker ranges) or, on a Mac, our own Seatbelt profile with a filtering proxy (measured in S1, M5; srt's ready-made profile only gives a network fence there, M3), or Anthropic's `srt` elsewhere (beta; Windows alpha; on Linux Chromium needs `allowNestedUserNamespaces`, which weakens it; private LAN ranges added to `deniedResolvedAddresses`). A start-up self-test shows on the panel that browser requests to the LAN, the router and the host fail. If no backend works, web tasks are OFF and the panel says why.
 
 ### Panel
 
