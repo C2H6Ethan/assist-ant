@@ -2,8 +2,13 @@
   "id": "docker",
   "version": 1,
   "title": "Docker host control (containers and stacks)",
-  "secrets": ["runnerSecret"],
-  "auth": { "type": "bearer", "secret": "runnerSecret" },
+  "secrets": [
+    "runnerSecret"
+  ],
+  "auth": {
+    "type": "bearer",
+    "secret": "runnerSecret"
+  },
   "reads": [
     {
       "id": "list_containers",
@@ -11,7 +16,14 @@
       "method": "GET",
       "path": "/containers",
       "params": {},
-      "keep": ["name", "image", "state", "status", "stack", "assistant"],
+      "keep": [
+        "name",
+        "image",
+        "state",
+        "status",
+        "stack",
+        "assistant"
+      ],
       "untrusted": []
     },
     {
@@ -20,8 +32,122 @@
       "method": "GET",
       "path": "/stacks",
       "params": {},
-      "keep": ["name", "running", "total", "assistant"],
+      "keep": [
+        "name",
+        "running",
+        "total",
+        "assistant"
+      ],
       "untrusted": []
+    }
+  ],
+  "writes": [
+    {
+      "id": "restart_container",
+      "description": "Restart one container (never the assistant itself)",
+      "method": "POST",
+      "path": "/containers/{name}/restart",
+      "params": {
+        "name": {
+          "type": "string",
+          "in": "path",
+          "required": true,
+          "maxLength": 128
+        }
+      },
+      "fixed": {},
+      "checks": [
+        {
+          "kind": "oneOf",
+          "param": "name",
+          "read": "list_containers",
+          "valuePath": "name",
+          "labelPath": "name"
+        }
+      ],
+      "readback": "restart the container {name}",
+      "risk": 1
+    },
+    {
+      "id": "update_container",
+      "description": "Pull the newest image of one container and recreate it (never the assistant itself)",
+      "method": "POST",
+      "path": "/containers/{name}/update",
+      "params": {
+        "name": {
+          "type": "string",
+          "in": "path",
+          "required": true,
+          "maxLength": 128
+        }
+      },
+      "fixed": {},
+      "checks": [
+        {
+          "kind": "oneOf",
+          "param": "name",
+          "read": "list_containers",
+          "valuePath": "name",
+          "labelPath": "name"
+        }
+      ],
+      "readback": "update the container {name}: pull its newest image and recreate it",
+      "risk": 2,
+      "phraseKind": "update"
+    },
+    {
+      "id": "restart_stack",
+      "description": "Restart every container of one stack (never the assistant stack)",
+      "method": "POST",
+      "path": "/stacks/{stack}/restart",
+      "params": {
+        "stack": {
+          "type": "string",
+          "in": "path",
+          "required": true,
+          "maxLength": 64
+        }
+      },
+      "fixed": {},
+      "checks": [
+        {
+          "kind": "oneOf",
+          "param": "stack",
+          "read": "list_stacks",
+          "valuePath": "name",
+          "labelPath": "name"
+        }
+      ],
+      "readback": "restart every container of the stack {stack}",
+      "risk": 2,
+      "phraseKind": "restart"
+    },
+    {
+      "id": "update_stack",
+      "description": "Pull newer images for a whole stack and recreate what changed (never the assistant stack)",
+      "method": "POST",
+      "path": "/stacks/{stack}/update",
+      "params": {
+        "stack": {
+          "type": "string",
+          "in": "path",
+          "required": true,
+          "maxLength": 64
+        }
+      },
+      "fixed": {},
+      "checks": [
+        {
+          "kind": "oneOf",
+          "param": "stack",
+          "read": "list_stacks",
+          "valuePath": "name",
+          "labelPath": "name"
+        }
+      ],
+      "readback": "update the stack {stack}: pull newer images and recreate what changed",
+      "risk": 2,
+      "phraseKind": "update"
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createCommandExecutor } from "./commands.ts";
 import { createDockerClient } from "./docker-client.ts";
 import { createRunnerServer } from "./server.ts";
 
@@ -27,5 +28,5 @@ if (!ownProject) {
   process.exit(1);
 }
 
-const server = createRunnerServer({ secret, docker, stacksDir: env("STACKS_DIR"), ownProject });
+const server = createRunnerServer({ secret, docker, stacksDir: env("STACKS_DIR"), ownProject, executor: createCommandExecutor() });
 server.listen(Number(env("PORT", "8080")), "0.0.0.0", () => console.log(`runner listening, own stack "${ownProject}"`));

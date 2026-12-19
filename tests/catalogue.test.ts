@@ -122,4 +122,48 @@ describe("catalogue packs", () => {
       expect(del.url.pathname + del.url.search).toBe("/api/v3/series/12?deleteFiles=false&addImportListExclusion=true");
     });
   });
+
+  describe("docker pack writes", () => {
+    const lists = (req: HttpRequest) => {
+      const body = (x: unknown) => ({ status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify(x) });
+      return req.url.pathname === "/stacks"
+        ? body([{ name: "media-center", running: 5, total: 6, assistant: false }])
+        : body([{ name: "sonarr", state: "running", assistant: false }, { name: "tailscale", state: "running", assistant: false }]);
+    };
+    const rig = () => {
+      const requests: HttpRequest[] = [];
+      const deps = {
+        installs: [{ manifest: load("docker.json"), baseUrl: "http://172.28.0.2:8080", network: "lan" as const, allowedAddresses: ["172.28.0.2"] }],
+        secrets: { get: () => "r".repeat(32), allValues: () => ["r".repeat(32)] },
+        resolve: async () => ["172.28.0.2"],
+        http: async (req: HttpRequest) => (requests.push(req), lists(req)),
+      };
+      return { engine: createPackEngine(deps), writer: createPackWriter(deps), requests };
+    };
+
+    it("a plain container restart is tier 1; updates and stack restarts need their own phrase", async () => {
+      const { engine } = rig();
+      const tiers = async (op: string, params: Record<string, unknown>) => {
+        const r = await engine.prepareWrite({ pack: "docker", op, params });
+        return r.ok ? [r.prepared.baseTier, r.prepared.phraseKind ?? null, r.prepared.summary] : r.error;
+      };
+      expect(await tiers("restart_container", { name: "sonarr" })).toEqual([1, null, "restart the container sonarr"]);
+      expect(await tiers("update_container", { name: "sonarr" })).toEqual([2, "update", "update the container sonarr: pull its newest image and recreate it"]);
+      expect(await tiers("restart_stack", { stack: "media-center" })).toEqual([2, "restart", "restart every container of the stack media-center"]);
+      expect(await tiers("update_stack", { stack: "media-center" })).toEqual([2, "update", "update the stack media-center: pull newer images and recreate what changed"]);
+    });
+
+    it("refuses a container or stack that is not in the live list, and shows the real ones", async () => {
+      const { engine } = rig();
+      const r = await engine.prepareWrite({ pack: "docker", op: "restart_container", params: { name: "ghost" } });
+      expect(!r.ok && r.error).toContain("tailscale");
+    });
+
+    it("sends the secret as a bearer token and posts to the verb's path", async () => {
+      const { writer, requests } = rig();
+      await writer.execute({ pack: "docker", op: "update_stack", params: { stack: "media-center" } });
+      expect(requests[0]).toMatchObject({ method: "POST", headers: { Authorization: `Bearer ${"r".repeat(32)}` } });
+      expect(requests[0]!.url.pathname).toBe("/stacks/media-center/update");
+    });
+  });
 });

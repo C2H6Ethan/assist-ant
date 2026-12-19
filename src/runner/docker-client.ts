@@ -10,6 +10,8 @@ export interface ContainerInfo {
   status: string;
   /** The Compose project (stack) the container belongs to, if any. */
   project?: string;
+  /** Its Compose service name, if any. Needed to update just this container. */
+  service?: string;
 }
 
 export interface DockerClient {
@@ -22,6 +24,7 @@ export interface DockerSocketClient extends DockerClient {
 }
 
 const PROJECT_LABEL = "com.docker.compose.project";
+const SERVICE_LABEL = "com.docker.compose.service";
 
 const listSchema = z.array(
   z.object({
@@ -60,12 +63,14 @@ export function createDockerClient(socketPath: string): DockerSocketClient {
       const parsed = listSchema.parse(await getJson("/containers/json?all=1"));
       return parsed.map((c) => {
         const project = c.Labels?.[PROJECT_LABEL];
+        const service = c.Labels?.[SERVICE_LABEL];
         return {
           name: (c.Names[0] ?? "").replace(/^\//, ""),
           image: c.Image,
           state: c.State,
           status: c.Status,
           ...(project ? { project } : {}),
+          ...(service ? { service } : {}),
         };
       });
     },
