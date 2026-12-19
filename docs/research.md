@@ -279,3 +279,16 @@ Versions pinned exactly in `package.json`, read with `npm view <package> version
 - Base image `node:22.24.0-slim`: tag existence checked with `docker manifest inspect`, and `node -v` inside it printed v22.24.0 (>= 22.18, so type stripping is on by default).
 - GitHub Actions pinned by commit SHA, read from the GitHub API on 2026-12-18: actions/checkout v7.0.1 = 3d3c42e5aac5ba805825da76410c181273ba90b1, actions/setup-node v7.2.0 = 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce. Latest release tags came from the releases API. Not verified: that these SHAs are on the official release pages by eye.
 - Measured locally, not on the NAS: the S0 image started with a read-only root filesystem, non-root user and `mem_limit: 512m` reached "healthy" on Docker Desktop. RAM and start time on the NAS are still open; since the third draft they are part of the S1 spikes.
+
+## S1 measurements
+
+### M1. Agent process on a Mac (2026-12-19)
+Agent SDK 0.3.353, Node 24.22, macOS arm64, `tools: []`, no settings sources, sign-in with a `setup-token` value. One "reply with pong" query, RAM summed over the Node process and its children, sampled every 100 ms.
+
+| Model | First reply | Total | Peak RAM |
+|---|---|---|---|
+| Haiku 5.5 (cold) | 3.7 s | 4.4 s | 250 MB |
+| Haiku 5.5 (second run) | 2.0 s | 2.8 s | 246 MB |
+| Sonnet 5.5 | 1.6 s | 2.3 s | 248 MB |
+
+Findings: the token works with the SDK. One agent run costs about 250 MB, below the 1 GB in the design (only one tiny query; tool calls and the browser are not included). Latency here is mostly start-up plus one API round trip. Not yet measured: the NAS, a Pi, containers, and longer tool-using runs. Script: not kept in the repo (a 30-line scratch file); rerun on the NAS in M2.
