@@ -20,7 +20,7 @@ export function connectorsPage(rows: InstallRow[], summaries: Map<string, string
     "Connectors",
     "/connectors",
     chrome,
-    `${pageHead("Connectors", "Connectors let AssistAnt use apps you already run, such as Sonarr or Home Assistant. Each one shows what it may do before you turn it on.")}
+    `${pageHead("Connectors", "Connectors let AssistAnt use apps you run and web services. Each one shows what it may do before you turn it on.")}
 ${list}
 ${canAddMore ? '<p class="after"><a class="btn btn-primary" href="/connectors/add">Add a connector</a></p>' : ""}`,
   );

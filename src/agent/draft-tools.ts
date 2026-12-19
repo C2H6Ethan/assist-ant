@@ -101,7 +101,7 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
     inputShape: {
       address: z.string().describe("Where it runs, such as http://192.168.1.20:9000 or https://api.example.com. Do not guess a home address"),
       manifest: z.string().optional().describe("The connector manifest as JSON; leave out to have it written from the documentation"),
-      service: z.string().optional().describe("The name of the app or web service, such as SBB timetables"),
+      service: z.string().optional().describe("The name of the app or web service"),
       need: z.string().optional().describe("What the owner wants from it, and for a repair the error. Nothing personal"),
       id: z.string().optional().describe("For a repair: the id of the connector"),
       ownerQuote: z.string().describe("The owner's exact words from their current message asking to connect it"),
