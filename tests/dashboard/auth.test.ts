@@ -19,6 +19,25 @@ async function logIn(auth: ReturnType<typeof createAuth>, name = "ethan", passwo
   return result;
 }
 
+describe("changing the password", () => {
+  it("locks the form for a minute after five wrong old passwords, even for the right one", async () => {
+    const { auth, advance } = fresh();
+    await auth.createLogin("ethan", GOOD);
+    for (let i = 0; i < 5; i++) expect((await auth.changePassword("not the password", "a brand new password")).ok).toBe(false);
+    const locked = await auth.changePassword(GOOD, "a brand new password");
+    expect(locked).toMatchObject({ ok: false, problem: expect.stringContaining("Too many tries") });
+    advance(61_000);
+    expect((await auth.changePassword(GOOD, "a brand new password")).ok).toBe(true);
+  });
+
+  it("forgets every known device, so a stolen device cookie does not keep its lane", async () => {
+    const { auth, file } = fresh();
+    await auth.createLogin("ethan", GOOD);
+    await auth.changePassword(GOOD, "a brand new password");
+    expect(JSON.parse(readFileSync(file, "utf8")).devices).toEqual([]);
+  });
+});
+
 describe("dashboard login", () => {
   it("starts with no login, so the first visitor can create one", () => {
     expect(fresh().auth.hasLogin()).toBe(false);

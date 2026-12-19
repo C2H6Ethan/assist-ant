@@ -47,6 +47,9 @@ export interface AuthDeps {
   now: () => number;
 }
 
+/** The counter of wrong old passwords on the change-password form. */
+const CHANGE_KEY = "change-password";
+
 const derive = (password: string, salt: Buffer): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     const options: ScryptOptions = { ...SCRYPT, maxmem: 256 * 1024 * 1024 };
@@ -162,10 +165,19 @@ export function createAuth({ file, now }: AuthDeps): Auth {
     logOut: (sessionId) => void sessions.delete(sessionId),
 
     async changePassword(oldPassword, newPassword) {
-      if (!stored || !(await matches(oldPassword))) return { ok: false, problem: "The old password is not right." };
+      // Five wrong old passwords lock this form for a minute, like the login does, so a stolen session cannot guess the password here.
+      if (now() < (wrong.get(CHANGE_KEY)?.lockedUntil ?? 0)) return { ok: false, problem: "Too many tries. Please wait a minute and try again." };
+      if (!stored || !(await matches(oldPassword))) {
+        const entry = wrong.get(CHANGE_KEY) ?? { count: 0, lockedUntil: 0 };
+        entry.count += 1;
+        if (entry.count >= MAX_WRONG) Object.assign(entry, { count: 0, lockedUntil: now() + LOCK_MS });
+        wrong.set(CHANGE_KEY, entry);
+        return { ok: false, problem: "The old password is not right." };
+      }
+      wrong.delete(CHANGE_KEY);
       const invalid = problemWith(stored.name, newPassword);
       if (invalid) return { ok: false, problem: invalid.problem };
-      await save(stored.name, newPassword, stored.devices);
+      await save(stored.name, newPassword, []); // known devices start again: a stolen device cookie must not outlive the old password
       sessions.clear();
       return { ok: true };
     },

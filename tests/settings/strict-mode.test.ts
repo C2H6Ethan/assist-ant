@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -38,6 +38,20 @@ describe("strict mode setting", () => {
   it("a file with an unexpected value means on", () => {
     const path = file();
     writeFileSync(path, JSON.stringify({ strictMode: "maybe" }));
+    expect(createStrictMode(path).isOn()).toBe(true);
+  });
+
+  it("a damaged file stays on after the next restart too", () => {
+    const path = file();
+    writeFileSync(path, "{not json");
+    expect(createStrictMode(path).isOn()).toBe(true);
+    expect(createStrictMode(path).isOn()).toBe(true);
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ strictMode: true });
+  });
+
+  it("a file that holds null does not crash the start", () => {
+    const path = file();
+    writeFileSync(path, "null");
     expect(createStrictMode(path).isOn()).toBe(true);
   });
 });

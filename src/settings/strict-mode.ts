@@ -1,6 +1,5 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { writeAtomic } from "../storage/atomic-file.ts";
-import { readJson } from "../storage/json-file.ts";
 
 export interface StrictMode {
   isOn(): boolean;
@@ -17,8 +16,14 @@ export function createStrictMode(path: string): StrictMode {
   const listeners: ((on: boolean) => void)[] = [];
   const read = (): boolean => {
     if (!existsSync(path)) return false;
-    const value = readJson<{ strictMode?: unknown }>(path, { strictMode: true }).strictMode;
-    return typeof value === "boolean" ? value : true;
+    try {
+      const value = (JSON.parse(readFileSync(path, "utf8")) as { strictMode?: unknown } | null)?.strictMode;
+      if (typeof value === "boolean") return value;
+    } catch {
+      // fall through to the safe side
+    }
+    writeAtomic(path, JSON.stringify({ strictMode: true })); // so the next start does not find "no file" and quietly go back to off
+    return true;
   };
   let on = read();
   return {

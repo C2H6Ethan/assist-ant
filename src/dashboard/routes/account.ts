@@ -33,8 +33,10 @@ export function accountRoutes(deps: AccountDeps): Routes {
   };
 
   const turnOn: Handler = () => {
-    strict.set(true);
-    record("strict_mode_on", "ok");
+    if (!strict.isOn()) {
+      strict.set(true);
+      record("strict_mode_on", "ok");
+    }
     return redirect("/account");
   };
 
