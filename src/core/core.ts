@@ -1,3 +1,4 @@
+import { dayIn } from "../text/day.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
 import { failureMessage } from "../agent/failure.ts";
 import type { AgentRunner } from "./agent-runner.ts";
@@ -17,6 +18,8 @@ export interface CoreDeps {
   takeNotices?: () => string[];
   /** Most requests that may start in one local day. A safety cap on cost; commands and confirmations do not count. */
   dailyRequestCap?: number;
+  /** The owner's time zone: the daily cap starts over at midnight there. */
+  timeZone?: string;
   /** The web task the home agent left for the core, if any. Taking it empties the queue. The core runs it after the reply. */
   takeWebTask?: (lane?: "turn" | "confirmed") => string | undefined;
   /** How long a web task may run. Default 120 seconds (design: timeouts). */
@@ -62,7 +65,7 @@ export function createCore(deps: CoreDeps): Core {
     return true;
   };
 
-  const dayKey = (ms: number): string => new Date(ms).toDateString();
+  const dayKey = (ms: number): string => dayIn(ms, deps.timeZone);
   /** The local days of the requests that started recently (older ones are dropped as the day changes). */
   const requestDays: string[] = [];
   const countToday = (): number => {

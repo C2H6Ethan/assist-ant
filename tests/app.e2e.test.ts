@@ -121,12 +121,12 @@ describe("whole app", () => {
   it("runs without a Telegram token, and tells the Dashboard what is installed and how much was used", async () => {
     app = await createApp({ config: config(), claudeEnv: {}, log: () => {} });
     await app.start();
-    const overview = app.overview();
+    const overview = app.views.overview();
     expect(overview.connectors.map((c) => c.id)).toEqual(["notes"]);
     expect(overview.requestsToday).toEqual({ used: 0, limit: config().limits.dailyRequestCap });
     expect(overview.knows).toEqual({ facts: 0, skills: 0, watches: 0 });
-    expect(app.knowledge()).toEqual({ facts: [], skills: [], watches: [] });
-    expect(app.history()).toEqual({ requests: { today: 0, limit: config().limits.dailyRequestCap, lastSevenDays: 0 }, changes: [] });
+    expect(app.views.knowledge()).toEqual({ facts: [], skills: [], watches: [] });
+    expect(app.views.history()).toEqual({ requests: { today: 0, limit: config().limits.dailyRequestCap, lastSevenDays: 0 }, changes: [] });
     expect(overview.web.configured).toBe(config().web !== undefined);
     expect(overview.web.enabled).toBe(false); // web tasks stay off until the browser test passes
     await app.stop();

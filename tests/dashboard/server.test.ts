@@ -60,7 +60,7 @@ async function start(over: { connected?: boolean; hosts?: string[]; owner?: stri
   };
   const auth = createAuth({ file: join(mkdtempSync(join(tmpdir(), "dash-")), "login.json"), now: Date.now });
   const audited: unknown[] = [];
-  const handler = createDashboard({ auth, claude, overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ auth, claude, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -249,14 +249,14 @@ describe("dashboard: home and connectors", () => {
 describe("dashboard: what it knows", () => {
   it("shows facts with the day they were saved, skills with where they came from, and watches with their state", async () => {
     const { go, signUp } = await start();
-    const html = await (await go("/knows", { cookie: await signUp() })).text();
+    const html = await (await go("/what-it-knows", { cookie: await signUp() })).text();
     for (const text of ["Delivery area", "Kreis 4", "12 December", "adding-shows", "Learned by AssistAnt", "Added by you", "Andor season 2", "Checks every hour", "Stopped working"]) expect(html, text).toContain(text);
     expect(html).toContain("To change something, tell it");
   });
 
   it("says what an empty list means, with an example to say", async () => {
     const { go, signUp } = await start({ knowledge: { facts: [], skills: [], watches: [] } });
-    const html = await (await go("/knows", { cookie: await signUp() })).text();
+    const html = await (await go("/what-it-knows", { cookie: await signUp() })).text();
     expect(html).toContain("Remember that I live in Kreis 4");
     expect(html).toContain("None yet");
   });
@@ -265,16 +265,16 @@ describe("dashboard: what it knows", () => {
     const facts = Array.from({ length: 25 }, (_, i) => ({ key: `fact_${i}`, text: `text ${i}`, savedOn: "2026-12-01" }));
     const { go, signUp } = await start({ knowledge: { facts, skills: [], watches: [] } });
     const cookie = await signUp();
-    const short = await (await go("/knows", { cookie })).text();
+    const short = await (await go("/what-it-knows", { cookie })).text();
     expect(short).toContain("text 9");
     expect(short).not.toContain("text 10");
     expect(short).toContain("Show all 25");
-    expect(await (await go("/knows?all=1", { cookie })).text()).toContain("text 24");
+    expect(await (await go("/what-it-knows?all=1", { cookie })).text()).toContain("text 24");
   });
 
   it("shows what the assistant saved as plain text, never as markup", async () => {
     const { go, signUp } = await start({ knowledge: { facts: [{ key: "x", text: "<script>alert(1)</script>", savedOn: "2026-12-01" }], skills: [], watches: [] } });
-    const html = await (await go("/knows", { cookie: await signUp() })).text();
+    const html = await (await go("/what-it-knows", { cookie: await signUp() })).text();
     expect(html).not.toContain("<script>alert");
   });
 });

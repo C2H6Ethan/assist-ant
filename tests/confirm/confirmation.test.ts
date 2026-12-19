@@ -335,3 +335,59 @@ describe("late and forged answers (S5 attack scripts)", () => {
     expect(await confirmation.respond(tg("what is on tonight"))).toEqual({ handled: false });
   });
 });
+
+describe("settled actions (written down by the caller)", () => {
+  const withLog = () => {
+    const settled: [string, string][] = [];
+    const c = createConfirmation({ now: () => now, newId: () => "s1", executor: { run: async () => ({ ok: true, message: "x" }) }, onSettled: (a, how) => void settled.push([a.id, how]) });
+    return { c, settled };
+  };
+  const proposeAndShow = (c: Confirmation) => {
+    c.propose(add());
+    c.confirmationText("telegram");
+  };
+
+  it("reports a no as cancelled, once", async () => {
+    const { c, settled } = withLog();
+    proposeAndShow(c);
+    await c.respond(tg("no"));
+    expect(settled).toEqual([["s1", "cancelled"]]);
+  });
+
+  it("reports an action nobody answered as expired, once, however many times it is looked at", () => {
+    const { c, settled } = withLog();
+    proposeAndShow(c);
+    now += 10 * 60_000;
+    c.current();
+    c.current();
+    expect(settled).toEqual([["s1", "expired"]]);
+  });
+
+  it("reports a refusal on the Dashboard as denied, and anything else said as cancelled", async () => {
+    const a = withLog();
+    proposeAndShow(a.c);
+    await a.c.denyOnDashboard("s1");
+    expect(a.settled).toEqual([["s1", "denied"]]);
+    const b = withLog();
+    proposeAndShow(b.c);
+    await b.c.respond(tg("what is the weather"));
+    expect(b.settled).toEqual([["s1", "cancelled"]]);
+  });
+
+  it("does not report an action that was confirmed and ran", async () => {
+    const { c, settled } = withLog();
+    proposeAndShow(c);
+    await c.respond(tg("yes"));
+    now += 10 * 60_000;
+    c.current();
+    expect(settled).toEqual([]);
+  });
+
+  it("does not let a failing log change the outcome", async () => {
+    const c = createConfirmation({ now: () => now, newId: () => "s1", executor: { run: async () => ({ ok: true, message: "x" }) }, onSettled: () => { throw new Error("disk full"); } });
+    proposeAndShow(c);
+    expect(await c.respond(tg("no"))).toEqual({ handled: true, reply: "Cancelled." });
+    expect(c.current()).toBeUndefined();
+  });
+});
+

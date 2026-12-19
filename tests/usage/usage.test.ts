@@ -32,6 +32,17 @@ describe("usage log", () => {
     expect(log.days(100)).toHaveLength(30);
   });
 
+  it("counts the day in the owner's time zone, so late evening in UTC is already tomorrow in Zurich", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "usage-")), "usage.json");
+    const lateUtc = Date.parse("2026-12-19T23:30:00Z"); // 00:30 on the 20th in Zurich
+    const zurich = createUsageLog(path, { now: () => lateUtc, timeZone: "Europe/Zurich" });
+    zurich.record({ profile: "home", costUsd: 0 });
+    expect(zurich.days(1)[0]?.day).toBe("2026-12-20");
+    expect(zurich.today()?.requests).toBe(1);
+    expect(createUsageLog(path, { now: () => lateUtc + 2 * 3_600_000, timeZone: "Europe/Zurich" }).today()?.requests).toBe(1);
+    expect(createUsageLog(path, { now: () => lateUtc, timeZone: "UTC" }).today()).toBeUndefined();
+  });
+
   it("describes it in plain words", () => {
     expect(describeUsage([{ day: "2026-12-19", requests: 3, costUsd: 0.03 }], "2026-12-19", 100)).toBe(
       "Today: 3 of 100 requests, about $0.03 (an estimate; a subscription is not charged per request).\nLast 7 days: 3 requests, about $0.03.",

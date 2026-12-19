@@ -4,9 +4,9 @@ import { homeSystemPrompt, reflectSystemPrompt, webSystemPrompt } from "./agent/
 import type { AgentRunner } from "./core/agent-runner.ts";
 import { createClaudeAgentRunner } from "./agent/runner.ts";
 import { createSession, connectorProposeTool, connectorReadTool } from "./agent/tools.ts";
-import type { History, Knowledge, Overview } from "./dashboard/overview.ts";
-import { buildChanges, lastAuditLines } from "./audit/history.ts";
-import { auditedExecutor } from "./audit/audited-executor.ts";
+import { createViews, type Views } from "./dashboard/snapshots.ts";
+import { dayIn } from "./text/day.ts";
+import { actionDetail, auditedExecutor } from "./audit/audited-executor.ts";
 import { createAuditLog } from "./audit/log.ts";
 import { TelegramChannel } from "./channels/telegram/channel.ts";
 import type { Config } from "./config/schema.ts";
@@ -54,9 +54,7 @@ export interface AppOptions {
 
 export interface App {
   /** What the Dashboard shows: a fresh snapshot each time. */
-  overview(): Overview;
-  knowledge(): Knowledge;
-  history(): History;
+  views: Views;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -94,7 +92,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     maxLearned: config.limits.maxLearnedSkills,
   });
   const watches = createWatchStore(join(dataDir, "watches.json"));
-  const usage = createUsageLog(join(dataDir, "usage.json"));
+  const usage = createUsageLog(join(dataDir, "usage.json"), { timeZone: config.timeZone });
   const dayLog = createDayLog(join(dataDir, "daylog.jsonl"));
   const webTasks = createWebTaskQueue({ dailyCap: config.limits.dailyWebTasks });
   // Web tasks are on only while the browser self-test passes (design: browser and sandbox); without a configured browser they stay off.
@@ -111,6 +109,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   const confirmation = createConfirmation({
     now: Date.now,
     newId: newActionId,
+    onSettled: (action, how) => audit.record({ kind: "action", op: action.kind, outcome: how, detail: actionDetail(action) }),
     executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches, webTasks }), audit),
   });
   let context: Where = { origin: "telegram" };
@@ -119,7 +118,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   const proposer = {
     propose(input: Parameters<typeof confirmation.propose>[0]) {
       const result = confirmation.propose(input);
-      if (result.ok) audit.record({ kind: "action", op: result.action.kind, outcome: "proposed", detail: { id: result.action.id, tier: result.action.tier, origin: result.action.origin, summary: result.action.summary } });
+      if (result.ok) audit.record({ kind: "action", op: result.action.kind, outcome: "proposed", detail: actionDetail(result.action) });
       return result;
     },
   };
@@ -197,9 +196,10 @@ export async function createApp(options: AppOptions): Promise<App> {
     takeNotices: () => session.notices.splice(0),
     takeWebTask: (lane) => webTasks.take(lane),
     dailyRequestCap: config.limits.dailyRequestCap,
+    timeZone: config.timeZone,
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
-      "/usage": () => describeUsage(usage.days(7), new Date().toLocaleDateString("sv"), config.limits.dailyRequestCap),
+      "/usage": () => describeUsage(usage.days(7), dayIn(Date.now(), config.timeZone), config.limits.dailyRequestCap),
       "/connectors": () =>
         installs.map((i) => `- ${i.manifest.id}: ${i.manifest.title} (${i.manifest.reads.length} reads, ${i.manifest.writes.length} changes that need your OK)`).join("\n") || "No connectors are installed.",
       "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${w.state}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
@@ -276,24 +276,6 @@ export async function createApp(options: AppOptions): Promise<App> {
       if (digestTimer) clearInterval(digestTimer);
       return channel?.stop() ?? Promise.resolve();
     },
-    history: () => {
-      const today = new Date().toLocaleDateString("sv");
-      const days = usage.days(7);
-      return {
-        requests: { today: days.find((d) => d.day === today)?.requests ?? 0, limit: config.limits.dailyRequestCap, lastSevenDays: days.reduce((sum, d) => sum + d.requests, 0) },
-        changes: buildChanges({ auditLines: lastAuditLines(join(dataDir, "audit.jsonl"), 5000), memoryChanges: changes.since(Date.now() - 90 * 86_400_000), limit: 50 }),
-      };
-    },
-    knowledge: () => ({
-      facts: [...facts.list()].sort((a, b) => b.savedOn.localeCompare(a.savedOn)).map((f) => ({ key: f.key, text: f.text, savedOn: f.savedOn })),
-      skills: skills.list().map((s) => ({ name: s.name, description: s.description, origin: s.origin })),
-      watches: watches.list().map((w) => ({ name: w.name, state: w.state, everyMinutes: w.everyMinutes })),
-    }),
-    overview: () => ({
-      connectors: installs.map((i) => ({ id: i.manifest.id, title: i.manifest.title, reads: i.manifest.reads.length, changes: i.manifest.writes.length })),
-      web: { configured: config.web !== undefined, enabled: webHealth.status().enabled, problems: webHealth.status().problems },
-      requestsToday: { used: usage.days(1).find((d) => d.day === new Date().toLocaleDateString("sv"))?.requests ?? 0, limit: config.limits.dailyRequestCap },
-      knows: { facts: facts.list().length, skills: skills.list().length, watches: watches.list().length },
-    }),
+    views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, dataDir, now: Date.now }),
   };
 }

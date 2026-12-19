@@ -23,6 +23,23 @@ describe("history of changes", () => {
     ]);
   });
 
+  it("lists actions that were not done, with the reason in plain words", () => {
+    const changes = buildChanges({
+      auditLines: [
+        line({ time: "2026-12-18T21:02:00Z", kind: "action", op: "docker.restart", outcome: "expired", detail: { summary: "restart the media apps" } }),
+        line({ time: "2026-12-18T21:03:00Z", kind: "action", op: "x", outcome: "cancelled", detail: { summary: "delete a" } }),
+        line({ time: "2026-12-18T21:04:00Z", kind: "action", op: "x", outcome: "denied", detail: { summary: "delete b" } }),
+      ],
+      memoryChanges: [],
+      limit: 10,
+    });
+    expect(changes.map((c) => [c.text, c.how])).toEqual([
+      ["Cancelled: delete b", "You refused it on the Dashboard"],
+      ["Cancelled: delete a", "You did not confirm it"],
+      ["Cancelled: restart the media apps", "Time ran out before you answered"],
+    ]);
+  });
+
   it("leaves out proposals and starts, and anything that is not an action", () => {
     const changes = buildChanges({
       auditLines: [

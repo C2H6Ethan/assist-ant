@@ -15,7 +15,7 @@ export const NAV: NavItem[][] = [
     { href: "/connectors", label: "Connectors" },
   ],
   [
-    { href: "/knows", label: "What it knows" },
+    { href: "/what-it-knows", label: "What it knows" },
     { href: "/history", label: "History" },
   ],
 ];

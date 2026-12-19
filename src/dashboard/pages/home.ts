@@ -1,0 +1,36 @@
+import { appPage } from "../html.ts";
+import type { Overview } from "../overview.ts";
+import type { ClaudeStatus } from "./claude.ts";
+import { STATE } from "./claude.ts";
+import { pageHead, plural, rowHtml, type Row } from "./layout.ts";
+
+export function homePage(claude: ClaudeStatus, overview: Overview, csrf: string): string {
+  const { web, requestsToday: today, knows, connectors } = overview;
+  const rows: Row[] = [
+    claude.connected
+      ? { label: "Claude", state: "Key saved", hint: `Used ${STATE[claude.kind]}.`, href: "/claude" }
+      : { label: "Claude", state: "Not connected", hint: "AssistAnt can't answer until Claude is connected. Add your key.", href: "/claude", problem: true },
+    !web.configured
+      ? { label: "Web search", state: "Not set up", hint: "Looking things up online needs the browser that comes with the install guide's web option." }
+      : web.enabled
+        ? { label: "Web search", state: "On", hint: "It can look things up online, such as a menu." }
+        : { label: "Web search", state: "Off", hint: `The safety check failed: ${web.problems.join(" ") || "the browser did not answer."}`, problem: true },
+    today.used >= today.limit
+      ? { label: "Requests today", state: "Daily limit reached", hint: `${today.used} of ${today.limit}. AssistAnt answers again after midnight.`, problem: true }
+      : { label: "Requests today", state: `${today.used} of ${today.limit}` },
+    connectors.length === 0
+      ? { label: "Connectors", state: "None yet", href: "/connectors" }
+      : { label: "Connectors", state: plural(connectors.length, "connector"), hint: connectors.map((c) => c.title).join(", "), href: "/connectors" },
+    { label: "What it knows", state: `${plural(knows.facts, "fact")}, ${plural(knows.skills, "skill")}, ${plural(knows.watches, "watch", "watches")}` },
+  ];
+  const ordered = [...rows.filter((r) => r.problem), ...rows.filter((r) => !r.problem)];
+  return appPage(
+    "Home",
+    "/",
+    csrf,
+    `${pageHead("Home", "Talk to AssistAnt in Telegram, or say “Hey Jarvis” near a room speaker. This Dashboard is for setup; you rarely need it.")}
+<div class="group">
+${ordered.map(rowHtml).join("\n")}
+</div>`,
+  );
+}

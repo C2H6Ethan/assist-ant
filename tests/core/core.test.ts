@@ -285,6 +285,20 @@ describe("core", () => {
     expect(runner.requests).toHaveLength(3);
   });
 
+  it("starts the next day at midnight in the owner's time zone, not the computer's", async () => {
+    let now = Date.parse("2026-12-19T22:30:00Z"); // 23:30 in Zurich
+    const sent: Outbound[] = [];
+    const confirmation = createConfirmation({ now: () => now, newId: () => "a1", executor: { run: async () => ({ ok: true, message: "x" }) } });
+    const runner = new ScriptedAgentRunner();
+    const core = createCore({ runner, send: async (m) => void sent.push(m), confirmation, now: () => now, dailyRequestCap: 1, timeZone: "Europe/Zurich" });
+    await core.handle(msg("one"));
+    await core.handle(msg("two")); // refused: the cap is 1
+    expect(runner.requests).toHaveLength(1);
+    now = Date.parse("2026-12-19T23:10:00Z"); // 00:10 in Zurich: a new day there, still the same UTC day
+    await core.handle(msg("three"));
+    expect(runner.requests).toHaveLength(2);
+  });
+
   describe("web tasks", () => {
     type WebRun = (req: { prompt: string; sessionId?: string; signal: AbortSignal }, confirmation: Confirmations) => Promise<{ text: string; sessionId: string; error?: string }>;
     const withWeb = (web: WebRun, extra: { webTimeoutMs?: number; lanes?: { turn?: string | undefined; confirmed?: string | undefined }; homeProposes?: boolean; executorQueues?: string } = {}) => {

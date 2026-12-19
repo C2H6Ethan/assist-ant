@@ -28,6 +28,7 @@ function secretFromFile(variable: string): string | undefined {
 const secrets = createFileSecretStore(join(config.paths.dataDir, "secrets"));
 const claude = createClaudeConnection({ store: secrets, ...(process.env["CLAUDE_TOKEN_FILE"] ? { legacyTokenFile: process.env["CLAUDE_TOKEN_FILE"] } : {}) });
 
+// The Dashboard needs the running app for what it shows, so the app is built first. (A broken config stops the start before anything listens, and says why.)
 // Without a Telegram token the assistant has no chat channel, but everything else (and the Dashboard) still runs (decision 31).
 const telegramToken = secretFromFile("TELEGRAM_TOKEN_FILE");
 if (!telegramToken) console.error("TELEGRAM_TOKEN_FILE is not set: no chat channel is started");
@@ -37,9 +38,7 @@ const dashboard = createServer(
   createDashboard({
     auth: createAuth({ file: join(config.paths.dataDir, "dashboard", "login.json"), now: Date.now }), // refuses to start when the login file is damaged
     claude,
-    overview: () => app.overview(),
-    knowledge: () => app.knowledge(),
-    history: () => app.history(),
+    views: app.views,
     now: Date.now,
     timeZone: config.timeZone,
     audit: createAuditLog(join(config.paths.dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() }),

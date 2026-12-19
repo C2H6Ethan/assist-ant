@@ -80,10 +80,15 @@ export interface Confirmation {
   setStrictMode(on: boolean): void;
 }
 
+/** How a waiting action ended without running. */
+export type Settled = "cancelled" | "expired" | "denied";
+
 export interface ConfirmationDeps {
   now(): number;
   newId(): string;
   executor: Executor;
+  /** Called when a waiting action ends without running, so it can be written down. A failure here changes nothing. */
+  onSettled?(action: PendingAction, how: Settled): void;
 }
 
 const TELEGRAM_WINDOW_MS = 2 * 60_000;
@@ -127,10 +132,21 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
   const clear = (): void => {
     pending = undefined;
   };
+  /** The waiting action ends without running. */
+  const settle = (how: Settled): void => {
+    const action = pending;
+    clear();
+    if (!action) return;
+    try {
+      deps.onSettled?.(action, how);
+    } catch {
+      // A log that cannot be written must not change what happens to the action.
+    }
+  };
   const sweep = (): void => {
     if (pending && deps.now() > pending.expiresAt) {
       expired = pending;
-      clear();
+      settle("expired");
     }
   };
 
@@ -221,7 +237,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       if (shown?.id !== action.id) return { handled: false };
 
       if (isNo(reply.text)) {
-        clear();
+        settle("cancelled");
         return { handled: true, reply: "Cancelled." };
       }
       if (dashboardOnly(action)) {
@@ -233,7 +249,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       if (reply.channel === "telegram") {
         if (action.origin !== "telegram") return { handled: false };
         if (reply.at > action.expiresAt) {
-          clear();
+          settle("expired");
           return { handled: false };
         }
         if (text === "yes") return run(action);
@@ -245,7 +261,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
         if (reply.at < ended + VOICE_QUIET_GAP_MS) return { handled: true }; // the speaker hearing itself, or too early
         const window = VOICE_WINDOW_MS[action.tier === 1 ? 1 : 2];
         if (reply.at - ended > window) {
-          clear();
+          settle("expired");
           return { handled: false };
         }
         const confirmed = action.tier === 1 ? text === "yes" : text === action.phrase;
@@ -253,7 +269,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       }
 
       // Anything else cancels. A near-yes gets a short hint so it does not reach the model as a new request.
-      clear();
+      settle("cancelled");
       if (isNearYes(reply.text)) {
         return {
           handled: true,
@@ -273,12 +289,12 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
     },
 
     async denyOnDashboard(id) {
-      if (pending?.id === id) pending = undefined;
+      if (pending?.id === id) settle("denied");
       return { handled: true, reply: "Cancelled." };
     },
 
     cancel() {
-      pending = undefined;
+      settle("cancelled");
     },
 
     setStrictMode(on) {

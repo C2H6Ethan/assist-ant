@@ -3,10 +3,15 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuditLog } from "../audit/log.ts";
 import type { Auth } from "./auth.ts";
 import { cookie, hostName, isSecure, page, plain, readCookie, readForm, redirect, send, sentFromThisPage, type Form, type Reply } from "./http.ts";
-import type { History, Knowledge, Overview } from "./overview.ts";
-import { claudePage, connectorsPage, historyPage, homePage, knowsPage, loginPage, setupPage, KEY_START, type ClaudeKind, type ClaudeStatus } from "./pages.ts";
+import type { Views } from "./snapshots.ts";
+import { loginPage, setupPage } from "./pages/auth.ts";
+import { claudePage, KEY_START, type ClaudeKind, type ClaudeStatus } from "./pages/claude.ts";
+import { connectorsPage } from "./pages/connectors.ts";
+import { historyPage } from "./pages/history.ts";
+import { homePage } from "./pages/home.ts";
+import { whatItKnowsPage } from "./pages/what-it-knows.ts";
 
-export type { ClaudeKind } from "./pages.ts";
+export type { ClaudeKind } from "./pages/claude.ts";
 
 /** Where the Claude credential lives. The Dashboard only writes it and asks whether it is there; it never reads it back. */
 export interface ClaudeConnection {
@@ -17,12 +22,8 @@ export interface ClaudeConnection {
 export interface DashboardDeps {
   auth: Auth;
   claude: ClaudeConnection;
-  /** A fresh snapshot of the running assistant, asked for on every page view. */
-  overview: () => Overview;
-  /** Facts, skills and watches, asked for when the page is opened. */
-  knowledge: () => Knowledge;
-  /** Requests and changes, asked for when the page is opened. */
-  history: () => History;
+  /** Fresh snapshots of the running assistant, asked for when a page is opened. */
+  views: Views;
   now: () => number;
   /** The owner's time zone, for "Today 18:42". */
   timeZone: string;
@@ -108,10 +109,10 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
   const open: Record<string, Handler> = { "GET /setup": showSetup, "POST /setup": createLogin, "GET /login": showLogin, "POST /login": logIn };
   const owner: Record<string, Handler> = {
     "POST /logout": logOut,
-    "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.overview(), ctx.csrf!)),
-    "GET /knows": (ctx) => page(200, knowsPage(deps.knowledge(), new URL(ctx.req.url ?? "/", "http://x").searchParams.get("all") === "1", ctx.csrf!)),
-    "GET /history": (ctx) => page(200, historyPage(deps.history(), deps.now(), deps.timeZone, ctx.csrf!)),
-    "GET /connectors": (ctx) => page(200, connectorsPage(deps.overview(), ctx.csrf!)),
+    "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), ctx.csrf!)),
+    "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), new URL(ctx.req.url ?? "/", "http://x").searchParams.get("all") === "1", ctx.csrf!)),
+    "GET /history": (ctx) => page(200, historyPage(deps.views.history(), deps.now(), deps.timeZone, ctx.csrf!)),
+    "GET /connectors": (ctx) => page(200, connectorsPage(deps.views.overview(), ctx.csrf!)),
     "GET /claude": showClaude,
     "POST /claude": saveClaudeKey,
   };
