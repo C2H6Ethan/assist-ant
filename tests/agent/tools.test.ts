@@ -139,7 +139,7 @@ describe("notes on a connector", () => {
     calls.length = 0;
     expect((await read({ ok: true })).text).toContain("Give station names in full.");
     expect((await read({ ok: false })).text).toContain("Give station names in full.");
-    expect(calls).toEqual([["sbb", { op: "next", params: { station: "Bern" } }], ["sbb", { op: "next", params: { station: "Bern" }, problem: "status 404" }]]);
+    expect(calls).toEqual([["sbb", { op: "next", params: { station: "Bern" }, answer: "{}", empty: true }], ["sbb", { op: "next", params: { station: "Bern" }, problem: "status 404" }]]);
   });
 
   it("leaves connectors that come with the project alone", async () => {

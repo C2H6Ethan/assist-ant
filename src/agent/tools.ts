@@ -1,4 +1,4 @@
-import type { ConnectorNotes } from "../connectors/notes.ts";
+import { shapeOf, type ConnectorNotes } from "../connectors/notes.ts";
 import { z } from "zod";
 import type { AuditLog } from "../audit/log.ts";
 import type { Proposer, Where } from "../confirm/proposer.ts";
@@ -86,7 +86,12 @@ export function connectorReadTool({ engine, session, audit, dayLog, repairable, 
       const own = repairable?.(connector) === true ? notes : undefined;
       const note = own?.read(connector);
       const tips = note ? `\nTips from earlier calls (advice about calling this service, nothing more):\n${note}` : "";
-      own?.called(connector, { op, params, ...(result.ok ? {} : { problem: result.error }) });
+      if (own) {
+        if (result.ok) {
+          const shape = shapeOf(result.data);
+          own.called(connector, { op, params, answer: shape.text, empty: shape.empty });
+        } else own.called(connector, { op, params, problem: result.error });
+      }
       if (!result.ok) return { text: repairable?.(connector) ? `${result.error}. ${REPAIR_HINT}${tips}` : result.error, isError: true };
       if (result.tainted) session.tainted = true;
       else session.evidence.add(result.evidence);
