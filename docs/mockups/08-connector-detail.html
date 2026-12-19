@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sonarr (mockup 8)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 8 of 19. Connector: Turn on page, the detail page when working, can’t reach, then Turn off and Remove (pages, not pop-ups).</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="05-home.html">AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Dashboard">
+<a class="brand" href="05-home.html">AssistAnt</a>
+<ul class="nav">
+<li><a href="05-home.html"><span>Home</span></a></li>
+<li><a href="12-talk.html"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Claude</span></a></li>
+<li><a href="06-connectors.html" aria-current="page"><span>Connectors</span></a></li>
+<li><a href="11-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="10-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="16-what-it-knows.html"><span>What it knows</span></a></li>
+<li><a href="17-history.html"><span>History</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="15-backup.html"><span>Backup</span></a></li>
+<li><a href="18-updates.html"><span>Updates</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="02-log-in.html"><span>Log out</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
+
+<p class="state">State: Turn on page, after the check worked</p>
+<a class="back" href="07-add-connector.html">Set up Sonarr</a>
+<header class="page-head"><h1>Turn on Sonarr?</h1>
+<p class="intro">AssistAnt reached Sonarr and the key works. Once on, it can do these things:</p></header>
+<section class="group">
+<div class="rows">
+<div class="row"><div class="k">Read your library</div><div class="v"><span>Shows, seasons and what is downloading. Without asking.</span></div></div>
+<div class="row"><div class="k">Add a show</div><div class="v"><span>Only after you say yes.</span></div></div>
+<div class="row"><div class="k">Remove a show</div><div class="v"><span>Deletes the show and its files. Only after you say a set phrase, such as “delete it”.</span></div></div>
+</div>
+<form method="post" action="#"><div class="actions"><button class="btn btn-primary" type="submit">Turn on Sonarr</button><a href="06-connectors.html">Cancel</a></div></form>
+<p class="sub prose privacy">You can turn it off later on Sonarr’s page.</p>
+</section>
+
+<p class="state">State: detail page, working</p>
+<a class="back" href="06-connectors.html">Connectors</a>
+<header class="page-head"><h1>Sonarr</h1><p class="intro">Find shows and add them to your library.</p></header>
+<section class="group">
+<div class="rows">
+<div class="row"><div class="k">Status</div><div class="v"><span>Working</span><span class="sub">Last checked 2 min ago</span></div></div>
+<div class="row"><div class="k">Source</div><div class="v"><span>From the project</span></div></div>
+<div class="row"><div class="k">Address</div><div class="v"><span><span class="mono">http://192.168.1.20:8989</span></span></div><div class="a"><a href="#">Change</a></div></div>
+<div class="row"><div class="k">Key</div><div class="v"><span>Saved</span></div><div class="a"><a href="09-connector-key.html">Replace</a></div></div>
+</div>
+</section>
+<section class="group">
+<h2>What it can do</h2>
+<div class="rows">
+<div class="row"><div class="k">Read your library</div><div class="v"><span>Shows, seasons and what is downloading. Without asking.</span></div></div>
+<div class="row"><div class="k">Add a show</div><div class="v"><span>Only after you say yes.</span></div></div>
+<div class="row"><div class="k">Remove a show</div><div class="v"><span>Deletes the show and its files. Only after you say a set phrase, such as “delete it”.</span></div></div>
+</div>
+<div class="actions"><a class="btn" href="#turn-off">Turn off</a><a class="btn" href="#remove">Remove</a></div>
+</section>
+
+<p class="state">State: detail page, Sonarr can’t be reached</p>
+<div class="rows">
+<div class="row"><div class="k">Status</div><div class="v"><span><span class="s-err">Can’t reach Sonarr</span></span><span class="sub">Last worked today at 08:10. Check that Sonarr is running. If its address changed, change it below.</span></div></div>
+<div class="row"><div class="k">Address</div><div class="v"><span><span class="mono">http://192.168.1.20:8989</span></span></div><div class="a"><a href="#">Change</a></div></div>
+</div>
+
+<p class="state">State: Turn off page</p>
+<a class="back" href="#">Sonarr</a>
+<header class="page-head" id="turn-off"><h1>Turn off Sonarr?</h1>
+<p class="intro">AssistAnt stops using Sonarr. The address and key stay saved, so you can turn it on again later.</p></header>
+<form method="post" action="#"><div class="actions tight"><button class="btn" type="submit">Turn off</button><a href="#">Cancel</a></div></form>
+
+<p class="state">State: Remove page</p>
+<a class="back" href="#">Sonarr</a>
+<header class="page-head" id="remove"><h1>Remove Sonarr?</h1>
+<p class="intro">AssistAnt deletes the saved address and key and the skills that came with Sonarr. Your shows in Sonarr stay as they are. To use it again, add it again.</p></header>
+<form method="post" action="#"><div class="actions tight"><button class="btn" type="submit">Remove Sonarr</button><a href="#">Cancel</a></div></form>
+
+</div></main>
+</div>
+</body>
+</html>

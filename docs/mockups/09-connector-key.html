@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radarr key (mockup 9)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 9 of 19. A connector key: refused later, typing, refused again, saved. Never filled in, never shown again.</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="05-home.html">AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Dashboard">
+<a class="brand" href="05-home.html">AssistAnt</a>
+<ul class="nav">
+<li><a href="05-home.html"><span>Home</span></a></li>
+<li><a href="12-talk.html"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Claude</span></a></li>
+<li><a href="06-connectors.html" aria-current="page"><span>Connectors</span></a></li>
+<li><a href="11-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="10-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="16-what-it-knows.html"><span>What it knows</span></a></li>
+<li><a href="17-history.html"><span>History</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="15-backup.html"><span>Backup</span></a></li>
+<li><a href="18-updates.html"><span>Updates</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="02-log-in.html"><span>Log out</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
+
+<a class="back" href="06-connectors.html">Connectors</a>
+<header class="page-head"><h1>Radarr key</h1>
+<p class="intro">AssistAnt uses the key to talk to Radarr. It is saved only on the computer AssistAnt runs on and is never shown again.</p></header>
+<p class="state">State: the saved key was refused</p>
+<div class="rows"><div class="row"><div class="k">Status</div><div class="v"><span><span class="s-err">Key refused</span></span><span class="sub">Radarr stopped accepting the saved key, usually because it was changed in Radarr. Until you enter the new one, AssistAnt can’t use Radarr.</span></div></div></div>
+<form class="form group" method="post" action="#">
+<div class="field"><label for="s1">New key</label><p class="hint" id="s1h">In Radarr, open Settings, then General. Copy the API Key under Security.</p><input id="s1" name="key" type="password" autocomplete="off" aria-describedby="s1h"></div>
+<div class="actions"><button class="btn btn-primary" type="submit">Save</button><a href="06-connectors.html">Cancel</a></div>
+</form>
+<p class="state">State: field has keyboard focus</p>
+<div class="form"><div class="field"><label for="s2">New key</label><p class="hint">In Radarr, open Settings, then General. Copy the API Key under Security.</p><input id="s2" type="password" autocomplete="off" class="is-focus"></div></div>
+<p class="state">State: the new key was refused too</p>
+<form class="form" method="post" action="#">
+<div class="field has-error"><label for="s3">New key</label><p class="error-msg" id="s3e">Radarr did not accept this key either. Copy it again, with nothing before or after it. The old key is still saved.</p><input id="s3" name="key" type="password" autocomplete="off" aria-invalid="true" aria-describedby="s3e"></div>
+<div class="actions"><button class="btn btn-primary" type="submit">Save</button><a href="06-connectors.html">Cancel</a></div>
+</form>
+<p class="state">State: saved</p>
+<div class="notice" role="status"><p class="t">Key saved</p><p>Radarr is working again.</p></div>
+<div class="rows">
+<div class="row"><div class="k">Status</div><div class="v"><span>Working</span><span class="sub">Last checked just now</span></div></div>
+<div class="row"><div class="k">Key</div><div class="v"><span>Saved</span></div><div class="a"><a href="#">Replace</a></div></div>
+</div>
+
+</div></main>
+</div>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup (mockup 15)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 15 of 19. Backup: make one, where it goes, what is inside, restore one (with its confirm page).</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="05-home.html">AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Dashboard">
+<a class="brand" href="05-home.html">AssistAnt</a>
+<ul class="nav">
+<li><a href="05-home.html"><span>Home</span></a></li>
+<li><a href="12-talk.html"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Claude</span></a></li>
+<li><a href="06-connectors.html"><span>Connectors</span></a></li>
+<li><a href="11-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="10-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="16-what-it-knows.html"><span>What it knows</span></a></li>
+<li><a href="17-history.html"><span>History</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="15-backup.html" aria-current="page"><span>Backup</span></a></li>
+<li><a href="18-updates.html"><span>Updates</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="02-log-in.html"><span>Log out</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
+
+<header class="page-head"><h1>Backup</h1>
+<p class="intro">A backup is a copy of what AssistAnt remembers and has learned, so you can go back after a mistake.</p></header>
+<p class="state">State: last backup is old</p>
+<section class="group">
+<div class="rows">
+<div class="row"><div class="k">Last backup</div><div class="v"><span><span class="s-warn">12 days ago</span></span><span class="sub">7 December, 412 MB</span></div></div>
+<div class="row"><div class="k">What is inside</div><div class="v"><span>What it remembers, skills, watches and history</span><span class="sub">No passwords or keys. On a new computer you enter them again.</span></div></div>
+<div class="row"><div class="k">Saved in</div><div class="v"><span><span class="mono">/srv/assistant/backups</span></span><span class="sub">A folder on the AssistAnt computer. Download a copy to keep one somewhere else too.</span></div></div>
+</div>
+<form method="post" action="#"><div class="actions"><button class="btn btn-primary" type="submit">Back up now</button></div></form>
+</section>
+
+<section class="group">
+<h2>Restore</h2>
+<p class="group-intro">Restoring puts back what AssistAnt remembered, its skills and watches as they were on that day. Anything newer is lost.</p>
+<div class="rows">
+<div class="row"><div class="k">7 December</div><div class="v"><span>412 MB</span></div><div class="a"><a href="#">Download</a><a href="#restore">Restore</a></div></div>
+<div class="row"><div class="k">30 November</div><div class="v"><span>409 MB</span></div><div class="a"><a href="#">Download</a><a href="#restore">Restore</a></div></div>
+<div class="row"><div class="k">23 November</div><div class="v"><span>398 MB</span></div><div class="a"><a href="#">Download</a><a href="#restore">Restore</a></div></div>
+<div class="row"><label class="k" for="file1">From a file</label><div class="v"><input id="file1" type="file" name="backup" accept=".tar"><span class="sub">A backup you downloaded earlier</span></div><div class="a"><button class="btn" type="submit">Restore</button></div></div>
+</div>
+</section>
+
+<p class="state">State: backup finished</p>
+<div class="notice" role="status"><p class="t">Backup finished</p><p>Saved as <span class="mono">assistant-2026-12-19.tar</span>, 412 MB.</p><div class="actions"><a class="btn" href="#">Download</a></div></div>
+
+<p class="state">State: Restore page (a page, not a pop-up)</p>
+<a class="back" href="#">Backup</a>
+<header class="page-head" id="restore"><h1>Restore the backup from 7 December?</h1></header>
+<div class="rows">
+<div class="row"><div class="k">Goes back</div><div class="v"><span>What AssistAnt remembers, its skills and watches, as on 7 December.</span></div></div>
+<div class="row"><div class="k">Is lost</div><div class="v"><span>Everything it remembered or learned after 7 December.</span><span class="sub">To keep it, <a href="#">back up now</a> first.</span></div></div>
+<div class="row"><div class="k">Stays the same</div><div class="v"><span>Your login, the Claude key, connectors and their keys.</span></div></div>
+</div>
+<form method="post" action="#"><div class="actions"><button class="btn" type="submit">Restore</button><a href="#">Cancel</a></div></form>
+<p class="state">State: restored</p>
+<div class="notice" role="status"><p class="t">Restored the backup from 7 December</p><p>AssistAnt is using it now. It is listed in History.</p></div>
+
+</div></main>
+</div>
+</body>
+</html>

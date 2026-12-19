@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a connector (mockup 7)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 7 of 19. Add a connector: pick the app, enter its address and key, and the two errors.</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="05-home.html">AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Dashboard">
+<a class="brand" href="05-home.html">AssistAnt</a>
+<ul class="nav">
+<li><a href="05-home.html"><span>Home</span></a></li>
+<li><a href="12-talk.html"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Claude</span></a></li>
+<li><a href="06-connectors.html" aria-current="page"><span>Connectors</span></a></li>
+<li><a href="11-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="10-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="16-what-it-knows.html"><span>What it knows</span></a></li>
+<li><a href="17-history.html"><span>History</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="15-backup.html"><span>Backup</span></a></li>
+<li><a href="18-updates.html"><span>Updates</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="02-log-in.html"><span>Log out</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
+
+<a class="back" href="06-connectors.html">Connectors</a>
+<header class="page-head"><h1>Add a connector</h1>
+<p class="intro">Pick the app. Next you enter its address and, for most apps, its key.</p></header>
+<p class="state">State: pick the app</p>
+<section class="group">
+<h2>From the project</h2>
+<div class="rows">
+<a class="row" href="#set-up"><span class="k">Sonarr</span><span class="v"><span>Find shows and add them to your library.</span></span></a>
+<a class="row" href="#"><span class="k">Radarr</span><span class="v"><span>Already added</span></span></a>
+<a class="row" href="#"><span class="k">Home Assistant</span><span class="v"><span>Already added</span></span></a>
+<a class="row" href="#"><span class="k">Docker</span><span class="v"><span>Restart or update the apps on the AssistAnt computer.</span></span></a>
+</div>
+</section>
+<section class="group">
+<h2>Another app</h2>
+<p class="group-intro">Ask AssistAnt, for example “Connect to Paperless”. It makes a connector that can only read, and lists it here as “Added by you”.</p>
+</section>
+
+<p class="state">State: set up Sonarr</p>
+<header class="page-head" id="set-up"><h1>Set up Sonarr</h1>
+<p class="intro">AssistAnt checks both before anything is turned on.</p></header>
+<form class="form" method="post" action="#">
+<div class="field"><label for="a1">Address</label><p class="hint" id="a1h">What you type in the browser to open Sonarr, for example http://192.168.1.20:8989</p><input id="a1" name="address" type="text" autocomplete="off" aria-describedby="a1h"></div>
+<div class="field"><label for="a2">Key</label><p class="hint" id="a2h">In Sonarr, open Settings, then General. Copy the API Key under Security.</p><input id="a2" name="key" type="password" autocomplete="off" aria-describedby="a2h"></div>
+<div class="actions"><button class="btn btn-primary" type="submit">Check and continue</button><a href="06-connectors.html">Cancel</a></div>
+</form>
+
+<p class="state">State: address can’t be reached (address kept, key cleared)</p>
+<form class="form" method="post" action="#">
+<div class="field has-error"><label for="a3">Address</label><p class="error-msg" id="a3e">AssistAnt can’t reach Sonarr at this address. Open it in your browser to check that it is right and Sonarr is running.</p><input id="a3" name="address" type="text" autocomplete="off" value="http://192.168.1.20:8898" aria-invalid="true" aria-describedby="a3e"></div>
+<div class="field"><label for="a4">Key</label><p class="hint">In Sonarr, open Settings, then General. Copy the API Key under Security.</p><input id="a4" name="key" type="password" autocomplete="off"></div>
+<div class="actions"><button class="btn btn-primary" type="submit">Check and continue</button><a href="06-connectors.html">Cancel</a></div>
+</form>
+
+<p class="state">State: key refused (address kept, key cleared)</p>
+<form class="form" method="post" action="#">
+<div class="field"><label for="a5">Address</label><p class="hint">What you type in the browser to open Sonarr, for example http://192.168.1.20:8989</p><input id="a5" name="address" type="text" autocomplete="off" value="http://192.168.1.20:8989"></div>
+<div class="field has-error"><label for="a6">Key</label><p class="error-msg" id="a6e">Sonarr did not accept this key. Copy it again from Settings, General, Security, with nothing before or after it.</p><input id="a6" name="key" type="password" autocomplete="off" aria-invalid="true" aria-describedby="a6e"></div>
+<div class="actions"><button class="btn btn-primary" type="submit">Check and continue</button><a href="06-connectors.html">Cancel</a></div>
+</form>
+<p class="sub prose">When both work, the next page shows what Sonarr may do and asks you to turn it on (<a href="08-connector-detail.html">mockup 8</a>).</p>
+
+</div></main>
+</div>
+</body>
+</html>

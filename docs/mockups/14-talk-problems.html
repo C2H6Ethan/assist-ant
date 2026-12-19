@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk: problems (mockup 14)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 14 of 19. Talk: microphone blocked, page not secure, nothing heard, Claude not connected, daily limit, no connection.</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="05-home.html">AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Dashboard">
+<a class="brand" href="05-home.html">AssistAnt</a>
+<ul class="nav">
+<li><a href="05-home.html"><span>Home</span></a></li>
+<li><a href="12-talk.html" aria-current="page"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Claude</span></a></li>
+<li><a href="06-connectors.html"><span>Connectors</span></a></li>
+<li><a href="11-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="10-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="16-what-it-knows.html"><span>What it knows</span></a></li>
+<li><a href="17-history.html"><span>History</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="15-backup.html"><span>Backup</span></a></li>
+<li><a href="18-updates.html"><span>Updates</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="02-log-in.html"><span>Log out</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
+
+<header class="page-head"><h1>Talk</h1><p class="intro">Hold the button and speak, or type.</p></header>
+<p class="state">State: microphone blocked</p>
+<div class="talk">
+<div class="notice error" role="alert"><p class="t">AssistAnt can’t use the microphone</p><p>Your browser blocked it for this page. Click the icon left of the address, allow the microphone, then reload. You can still type.</p><div class="actions"><a class="btn" href="#">Reload</a></div></div>
+<button class="hold" type="button" disabled>Hold to talk</button>
+<form method="post" action="#" class="typed"><div class="field"><label for="t10">Or type</label><input id="t10" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Send</button></form>
+</div>
+<p class="state">State: page not secure</p>
+<div class="talk">
+<div class="notice error" role="alert"><p class="t">The microphone only works on a secure address</p><p>Open the Dashboard with this address instead, and bookmark it for next time:</p><p class="mono">https://assistant.home.example</p><div class="actions"><a class="btn" href="#">Open the secure address</a></div></div>
+<button class="hold" type="button" disabled>Hold to talk</button>
+</div>
+<p class="state">State: nothing heard</p>
+<div class="talk">
+<div class="notice" role="status"><p class="t">Nothing heard</p><p>Hold the button the whole time you speak, and talk close to the microphone.</p></div>
+<button class="hold" type="button">Hold to talk</button>
+</div>
+<p class="state">State: Claude not connected</p>
+<div class="talk">
+<div class="notice error" role="alert"><p class="t">AssistAnt can’t answer right now</p><p>Its connection to Claude stopped working. Add a new Claude key to fix it.</p><div class="actions"><a class="btn" href="03-connect-claude.html">Open Claude</a></div></div>
+<button class="hold" type="button" disabled>Hold to talk</button>
+</div>
+<p class="state">State: daily limit reached</p>
+<div class="talk">
+<div class="notice error" role="alert"><p class="t">Daily limit reached</p><p>AssistAnt answered 100 requests today, the most it answers in one day. It answers again after midnight.</p></div>
+<button class="hold" type="button" disabled>Hold to talk</button>
+</div>
+<p class="state">State: no connection to AssistAnt</p>
+<div class="talk">
+<div class="notice error" role="alert"><p class="t">Can’t reach AssistAnt</p><p>Check that this phone or computer is on the home Wi-Fi, then try again.</p><div class="actions"><a class="btn" href="#">Try again</a></div></div>
+<button class="hold" type="button" disabled>Hold to talk</button>
+</div>
+
+</div></main>
+</div>
+</body>
+</html>

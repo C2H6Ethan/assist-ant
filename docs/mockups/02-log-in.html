@@ -7,12 +7,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<p class="mocknote"><span>Mockup 2 of 15. The normal login screen after the first open.</span><a href="index.html">All mockups</a></p>
+<p class="mocknote"><span>Mockup 2 of 19. The normal login screen after the first open, and where Log out leads.</span><a href="index.html">All mockups</a></p>
 <main class="auth">
 
-<span class="brand">Assistant</span>
+<span class="brand">AssistAnt</span>
 <h1>Log in</h1>
-<p class="intro">Log in to change the assistant's settings.</p>
+<p class="intro">Log in to the AssistAnt Dashboard.</p>
 <p class="state">State: empty</p>
 <form class="form" method="post" action="#">
 <div class="field"><label for="u1">Username</label><input id="u1" name="username" type="text" autocomplete="username"></div>
@@ -21,14 +21,16 @@
 <div class="actions"><button class="btn btn-primary" type="submit">Log in</button></div>
 </form>
 <p class="state">State: error: wrong username or password (username kept)</p>
-<div class="notice error" role="alert"><p class="t">Wrong username or password</p><p>Check both and try again.</p></div>
+<div class="notice error" role="alert"><p class="t">Wrong username or password</p><p>Check both and try again. Capital letters count.</p></div>
 <form class="form" method="post" action="#">
 <div class="field"><label for="u2">Username</label><input id="u2" name="username" type="text" autocomplete="username" value="ethan"></div>
 <div class="field"><label for="p2">Password</label><input id="p2" name="password" type="password" autocomplete="current-password"></div>
 <label class="check"><input type="checkbox" name="remember" checked> Stay logged in on this device</label>
 <div class="actions"><button class="btn btn-primary" type="submit">Log in</button></div>
 </form>
-<p class="footnote">Forgot your password? Run the reset command on the machine the assistant runs on. It is in the install guide.</p>
+<p class="state">State: after Log out</p>
+<div class="notice" role="status"><p class="t">You are logged out</p><p>The assistant keeps working. You only need to log in to change the setup.</p></div>
+<p class="footnote">Forgot your password? The person who installed AssistAnt can reset it (install guide, “Reset the password”).</p>
 
 </main>
 </body>

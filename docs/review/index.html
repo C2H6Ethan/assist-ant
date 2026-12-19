@@ -38,7 +38,7 @@
   <h2>1. Two small decisions</h2>
   <div id="decisions"></div>
 
-  <h2>2. Settings page design</h2>
+  <h2>2. Dashboard design</h2>
   <p class="muted">Each page is shown below and can be opened in full size. Pick “Good” or “Change” and say what, if you want. For a quick overview open the <a href="../mockups/index.html" target="_blank">list of all pages</a>. The design rules are in <a href="../mockups/DESIGN-BRIEF.md" target="_blank">DESIGN-BRIEF.md</a>.</p>
   <div id="pages"></div>
 
@@ -54,11 +54,12 @@ const decisions = [
   { id: "speaker", title: "Room speaker with microphone (only when voice is built)", why: "A speakerphone is a microphone and speaker in one box. Candidates found: Jabra Speak 510 (about CHF 90), Anker PowerConf S3 (about CHF 166), EMEET OfficeCore M0 Plus (about USD 70). None states hardware echo cancellation, so one must be tested at home. Your JBL Flip 6 works as the speaker only.", opts: ["Decide later, when voice is built", "Buy the Jabra Speak 510 to test", "Buy the Anker PowerConf S3 to test"], rec: 0 },
 ];
 const pages = [
-  ["01-create-login.html", "Create your login"], ["02-log-in.html", "Log in"], ["03-connect-claude.html", "Connect Claude"], ["04-home.html", "Home"],
-  ["05-connectors.html", "Connectors list"], ["06-connector-detail.html", "Connector detail"], ["07-connector-key.html", "Entering a key"],
-  ["08-needs-your-ok.html", "Needs your OK"], ["09-rooms-and-audio.html", "Rooms and audio"], ["10-talk-states.html", "Talk: states"],
-  ["11-talk-readback.html", "Talk: confirmation"], ["12-talk-errors.html", "Talk: errors"], ["13-backup.html", "Backup and activity"],
-  ["14-updates.html", "Updates"], ["15-dark-mode.html", "Dark mode"],
+  ["01-create-login.html", "Create your login"], ["02-log-in.html", "Log in"], ["03-connect-claude.html", "Connect Claude"], ["04-try-it.html", "Try it"],
+  ["05-home.html", "Home"], ["06-connectors.html", "Connectors list"], ["07-add-connector.html", "Add a connector"],
+  ["08-connector-detail.html", "Connector page"], ["09-connector-key.html", "Connector key"], ["10-needs-your-ok.html", "Needs your OK"],
+  ["11-rooms-and-audio.html", "Rooms and audio"], ["12-talk.html", "Talk: states"], ["13-talk-confirm.html", "Talk: confirmation"],
+  ["14-talk-problems.html", "Talk: problems"], ["15-backup.html", "Backup"], ["16-what-it-knows.html", "What it knows"],
+  ["17-history.html", "History"], ["18-updates.html", "Updates"], ["19-dark-mode.html", "Dark mode"],
 ];
 const saved = JSON.parse(localStorage.getItem("review") || "{}");
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

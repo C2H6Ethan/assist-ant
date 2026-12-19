@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rooms and audio (mockup 11)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 11 of 19. Rooms and audio: wake word, microphone check, test sound, calibration, adding a room, problems, no rooms yet.</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="05-home.html">AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Dashboard">
+<a class="brand" href="05-home.html">AssistAnt</a>
+<ul class="nav">
+<li><a href="05-home.html"><span>Home</span></a></li>
+<li><a href="12-talk.html"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Claude</span></a></li>
+<li><a href="06-connectors.html"><span>Connectors</span></a></li>
+<li><a href="11-rooms-and-audio.html" aria-current="page"><span>Rooms and audio</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="10-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="16-what-it-knows.html"><span>What it knows</span></a></li>
+<li><a href="17-history.html"><span>History</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="15-backup.html"><span>Backup</span></a></li>
+<li><a href="18-updates.html"><span>Updates</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="02-log-in.html"><span>Log out</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
+
+<header class="page-head"><h1>Rooms and audio</h1>
+<p class="intro">A room speaker lets you talk to AssistAnt without a phone. Set the wake word and test the sound for each room here.</p></header>
+<p class="state">State: two rooms, one offline</p>
+<form method="post" action="#">
+<section class="group">
+<h2>Kitchen</h2>
+<p class="group-intro">Room speaker on the computer kitchen-pi</p>
+<div class="rows">
+<div class="row"><div class="k">Status</div><div class="v"><span>Online</span></div></div>
+<div class="row"><label class="k" for="wake1">Wake word</label><div class="v"><select id="wake1" name="wake"><option>Hey Jarvis</option><option>Alexa</option><option>Hey Mycroft</option></select><span class="sub">Say it, then say what you want. These three work now.</span></div></div>
+<div class="row"><label class="k" for="mic1">Microphone</label><div class="v"><select id="mic1" name="mic"><option>USB microphone</option><option>Built-in microphone</option></select><span class="sub">Heard you clearly, today at 10:10</span></div><div class="a"><button class="btn" type="submit" name="act" value="mic">Check microphone</button></div></div>
+<div class="row"><label class="k" for="spk1">Speaker</label><div class="v"><select id="spk1" name="spk"><option>Kitchen speaker</option><option>HDMI output</option></select></div><div class="a"><button class="btn" type="submit" name="act" value="test">Play test sound</button></div></div>
+<div class="row"><div class="k">Calibration</div><div class="v"><span>Done today at 10:12</span><span class="sub">Plays a short tone so AssistAnt can tell its own voice from yours. Do it again after you move the speaker.</span></div><div class="a"><button class="btn" type="submit" name="act" value="calibrate">Calibrate again</button></div></div>
+</div>
+</section>
+<section class="group">
+<h2>Office</h2>
+<p class="group-intro">Room speaker on the computer office-laptop</p>
+<div class="rows">
+<div class="row"><div class="k">Status</div><div class="v"><span><span class="s-err">Offline</span></span><span class="sub">AssistAnt can’t reach office-laptop. Turn it on, check that it is on the home Wi-Fi, and open the AssistAnt room program on it.</span></div></div>
+</div>
+</section>
+<section class="group">
+<h2>Speech to text</h2>
+<div class="rows">
+<div class="row"><label class="k" for="stt">On the Talk page</label><div class="v"><select id="stt" name="stt"><option>In your browser</option><option>On the AssistAnt computer</option></select><span class="sub">In your browser: fast and free, but the browser maker may get the audio. On the AssistAnt computer: nothing leaves your home, but it is slower. Room speakers always use the AssistAnt computer.</span></div></div>
+</div>
+</section>
+<div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
+</form>
+
+<section class="group">
+<h2>Add a room</h2>
+<ol class="steps">
+<li><span>Plug a speaker and a microphone into a computer in that room: a Raspberry Pi, Mac or PC.</span></li>
+<li><span>Install the AssistAnt room program on it. <a href="#">Install guide</a></span></li>
+<li><span>Give the room a name in the program. It shows up on this page within a minute.</span></li>
+</ol>
+</section>
+
+<p class="state">State: after Check microphone, nothing heard</p>
+<div class="rows"><div class="row"><div class="k">Microphone</div><div class="v"><span><span class="s-err">Heard nothing</span></span><span class="sub">Check that the microphone is plugged in and not muted. Press Check microphone and talk for 3 seconds.</span></div></div></div>
+<p class="state">State: after Play test sound</p>
+<div class="notice" role="status"><p class="t">Test sound played in the Kitchen</p><p>Didn’t hear it? Check that the speaker is on and turned up, or pick another speaker.</p></div>
+
+<p class="state">State: no rooms yet</p>
+<section class="group">
+<h2>No rooms yet</h2>
+<p class="group-intro">You can talk to AssistAnt on the Talk page, on your phone or computer. Add a room to talk without one.</p>
+<div class="actions tight"><a class="btn btn-primary" href="12-talk.html">Open Talk</a><a href="#">How to add a room</a></div>
+</section>
+
+</div></main>
+</div>
+</body>
+</html>

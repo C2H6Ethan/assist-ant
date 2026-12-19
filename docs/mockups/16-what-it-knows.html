@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What it knows (mockup 16)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 16 of 19. What it knows (read only): facts about you, skills, watches, and their empty states. Changes are made by voice.</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="05-home.html">AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Dashboard">
+<a class="brand" href="05-home.html">AssistAnt</a>
+<ul class="nav">
+<li><a href="05-home.html"><span>Home</span></a></li>
+<li><a href="12-talk.html"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Claude</span></a></li>
+<li><a href="06-connectors.html"><span>Connectors</span></a></li>
+<li><a href="11-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="10-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="16-what-it-knows.html" aria-current="page"><span>What it knows</span></a></li>
+<li><a href="17-history.html"><span>History</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="15-backup.html"><span>Backup</span></a></li>
+<li><a href="18-updates.html"><span>Updates</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="02-log-in.html"><span>Log out</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
+
+<header class="page-head"><h1>What it knows</h1>
+<p class="intro">What AssistAnt remembers about you, the skills it uses and what it watches for you. To change something, tell it, for example “Forget my delivery area”.</p></header>
+<p class="state">State: filled</p>
+<section class="group">
+<h2>About you</h2>
+<p class="group-intro">Saved only from your own words. 34 facts, the newest first.</p>
+<div class="rows">
+<div class="row"><div class="k">Delivery area</div><div class="v"><span>Kreis 4</span><span class="sub">You said it on 12 December</span></div></div>
+<div class="row"><div class="k">Show quality</div><div class="v"><span>HD-720p, unless you say otherwise</span><span class="sub">You said it on 9 December</span></div></div>
+<div class="row"><div class="k">Favourite food</div><div class="v"><span>Thai, not too spicy</span><span class="sub">You said it on 2 December</span></div></div>
+</div>
+<div class="actions tight"><a href="#">Show all 34</a></div>
+</section>
+<section class="group">
+<h2>Skills</h2>
+<p class="group-intro">Short how-to notes it follows. A skill can’t give AssistAnt new powers.</p>
+<div class="rows">
+<div class="row"><div class="k">Adding shows</div><div class="v"><span>“720p” here means the HD-720p profile.</span><span class="sub">Learned by AssistAnt on 14 December. Say “undo that” right after it learns something to take it back.</span></div></div>
+<div class="row"><div class="k">Sonarr basics</div><div class="v"><span>How seasons and the download queue work in Sonarr.</span><span class="sub">From the project, comes with Sonarr</span></div></div>
+<div class="row"><div class="k">Restarting the media apps</div><div class="v"><span>Restart Sonarr and Radarr together, never Plex.</span><span class="sub">Added by you</span></div></div>
+</div>
+<div class="actions tight"><a href="#">Show all 6</a></div>
+</section>
+<section class="group">
+<h2>Watches</h2>
+<p class="group-intro">Checks it runs on a schedule. When something changes, it sends you a message. To stop one, say “Stop watching Andor”.</p>
+<div class="rows">
+<div class="row"><div class="k">Andor season 2</div><div class="v"><span>Tells you when it can be downloaded</span><span class="sub">Checks every hour. Last checked 10:00.</span></div></div>
+<div class="row"><div class="k">Slow Horses download</div><div class="v"><span><span class="s-err">Stopped working</span></span><span class="sub">Sonarr’s answer no longer has what it checks. Tell AssistAnt what to watch instead, or say “Delete the Slow Horses watch”.</span></div></div>
+</div>
+</section>
+
+<p class="state">State: empty (a new install)</p>
+<section class="group">
+<h2>About you</h2>
+<p class="group-intro">Nothing yet. Tell it something to remember, for example “Remember that I live in Kreis 4”.</p>
+</section>
+<section class="group">
+<h2>Skills</h2>
+<p class="group-intro">None yet. AssistAnt learns them while it helps you.</p>
+</section>
+<section class="group">
+<h2>Watches</h2>
+<p class="group-intro">None yet. Ask, for example “Tell me when Andor season 2 is out”.</p>
+</section>
+
+</div></main>
+</div>
+</body>
+</html>

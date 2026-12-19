@@ -47,7 +47,7 @@ Green is not used: a working thing needs no colour.
 
 **Notices.** Used rarely (an error after submit, a finished backup). A light grey fill, 8 px radius, a bold first line, no icon, no coloured side bar. Errors put the colour on the first line only.
 
-**Words** (ux-writing skill, PACE, the four small edits). Title and buttons alone tell the page's job. Lead with why, cut "simply", "just", "please". Same button words everywhere: "Continue" in first run, "Save" on settings, "Turn on", "Back up now". Status words: Working, Off, Not connected, Connected, Online, Offline, Saved. Each recurring thing says what it is in one secondary line: "Reviewed" connectors are checked by the project; "Added by you" are ones you added. No "the assistant tells you in the chat", no Claude usage anywhere.
+**Words** (ux-writing skill, PACE, the four small edits). Title and buttons alone tell the page's job. Lead with why, cut "simply", "just", "please". Same button words everywhere: "Create login", "Connect" and "Continue" in first run, "Save" on settings, "Turn on", "Back up now". Status words: Working, Off, Not connected, Connected, Online, Offline, Saved. Each recurring thing says what it is in one secondary line: "From the project" connectors ship with AssistAnt and are checked by its makers; "Added by you" are made at your request. Product words (GLOSSARY.md): AssistAnt, Dashboard, connector, skill, confirmation, Needs your OK, room speaker, wake word ("Hey Jarvis"). No "the assistant tells you in the chat", no Claude usage anywhere.
 
 ## Avoid
 

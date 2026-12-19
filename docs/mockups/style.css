@@ -302,3 +302,18 @@ input:focus-visible, select:focus-visible, .is-focus { outline: 2px solid var(--
 .index .d { display: block; font-size: 0.875rem; color: var(--text-2); }
 .auth .kicker { font-size: 0.875rem; color: var(--text-2); margin-bottom: var(--s2); }
 .form > .check { margin-top: var(--s4); }
+
+/* ---------- Round 3 usability pass ---------- */
+/* Talk: Stop sits next to the disabled hold button while it thinks or speaks */
+.talk-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); }
+.talk-row .hold { flex: 1 1 14rem; }
+/* File picker for restoring a downloaded backup */
+input[type="file"] { font: inherit; font-size: 0.9375rem; color: var(--text-2); max-width: 100%; }
+input[type="file"]::file-selector-button {
+  min-height: 44px; margin-right: var(--s3); padding: 0 18px; font: inherit; font-weight: 500;
+  color: var(--text); background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius); cursor: pointer;
+}
+.rows + .form, .rows + form.form { margin-top: var(--s5); }
+code { white-space: nowrap; }
+.page > .state:first-child { margin-top: 0; }
+.form + .prose, form + .prose { margin-top: var(--s5); }

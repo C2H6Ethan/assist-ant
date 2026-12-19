@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk: confirm (mockup 13)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="mocknote"><span>Mockup 13 of 19. Talk: confirmations. Say yes, say the phrase, needs a click, and what happens after.</span><a href="index.html">All mockups</a></p>
+<div class="app">
+<input type="checkbox" id="menu" class="menu-toggle">
+<header class="topbar"><a class="brand" href="05-home.html">AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
+<nav class="side" aria-label="Dashboard">
+<a class="brand" href="05-home.html">AssistAnt</a>
+<ul class="nav">
+<li><a href="05-home.html"><span>Home</span></a></li>
+<li><a href="12-talk.html" aria-current="page"><span>Talk</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="03-connect-claude.html"><span>Claude</span></a></li>
+<li><a href="06-connectors.html"><span>Connectors</span></a></li>
+<li><a href="11-rooms-and-audio.html"><span>Rooms and audio</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="10-needs-your-ok.html"><span>Needs your OK</span><span class="n" aria-label="1 waiting">1</span></a></li>
+<li><a href="16-what-it-knows.html"><span>What it knows</span></a></li>
+<li><a href="17-history.html"><span>History</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="15-backup.html"><span>Backup</span></a></li>
+<li><a href="18-updates.html"><span>Updates</span></a></li>
+<li class="nav-sep" role="separator"></li>
+<li><a href="02-log-in.html"><span>Log out</span></a></li>
+</ul>
+</nav>
+<main class="main" id="main"><div class="page">
+
+<header class="page-head"><h1>Talk</h1><p class="intro">Hold the button and speak, or type.</p></header>
+
+<p class="state">State: a change you can undo: say yes</p>
+<div class="talk">
+<div class="readback" role="group" aria-label="Confirm this change">
+<p class="sub">Waiting for your answer</p>
+<p class="say">Add Slow Horses to Sonarr in HD-720p?</p>
+<p class="sub">Say or type “yes”. Anything else cancels. 1 min 52 s left.</p>
+<div class="actions"><a class="btn" href="#">Cancel</a></div>
+</div>
+<div class="talk-state" aria-live="polite"><span class="word">Ready</span><span class="sub">Hold the button to answer.</span></div>
+<button class="hold" type="button">Hold to answer</button>
+</div>
+
+<p class="state">State: hard to undo: say the phrase</p>
+<div class="talk">
+<div class="readback" role="group" aria-label="Confirm this change">
+<p class="sub">Waiting for your answer</p>
+<p class="say">I will delete Severance, Silo and Bad Monkey and their files, 61 GB in total. This can’t be undone. Say <strong>delete them</strong> to go ahead.</p>
+<p class="sub">“Yes” is not enough for this. Anything else cancels. 28 seconds left.</p>
+<div class="actions"><a class="btn" href="#">Cancel</a></div>
+</div>
+<div class="talk-state" aria-live="polite"><span class="word">Speaking</span><span class="sub">You can answer when it finishes.</span></div>
+<div class="talk-row"><button class="hold" type="button" disabled>Speaking</button><button class="btn" type="button">Stop</button></div>
+<ul class="transcript" aria-label="Conversation"><li><span class="who">You</span><span>Delete Severance, Silo and Bad Monkey.</span></li></ul>
+<form method="post" action="#" class="typed"><div class="field"><label for="t11">Or type the phrase</label><input id="t11" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Send</button></form>
+</div>
+
+<p class="state">State: needs a click on the Dashboard</p>
+<div class="talk">
+<div class="readback" role="group" aria-label="Needs your OK">
+<p class="say">Turning on Sonarr needs a click on the Dashboard, so nobody can do it by voice alone.</p>
+<div class="actions"><a class="btn btn-primary" href="10-needs-your-ok.html">Open Needs your OK</a></div>
+</div>
+</div>
+
+<p class="state">State: done</p>
+<div class="talk"><div class="notice" role="status"><p class="t">Done</p><p>Deleted Severance, Silo and Bad Monkey. <a href="17-history.html">See it in History</a></p></div></div>
+<p class="state">State: cancelled because the answer was not the phrase</p>
+<div class="talk"><div class="notice" role="status"><p class="t">Cancelled. Nothing was deleted.</p><p>You said “yes”, which does not confirm a deletion. Ask again and say “delete them”.</p></div></div>
+<p class="state">State: time ran out</p>
+<div class="talk"><div class="notice" role="status"><p class="t">Time ran out. Nothing was deleted.</p><p>Ask again if you still want it.</p></div></div>
+
+</div></main>
+</div>
+</body>
+</html>
