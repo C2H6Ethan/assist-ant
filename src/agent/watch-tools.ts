@@ -4,7 +4,7 @@ import type { Proposer, Where } from "../confirm/proposer.ts";
 import type { ConnectorEngine } from "../connectors/engine.ts";
 import { extractPath, type Condition } from "../watch/evaluate.ts";
 import { WATCH_KIND } from "../watch/kinds.ts";
-import { checkWatch, MAX_WATCHES, type NewWatch, type ReadTarget, type WatchStore } from "../watch/store.ts";
+import { checkWatch, MAX_WATCHES, STATE_WORDS, type NewWatch, type ReadTarget, type WatchStore } from "../watch/store.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
 import { squash } from "../text/squash.ts";
 import { ok, recordOrRefuse, refuse, WAITING } from "./tool-output.ts";
@@ -88,7 +88,7 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
     name: "watch_create_web",
     description:
       "Watch something on the open web (a price on a shop page, whether tickets are on sale): a browsing agent checks it at most once a day and reports one number or word, which code compares. " +
-      "Write one complete instruction naming what to find and where, with a page address if you have one. Include no personal details. The owner is asked to confirm; the first check runs within about a quarter of an hour.",
+      "Write one complete instruction naming what to find and where, with a page address if you have one. Include no personal details. The owner is asked to confirm; the first check runs right after.",
     inputShape: {
       name: z.string().describe("Short name the owner will recognise"),
       instruction: z.string().describe("What value to find, in full"),
@@ -121,7 +121,7 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
     async handler() {
       const watches = store.list();
       if (watches.length === 0) return ok("There are no watches.");
-      return ok(watches.map((w) => `${w.id}: ${one(w.name, 60)} (${w.state}, every ${w.everyMinutes} minutes, ${"web" in w.target ? `web: ${one(w.target.web, 100)}` : `${w.target.connector}.${w.target.op} ${w.path}`})`).join("\n"));
+      return ok(watches.map((w) => `${w.id}: ${one(w.name, 60)} (${STATE_WORDS[w.state]}, every ${w.everyMinutes} minutes, ${"web" in w.target ? `web: ${one(w.target.web, 100)}` : `${w.target.connector}.${w.target.op} ${w.path}`})`).join("\n"));
     },
   };
 

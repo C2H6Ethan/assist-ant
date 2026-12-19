@@ -32,7 +32,7 @@ import { createWebHealth } from "./web/health.ts";
 import { selfTestBrowser } from "./web/selftest.ts";
 import { createWatchRunner } from "./watch/runner.ts";
 import { createWebValue } from "./watch/web-value.ts";
-import { createWatchStore } from "./watch/store.ts";
+import { createWatchStore, STATE_WORDS } from "./watch/store.ts";
 import { createUsageLog, describeUsage } from "./usage/usage.ts";
 import { createChangeLog } from "./digest/changes.ts";
 import { buildDigest } from "./digest/digest.ts";
@@ -86,6 +86,7 @@ const MAX_WATCH_READS_PER_DAY = 400;
 const WEB_CANARY = "https://example.com/";
 /** Addresses the browser must never reach: the host, cloud metadata, loopback, private and Tailscale ranges, local files. */
 const WEB_MUST_FAIL = ["http://host.docker.internal/", "http://169.254.169.254/", "http://127.0.0.1/", "http://[::1]/", "http://10.0.0.1/", "http://192.168.0.1/", "http://172.17.0.1/", "http://100.100.100.100/", "file:///etc/passwd"];
+const FIRST_CHECK_MS = 5_000;
 const JOB_TICK_MS = 15 * 60_000; // how often the digest and the night job check whether it is their time
 
 export async function createApp(options: AppOptions): Promise<App> {
@@ -125,6 +126,11 @@ export async function createApp(options: AppOptions): Promise<App> {
   const strict = createStrictMode(join(dataDir, "settings.json"));
   const backups = createBackupStore({ dataDir, now: Date.now, timeZone: config.timeZone });
   const undoLast = createUndoLast([facts, skills]);
+  // A new watch is checked right away: the job timer alone would leave the owner waiting up to a quarter of an hour.
+  const checkSoon = <T extends { ok: boolean }>(added: T): T => {
+    if (added.ok) setTimeout(() => void watchRunner.tick().catch(() => log("watches: could not run")), FIRST_CHECK_MS).unref();
+    return added;
+  };
   const connectorDeps = { installs, secrets, http: createHttpClient(), resolve: systemResolver };
   const engine = createConnectorEngine(connectorDeps);
   // The writer is held only by the executor, which only a confirmation can reach (ADR 0003).
@@ -135,7 +141,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       audit.record({ kind: "action", op: action.kind, outcome: how, detail: actionDetail(action) });
       forgetUnusedKey(action, { store: installStore, secrets });
     },
-    executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches, webTasks, backups, strict, installs: { store: installStore, onChange: () => void (prompt = buildPrompt()) } }), audit),
+    executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches: { ...watches, add: (watch) => checkSoon(watches.add(watch)) }, webTasks, backups, strict, installs: { store: installStore, onChange: () => void (prompt = buildPrompt()) } }), audit),
   });
   confirmation.setStrictMode(strict.isOn());
   strict.onChange((on) => confirmation.setStrictMode(on));
@@ -232,7 +238,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       "/usage": () => describeUsage(usage.days(7), dayIn(Date.now(), config.timeZone), config.limits.dailyRequestCap),
       "/connectors": () =>
         installs().map((i) => `- ${i.manifest.id}: ${i.manifest.title} (${i.manifest.reads.length} reads, ${i.manifest.writes.length} changes that need your OK)`).join("\n") || "No connectors are installed.",
-      "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${w.state}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
+      "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${STATE_WORDS[w.state]}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
       "/web": () => (config.web ? (webHealth.status().enabled ? "Web tasks are on." : `Web tasks are off.\n${webHealth.status().problems.join("\n")}`) : "Web tasks are not set up."),
       "/digest": () => digest() || "Nothing changed this week.",
       "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",

@@ -154,3 +154,13 @@ describe("watch_create_web", () => {
     expect(rig().store && webRig().tools.map((t) => t.name)).toContain("watch_create_web");
   });
 });
+
+describe("watch_list", () => {
+  it("says in plain words how each watch stands, so a new one is not taken for one still waiting for a yes", async () => {
+    const { list, store } = rig();
+    store.add({ name: "price of Foo", target: { web: "Find the price of Foo" }, path: "", condition: { kind: "lt", value: 20 }, everyMinutes: 1440 });
+    const text = JSON.stringify(await list.handler({}));
+    expect(text).toContain("running, not checked yet");
+    expect(text).not.toContain("unknown");
+  });
+});

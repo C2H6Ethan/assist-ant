@@ -218,6 +218,27 @@ describe("core", () => {
       expect(kit.sent.at(-1)?.text).toBe("Done: create the note 'Milk'.");
     });
 
+    it("tells the agent how the change was answered, once, with its next request", async () => {
+      const kit = build(proposesOnce);
+      await kit.core.handle(msg("add a note milk"));
+      await kit.core.handle(msg("yes"));
+      await kit.core.handle(msg("what do you have"));
+      await kit.core.handle(msg("thanks"));
+      const prompts = kit.runner.requests.map((r) => r.prompt);
+      expect(prompts[1]).toContain("Done: create the note 'Milk'.");
+      expect(prompts[1]).toMatch(/what do you have$/);
+      expect(prompts[2]).toBe("thanks");
+    });
+
+    it("does not carry that into a new conversation", async () => {
+      const kit = build(proposesOnce);
+      await kit.core.handle(msg("add a note milk"));
+      await kit.core.handle(msg("yes"));
+      await kit.core.handle(msg("/new"));
+      await kit.core.handle(msg("hello"));
+      expect(kit.runner.requests.at(-1)!.prompt).toBe("hello");
+    });
+
     it("cancels on another message and gives that message to the agent as a new request", async () => {
       const kit = build(proposesOnce);
       await kit.core.handle(msg("add a note milk"));

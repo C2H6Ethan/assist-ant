@@ -39,6 +39,14 @@ export interface WatchStore {
   countRead(): void;
 }
 
+/** How a watch stands, in words for the owner and the model. */
+export const STATE_WORDS: Record<WatchState, string> = {
+  unknown: "running, not checked yet",
+  met: "running, the condition is met",
+  not_met: "running, the condition is not met yet",
+  broken: "not working",
+};
+
 export const MAX_WATCHES = 10;
 export const MIN_INTERVAL_MINUTES = 15;
 export const MAX_INTERVAL_MINUTES = 7 * 24 * 60;

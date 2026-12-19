@@ -55,6 +55,8 @@ export function createCore(deps: CoreDeps): Core {
 
   const reply = (text: string) => deps.send({ kind: "reply", text });
   let confirmationTextFor: string | undefined; // the action whose confirmationText was already sent
+  /** How the owner's answer to a change ended. The agent never sees that answer, so without this it thinks the change still waits. */
+  let answeredChange: string | undefined;
 
   /** If the agent left an action waiting, say what it is, once. */
   const sendConfirmationTextIfNew = async (channel: Inbound["channel"]): Promise<boolean> => {
@@ -124,8 +126,10 @@ export function createCore(deps: CoreDeps): Core {
       const channel = msg.channel;
       deps.onRequestStart?.({ ...msg, text });
       let answered = false;
+      const prompt = answeredChange === undefined || sessionId === undefined ? text : `[From the program, not the owner: the change you proposed was answered and the owner was told: "${answeredChange}"]\n\n${text}`;
+      answeredChange = undefined;
       try {
-        const result = await deps.runner.run({ profile: "home", prompt: text, ...(sessionId ? { sessionId } : {}), signal: scope.signal });
+        const result = await deps.runner.run({ profile: "home", prompt, ...(sessionId ? { sessionId } : {}), signal: scope.signal });
         if (scope.stale()) {
           deps.confirmation.cancel("stale request"); // a proposal from a request that was stopped or replaced
         } else if (result.error || result.text.trim() === "") {
@@ -162,7 +166,10 @@ export function createCore(deps: CoreDeps): Core {
         ...(msg.confirmationEndedAt !== undefined ? { confirmationEndedAt: msg.confirmationEndedAt } : {}),
       });
       if (outcome.handled) {
-        if (outcome.reply) await reply(outcome.reply);
+        if (outcome.reply) {
+          answeredChange = outcome.reply;
+          await reply(outcome.reply);
+        }
         // A confirmed action can leave a web task (sharing a sensitive fact with it); run it like any other.
         const instruction = deps.takeWebTask?.("confirmed");
         if (instruction) {
@@ -193,6 +200,7 @@ export function createCore(deps: CoreDeps): Core {
         generation += 1;
         running?.abort();
         sessionId = undefined;
+        answeredChange = undefined;
         deps.confirmation.cancel("new conversation");
         deps.onNewConversation?.();
         await reply("Started a new conversation.");
