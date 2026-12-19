@@ -7,6 +7,7 @@ import type { Drafts } from "../connectors/drafts.ts";
 import { MANIFEST_FORMAT } from "./manifest-format.ts";
 import type { ManifestWriter } from "./manifest-writer.ts";
 import { quoteIsFromOwner } from "./owner-quote.ts";
+import { REVIEW_STEP, setUpStep } from "./next-steps.ts";
 import { ok, recordOrRefuse, refuse } from "./tool-output.ts";
 import type { Session, ToolDefinition } from "./tools.ts";
 
@@ -99,6 +100,7 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
     const name = drafts.list().find((d) => d.manifest.id === result.id)!.manifest.title;
     if (!result.applied) {
       const waiting = how.proposer.propose({ kind: NEW_VERSION_KIND, params: { manifest, base: result.base }, summary: `use a new version of the ${name} connector: ${result.changes}`, baseTier: 3, tainted: session.tainted, ...how.origin() });
+      if (waiting.ok) session.steps.add(REVIEW_STEP);
       return waiting.ok ? ok("This needs the owner's approval on the Needs your OK page of the Dashboard. Say so, then stop.") : refuse(waiting.error);
     }
     how.onChange?.();
@@ -151,10 +153,11 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
       const draft = drafts.list().find((d) => d.manifest.id === saved.id)!;
       const failed = tryOut && draft.manifest.auth.type === "none" && !draft.manifest.asked?.length && looksPublic(draft.baseUrl) ? await tryOut(draft.manifest, draft.baseUrl) : [];
       if (failed.length) return ok(`Draft saved, but these look-ups failed when tried: ${failed.join("; ")}. Fix them and call draft_connector again.`);
+      session.steps.add(setUpStep(saved.id, draft.manifest.name ?? draft.manifest.title));
       const sends = draft.manifest.writes.some((w) => w.sends !== undefined);
       const boxes = [...(draft.manifest.asked ?? []).map((a) => a.label), ...(draft.manifest.auth.type === "none" ? [] : ["the key"])];
       const enter = boxes.length ? ` The set-up page there has these boxes, so say no other way to enter them: ${boxes.join(", ")}.` : "";
-      return ok(`Draft saved.${enter} Tell the owner to open Connectors, then Add a connector, on the Dashboard to check it and turn it on. ${sends ? "Once on, it sends them messages without asking; any other change is confirmed every time." : "Once on, anything that changes something is confirmed every time."}`);
+      return ok(`Draft saved.${enter} Tell the owner in one short sentence, without numbered steps, to check it and turn it on under Connectors, Add a connector (the Dashboard also shows a button for it). ${sends ? "Once on, it sends them messages without asking; any other change is confirmed every time." : "Once on, anything that changes something is confirmed every time."}`);
     },
   };
 }

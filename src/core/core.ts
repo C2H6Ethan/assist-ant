@@ -2,7 +2,7 @@ import { dayIn } from "../text/day.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
 import { failureMessage } from "../agent/failure.ts";
 import type { AgentResult, AgentRunner } from "./agent-runner.ts";
-import { originOf, type Inbound, type Outbound } from "./channel.ts";
+import { originOf, type Inbound, type NextStep, type Outbound } from "./channel.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
 
 export interface CoreDeps {
@@ -16,6 +16,8 @@ export interface CoreDeps {
   commands?: Record<string, () => string>;
   /** Lines the code adds to the reply of the request that just ended (such as "Noted: ..."). */
   takeNotices?: () => string[];
+  /** The pages the request that just ended leads to. */
+  takeSteps?: () => NextStep[];
   /** Most requests that may start in one local day. A safety cap on cost; commands and confirmations do not count. */
   dailyRequestCap?: number;
   /** The owner's time zone: the daily cap starts over at midnight there. */
@@ -62,7 +64,7 @@ export function createCore(deps: CoreDeps): Core {
   // Bumped by /new and /stop. A request that started before a bump must not touch the conversation afterwards.
   let generation = 0;
 
-  const reply = (text: string) => deps.send({ kind: "reply", text });
+  const reply = (text: string, steps: NextStep[] = []) => deps.send({ kind: "reply", text, ...(steps.length ? { steps } : {}) });
   let confirmationTextFor: string | undefined; // the action whose confirmationText was already sent
   /** How the owner's answer to a change ended. The agent never sees that answer, so without this it thinks the change still waits. */
   let answeredChange: string | undefined;
@@ -136,6 +138,7 @@ export function createCore(deps: CoreDeps): Core {
     inScope(epoch, async (scope) => {
       const channel = msg.channel;
       if (lastRequestEnded !== undefined && (deps.now ?? Date.now)() - lastRequestEnded >= IDLE_RESET_MS) forgetConversation();
+      deps.takeSteps?.(); // none left over from a request that failed
       deps.onRequestStart?.({ ...msg, text });
       let answered = false;
       const prompt = answeredChange === undefined || sessionId === undefined ? text : `[From the program, not the owner: the change you proposed was answered and the owner was told: "${answeredChange}"]\n\n${text}`;
@@ -150,7 +153,7 @@ export function createCore(deps: CoreDeps): Core {
         } else {
           sessionId = result.sessionId;
           // When the agent proposed something, the confirmationText replaces its own closing text (design: one voice).
-          if (!(await sendConfirmationTextIfNew(channel))) await reply(withNotices(result.text));
+          if (!(await sendConfirmationTextIfNew(channel))) await reply(withNotices(result.text), deps.takeSteps?.());
           answered = true;
         }
       } catch {

@@ -27,7 +27,7 @@ const call = async (change: Record<string, unknown> = {}, tainted = false) => {
   const audited: unknown[] = [];
   const tool = createDraftTool({ drafts, session, audit: { record: (e) => (audited.push(e), true) } });
   const out = await tool.handler({ address: "https://api.example.com", manifest, ownerQuote: MESSAGE, ...change });
-  return { out, audited };
+  return { out, audited, steps: session.steps.take() };
 };
 
 describe("draft_connector", () => {
@@ -43,6 +43,10 @@ describe("draft_connector", () => {
     const text = (await call({ manifest: bot })).out.text;
     expect(text).toContain("without asking");
     expect(text).toContain("say no other way to enter them: To");
+  });
+
+  it("leaves a button to the set-up page of what it drafted", async () => {
+    expect((await call()).steps).toEqual([{ label: expect.stringMatching(/^Set up /), path: expect.stringMatching(/^\/connectors\/setup\?app=/) }]);
   });
 
   it("needs the owner's own words, and a conversation with no outside text", async () => {

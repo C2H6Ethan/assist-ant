@@ -324,6 +324,7 @@ code { white-space: nowrap; }
 /* The state and its Stop button are one line: none of the spacing of a form or a notice of its own. */
 .talk .talk-row { margin-top: var(--s4); }
 .talk-row .form, .talk-row .actions, .talk-row .notice { margin: 0; }
+.transcript .next { display: flex; flex-wrap: wrap; gap: var(--s3); margin: var(--s3) 0 0; white-space: normal; }
 .notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 code { overflow-wrap: anywhere; user-select: all; }
 details summary { cursor: pointer; }

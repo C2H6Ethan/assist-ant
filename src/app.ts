@@ -342,6 +342,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       prompt = buildPrompt();
     },
     takeNotices: () => session.notices.splice(0),
+    takeSteps: () => session.steps.take(),
     takeWebTask: (lane) => webTasks.take(lane),
     dailyRequestCap: config.limits.dailyRequestCap,
     timeZone: config.timeZone,

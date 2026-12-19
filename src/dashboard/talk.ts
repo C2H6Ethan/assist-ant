@@ -1,4 +1,4 @@
-import type { Inbound, Outbound } from "../core/channel.ts";
+import type { Inbound, NextStep, Outbound } from "../core/channel.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
 
 export interface TalkMessage {
@@ -6,6 +6,7 @@ export interface TalkMessage {
   text: string;
   /** Shown letter for letter: the owner approves what a confirmation says. */
   exact?: true;
+  steps?: NextStep[];
 }
 
 /** The typed conversation on the Dashboard. It is kept in memory only: a restart starts it empty. */
@@ -41,7 +42,7 @@ export function createTalk(deps: { handle: (msg: Inbound) => Promise<void>; isId
         .finally(() => (outstanding -= 1));
       return true;
     },
-    receive: (message) => add({ from: "assistant", text: message.text, ...(message.kind === "confirmationText" ? { exact: true as const } : {}) }),
+    receive: (message) => add({ from: "assistant", text: message.text, ...(message.kind === "confirmationText" ? { exact: true as const } : {}), ...(message.steps ? { steps: message.steps } : {}) }),
     messages: () => messages,
     busy: () => outstanding > 0 || !deps.isIdle(),
   };

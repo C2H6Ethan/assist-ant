@@ -38,6 +38,13 @@ describe("connector_read tool", () => {
     expect(out.text).toContain("id");
   });
 
+  it("offers the connector's page when its key is refused, which only the owner can fix", async () => {
+    const session = createSession();
+    const { engine } = setup({ respond: () => json({}, 401) });
+    await connectorReadTool({ engine, session, audit: createAuditLog(auditFile()) }).handler({ connector: "notes", op: "get_note", params: { id: 1 } });
+    expect(session.steps.take()).toEqual([{ label: "Check the key", path: "/connectors/detail?app=notes" }]);
+  });
+
   it("audits every call with the connector, operation and outcome, never a secret", async () => {
     const path = auditFile();
     const { engine } = setup();

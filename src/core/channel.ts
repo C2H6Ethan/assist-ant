@@ -9,7 +9,15 @@ export interface Inbound {
   confirmationEndedAt?: number;
 }
 
+/** A page of the Dashboard the owner should open next. Made by code, never from text the model wrote. */
+export interface NextStep {
+  label: string;
+  path: `/${string}`;
+}
+
 export interface Outbound {
+  /** Shown as buttons where there is a screen. */
+  steps?: NextStep[];
   kind: "reply" | "detail" | "confirmationText" | "status" | "digest";
   text: string;
 }

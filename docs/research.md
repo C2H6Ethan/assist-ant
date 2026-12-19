@@ -502,3 +502,7 @@ Own judgement, no external source. Format errors go back to the documentation he
 ## Alerts to the owner's own channels
 
 Research, choice and sources: `design-notes/alerts.md`.
+
+## Buttons under an answer
+
+Tools add the Dashboard page an answer leads to (draft saved, change waiting, key refused); the model writes no links. Why: text the model wrote can be steered by a web page, so it must not become something to click. Own judgement, no external source.

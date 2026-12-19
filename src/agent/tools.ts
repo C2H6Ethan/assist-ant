@@ -1,3 +1,4 @@
+import { checkKeyStep, createNextSteps } from "./next-steps.ts";
 import { shapeOf, type ConnectorNotes } from "../connectors/notes.ts";
 import { z } from "zod";
 import type { AuditLog } from "../audit/log.ts";
@@ -17,10 +18,11 @@ export interface Session {
   evidence: Set<string>;
   /** Lines the code itself adds to the owner's next reply, such as "Noted: ...". The model cannot leave them out. */
   notices: string[];
+  steps: ReturnType<typeof createNextSteps>;
   /** Skill changes made in this conversation. They are capped so undo history cannot be pushed out. */
   skillChanges: number;
 }
-export const createSession = (): Session => ({ tainted: false, evidence: new Set(), notices: [], skillChanges: 0 });
+export const createSession = (): Session => ({ tainted: false, evidence: new Set(), notices: [], steps: createNextSteps(), skillChanges: 0 });
 
 export interface ToolOutput {
   text: string;
@@ -95,6 +97,8 @@ export function connectorReadTool({ engine, session, audit, dayLog, repairable, 
       }
       // Tips come from calls a model chose the values of, so they count as outside text: nothing is remembered or drafted after them.
       if (tips) session.tainted = true;
+      // A refused key is the one failure only the owner can put right.
+      if (!result.ok && /status 40[13]\b/.test(result.error)) session.steps.add(checkKeyStep(connector));
       if (!result.ok) return { text: drafted ? `${result.error}. ${REPAIR_HINT}${tips}` : result.error, isError: true };
       if (result.tainted) session.tainted = true;
       else session.evidence.add(result.evidence);
