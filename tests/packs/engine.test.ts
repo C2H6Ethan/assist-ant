@@ -170,6 +170,13 @@ describe("PackEngine.read", () => {
     });
   });
 
+  it("keeps declared fields of every item when the service answers with a plain list", async () => {
+    const { engine } = setup({ respond: () => json([{ id: 1, name: "yellow", extra: "x" }, { id: 2, name: "blue", extra: "y" }]) });
+    const result = await engine.read({ pack: "notes", op: "list_colors", params: {} });
+    expect(result).toMatchObject({ ok: true, data: [{ id: 1, name: "yellow" }, { id: 2, name: "blue" }] });
+    expect(JSON.stringify(result)).not.toContain("extra");
+  });
+
   describe("operation index", () => {
     it("lists every read operation in one line, with its parameters and which are required", () => {
       const { engine } = setup();

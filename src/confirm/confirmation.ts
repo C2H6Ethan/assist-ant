@@ -4,14 +4,9 @@
  * The model can only call `propose`.
  */
 
-export const PHRASES = {
-  delete: "delete it",
-  update: "update it",
-  restart: "restart all",
-  share: "share it",
-  generic: "do it",
-} as const;
-export type PhraseKind = keyof typeof PHRASES;
+import { PHRASES, type PhraseKind } from "./phrases.ts";
+
+export { PHRASES, type PhraseKind };
 
 export type Tier = 1 | 2 | 3;
 export type Origin = "telegram" | "voice";

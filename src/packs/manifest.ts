@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { phraseKinds } from "../confirm/phrases.ts";
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "lowercase letters, digits and _");
 
@@ -48,8 +49,6 @@ const readOperation = z.strictObject({
 
 const primitive = z.union([z.string(), z.number(), z.boolean()]);
 
-/** The kinds of confirmation phrase (ADR 0013). A pack may pick one; it cannot invent its own. */
-export const phraseKinds = ["delete", "update", "restart", "share", "generic"] as const;
 
 const check = z.discriminatedUnion("kind", [
   // The parameter must be one of the values a read operation returns right now.
@@ -68,6 +67,8 @@ const check = z.discriminatedUnion("kind", [
     read: name,
     readParams: z.record(secretName, z.string()).optional(),
     path: z.string().min(1),
+    /** Also send the value in the request body, under this name. */
+    intoBody: z.boolean().optional(),
   }),
 ]);
 
