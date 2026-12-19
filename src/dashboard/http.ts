@@ -19,7 +19,8 @@ const SECURITY_HEADERS: Record<string, string> = {
   "content-security-policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; script-src 'none'",
   "x-content-type-options": "nosniff",
   "cache-control": "no-store",
-  "referrer-policy": "no-referrer",
+  // Not "no-referrer": a browser then sends "Origin: null" with our own forms, and they are refused.
+  "referrer-policy": "same-origin",
 };
 
 export function send(res: ServerResponse, reply: Reply): void {

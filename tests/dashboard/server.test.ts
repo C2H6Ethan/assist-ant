@@ -978,7 +978,7 @@ describe("dashboard: safety of the page itself", () => {
     for (const part of ["default-src 'none'", "script-src 'none'", "frame-ancestors 'none'", "form-action 'self'", "base-uri 'none'"]) expect(csp).toContain(part);
     expect(r.headers.get("x-content-type-options")).toBe("nosniff");
     expect(r.headers.get("cache-control")).toBe("no-store");
-    expect(r.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(r.headers.get("referrer-policy")).toBe("same-origin");
   });
 
   it("refuses a page asked for under a name that is not the Dashboard's (DNS rebinding)", async () => {
@@ -1202,5 +1202,12 @@ describe("dashboard: notes of a drafted connector", () => {
     expect(await page()).toContain("Use &lt;city&gt; names.");
     await rig.go("/connectors/delete-notes", { ...rig.form({ csrf, app: "weather" }), cookie });
     expect(await page()).not.toContain("city");
+  });
+});
+
+describe("dashboard: forms in a real browser", () => {
+  it("lets the browser say a form came from this page: with no-referrer it sends Origin null, which is refused", async () => {
+    const rig = await start();
+    expect((await rig.go("/setup")).headers.get("referrer-policy")).toBe("same-origin");
   });
 });
