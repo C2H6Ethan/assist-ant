@@ -1,3 +1,4 @@
+import type { CredentialVerdict } from "../agent/check-credential.ts";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuditLog } from "../audit/log.ts";
@@ -25,6 +26,8 @@ export type { ClaudeKind } from "./pages/claude.ts";
 export interface ClaudeConnection {
   status(): ClaudeStatus;
   save(kind: ClaudeKind, value: string): void;
+  /** Tries a key that is not saved yet with one tiny request. */
+  check(kind: ClaudeKind, value: string): Promise<CredentialVerdict>;
 }
 
 export interface DashboardDeps {
@@ -62,9 +65,9 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
   const hosts = new Set([...LOCAL_HOSTS, ...deps.allowedHosts.map((h) => h.toLowerCase())]);
   const record = (op: string, outcome: string, detail?: unknown): void => deps.audit?.record({ kind: "dashboard", op, outcome, ...(detail === undefined ? {} : { detail }) });
 
-  const loginCookies = (ctx: Context, sessionId: string, deviceId: string, stay = true): string[] => [
+  const loginCookies = (ctx: Context, sessionId: string, deviceId: string | undefined, stay = true): string[] => [
     cookie("sid", sessionId, { secure: ctx.secure, ...(stay ? { maxAgeSeconds: WEEK } : {}) }),
-    cookie("dev", deviceId, { secure: ctx.secure, maxAgeSeconds: YEAR }),
+    ...(deviceId === undefined ? [] : [cookie("dev", deviceId, { secure: ctx.secure, maxAgeSeconds: YEAR })]),
   ];
 
   // ---- pages for someone who is not logged in ----
@@ -99,17 +102,22 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     record("log_out", "ok");
     return redirect("/login?out=1", [cookie("sid", "", { secure: ctx.secure, maxAgeSeconds: 0 })]);
   };
-  const showClaude: Handler = (ctx) => page(200, claudePage(deps.claude.status(), ctx.chrome!));
-  const saveClaudeKey: Handler = (ctx) => {
+  const showClaude: Handler = (ctx) => page(200, claudePage(deps.claude.status(), ctx.chrome!, undefined, queryValue(ctx.req, "result")));
+  const saveClaudeKey: Handler = async (ctx) => {
     const kind: ClaudeKind = ctx.form["kind"] === "api" ? "api" : "subscription";
     const key = (ctx.form["key"] ?? "").trim();
     if (!key.startsWith(KEY_START[kind]) || !KEY_SHAPE.test(key)) {
       const text = `That doesn't look like the right key. It should start with ${KEY_START[kind]}. Copy the whole key and try again.`;
       return page(400, claudePage(deps.claude.status(), ctx.chrome!, { kind, text }));
     }
-    record("save_claude_key", "ok", { kind }); // the key itself is never written down
+    const verdict = await deps.claude.check(kind, key);
+    if (verdict === "refused") {
+      record("save_claude_key", "refused", { kind });
+      return page(400, claudePage(deps.claude.status(), ctx.chrome!, { kind, text: "Claude did not accept this key, so it was not saved. Make a new one and paste all of it." }));
+    }
+    record("save_claude_key", "ok", { kind, checked: verdict === "ok" }); // the key itself is never written down
     deps.claude.save(kind, key);
-    return redirect("/claude");
+    return redirect(`/claude?result=${verdict === "ok" ? "accepted" : "unchecked"}`);
   };
 
   const open: Record<string, Handler> = { "GET /setup": showSetup, "POST /setup": createLogin, "GET /login": showLogin, "POST /login": logIn };

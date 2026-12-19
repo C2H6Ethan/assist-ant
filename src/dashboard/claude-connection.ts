@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createCredentialCheck, type CredentialVerdict } from "../agent/check-credential.ts";
 import type { SecretStore } from "../secrets/store.ts";
 import type { ClaudeConnection, ClaudeKind } from "./server.ts";
 
@@ -6,6 +7,7 @@ export interface ClaudeConnectionDeps {
   store: SecretStore;
   /** The token file of an install from before the Dashboard. Used only while nothing is saved in the store. */
   legacyTokenFile?: string;
+  check?: (env: Record<string, string>) => Promise<CredentialVerdict>;
 }
 
 /** The credential as the agent process needs it, read fresh on every call so a key saved in the Dashboard works at once. */
@@ -16,7 +18,7 @@ export interface ClaudeCredential extends ClaudeConnection {
 const VARIABLE: Record<ClaudeKind, string> = { subscription: "CLAUDE_CODE_OAUTH_TOKEN", api: "ANTHROPIC_API_KEY" };
 const KINDS: ClaudeKind[] = ["subscription", "api"];
 
-export function createClaudeConnection({ store, legacyTokenFile }: ClaudeConnectionDeps): ClaudeCredential {
+export function createClaudeConnection({ store, legacyTokenFile, check = createCredentialCheck() }: ClaudeConnectionDeps): ClaudeCredential {
   const legacy = (): string | undefined => {
     if (!legacyTokenFile) return undefined;
     try {
@@ -35,6 +37,7 @@ export function createClaudeConnection({ store, legacyTokenFile }: ClaudeConnect
   };
 
   return {
+    check: (kind, value) => check({ [VARIABLE[kind]]: value }),
     status() {
       const found = current();
       return found ? { connected: true, kind: found.kind } : { connected: false };

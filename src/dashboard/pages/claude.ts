@@ -1,4 +1,4 @@
-import { pageHead } from "./layout.ts";
+import { notice, pageHead } from "./layout.ts";
 import { appPage, esc, field, postForm, type Chrome } from "../html.ts";
 
 export type ClaudeKind = "subscription" | "api";
@@ -9,7 +9,13 @@ export const KEY_START: Record<ClaudeKind, string> = { subscription: "sk-ant-oat
 
 export const STATE: Record<ClaudeKind, string> = { subscription: "with your Claude subscription", api: "with a pay-per-use key" };
 
-export function claudePage(status: ClaudeStatus, chrome: Chrome, problem?: { kind: ClaudeKind; text: string }): string {
+const RESULT: Record<string, string> = {
+  accepted: "Claude accepted the key.",
+  unchecked: "The key is saved, but AssistAnt could not check it just now. If Claude does not accept it, AssistAnt tells you.",
+};
+
+export function claudePage(status: ClaudeStatus, chrome: Chrome, problem?: { kind: ClaudeKind; text: string }, result?: string): string {
+  const done = result && Object.hasOwn(RESULT, result) && status.connected ? notice("info", RESULT[result]!) : "";
   const state = status.connected
     ? `<span>Key saved</span><span class="hint">AssistAnt will use Claude ${STATE[status.kind]}. If Claude does not accept it, AssistAnt tells you. To change it, paste a new key below.</span>`
     : `<span>Not connected</span><span class="hint">AssistAnt can't answer until Claude is connected.</span>`;
@@ -25,6 +31,7 @@ export function claudePage(status: ClaudeStatus, chrome: Chrome, problem?: { kin
     "/claude",
     chrome,
     `${pageHead("Claude", "AssistAnt uses Claude to understand what you say and to answer. Connect your Claude account once.")}
+${done}
 <div class="group"><div class="row"><span class="k">Claude</span><span class="v">${state}</span></div></div>
 <section class="group">
 <h2>With a Claude subscription</h2>

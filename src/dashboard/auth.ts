@@ -28,8 +28,8 @@ export interface Session {
 }
 
 export type Result = { ok: true } | { ok: false; problem: string };
-export type CreateResult = { ok: true; sessionId: string; deviceId: string } | { ok: false; problem: string; field: "username" | "password" | "none" };
-export type LoginResult = { ok: true; sessionId: string; deviceId: string } | { ok: false; problem: string };
+export type CreateResult = { ok: true; sessionId: string; deviceId?: string } | { ok: false; problem: string; field: "username" | "password" | "none" };
+export type LoginResult = { ok: true; sessionId: string; deviceId?: string } | { ok: false; problem: string };
 
 export interface Auth {
   hasLogin(): boolean;
@@ -95,9 +95,11 @@ export function createAuth({ file, now }: AuthDeps): Auth {
     if (!stored) return false;
     return timingSafeEqual(await derive(password, Buffer.from(stored.salt, "hex")), Buffer.from(stored.hash, "hex"));
   };
-  const open = (stay = true): { sessionId: string; deviceId: string } => {
+  /** A device that was not to be remembered gets no device id: nothing of the login is left on it. */
+  const open = (stay = true): { sessionId: string; deviceId?: string } => {
     const sessionId = randomBytes(32).toString("base64url");
     sessions.set(sessionId, { csrf: randomBytes(24).toString("base64url"), until: now() + (stay ? SESSION_MS : SHORT_SESSION_MS) });
+    if (!stay) return { sessionId };
     const deviceId = randomBytes(24).toString("base64url");
     stored!.devices = [...stored!.devices, deviceId].slice(-MAX_DEVICES);
     persist();

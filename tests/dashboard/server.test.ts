@@ -58,10 +58,11 @@ const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean } = {}) {
+async function start(over: { verdict?: "ok" | "refused" | "unknown"; connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
+    check: async () => over.verdict ?? "ok",
     status: () => (connected ? { connected: true, kind: "subscription" } : { connected: false }),
     save: (kind, value) => {
       saved.push({ kind, value });
@@ -193,6 +194,8 @@ describe("dashboard: first visit and login", () => {
     const sid = async (fields: Record<string, string>) => (await go("/login", { ...form({ username: "ethan", password: PASSWORD, ...fields }), cookie })).headers.getSetCookie().find((c) => c.startsWith("sid="))!;
     expect(await sid({ remember: "on" })).toContain("Max-Age=");
     expect(await sid({})).not.toContain("Max-Age=");
+    const unticked = await go("/login", { ...form({ username: "ethan", password: PASSWORD }), cookie });
+    expect(unticked.headers.getSetCookie().map((c) => c.split("=")[0])).toEqual(["sid"]); // a borrowed computer is not remembered
   });
 
   it("says you are logged out after logging out", async () => {
@@ -200,7 +203,7 @@ describe("dashboard: first visit and login", () => {
     const cookie = await signUp();
     const r = await go("/logout", { ...form({ csrf: await csrfOf(cookie) }), cookie });
     expect(r.headers.get("location")).toBe("/login?out=1");
-    expect(await (await go("/login?out=1")).text()).toContain("You are logged out");
+    expect(await (await go("/login?out=1")).text()).toContain('<p class="t">You are logged out</p>');
     expect(await (await go("/login")).text()).not.toContain("You are logged out");
   });
 
@@ -214,6 +217,36 @@ describe("dashboard: first visit and login", () => {
 });
 
 describe("dashboard: connecting Claude", () => {
+  const connect = async (verdict: "ok" | "refused" | "unknown") => {
+    const rig = await start({ verdict });
+    const cookie = await rig.signUp();
+    const r = await rig.go("/claude", { ...rig.form({ csrf: await rig.csrfOf(cookie), kind: "subscription", key: SUBSCRIPTION_KEY }), cookie });
+    return { ...rig, r, cookie };
+  };
+
+  it("saves a key Claude accepts, and says so", async () => {
+    const { r, go, cookie, saved } = await connect("ok");
+    expect(r.headers.get("location")).toBe("/claude?result=accepted");
+    expect(saved).toHaveLength(1);
+    expect(await (await go("/claude?result=accepted", { cookie })).text()).toContain("Claude accepted the key");
+  });
+
+  it("does not save a key Claude refuses, and keeps what was there", async () => {
+    const { r, saved, audited } = await connect("refused");
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain("Claude did not accept this key");
+    expect(saved).toEqual([]);
+    expect(audited.map((e) => (e as { outcome: string }).outcome)).toContain("refused");
+    expect(JSON.stringify(audited)).not.toContain(SUBSCRIPTION_KEY);
+  });
+
+  it("saves the key when it could not be checked, and says that", async () => {
+    const { r, go, cookie, saved } = await connect("unknown");
+    expect(r.headers.get("location")).toBe("/claude?result=unchecked");
+    expect(saved).toHaveLength(1);
+    expect(await (await go("/claude?result=unchecked", { cookie })).text()).toContain("could not check it");
+  });
+
   it("shows that Claude is not connected, with the steps", async () => {
     const { go, signUp } = await start();
     const html = await (await go("/claude", { cookie: await signUp() })).text();
@@ -225,7 +258,7 @@ describe("dashboard: connecting Claude", () => {
     const { go, form, signUp, csrfOf, saved } = await start();
     const cookie = await signUp();
     const r = await go("/claude", { ...form({ csrf: await csrfOf(cookie), kind: "subscription", key: SUBSCRIPTION_KEY }), cookie });
-    expect([r.status, r.headers.get("location")]).toEqual([303, "/claude"]);
+    expect([r.status, r.headers.get("location")]).toEqual([303, "/claude?result=accepted"]);
     expect(saved).toEqual([{ kind: "subscription", value: SUBSCRIPTION_KEY }]);
     const html = await (await go("/claude", { cookie })).text();
     expect(html).toContain("Key saved");

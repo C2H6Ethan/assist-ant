@@ -27,6 +27,7 @@ describe("staying logged in", () => {
     advance(3_000);
     const long = await auth.logIn("ethan", GOOD, undefined, true);
     if (!short.ok || !long.ok) throw new Error("login failed");
+    expect(short.deviceId).toBeUndefined();
     advance(13 * 3_600_000);
     expect(auth.session(short.sessionId)).toBeUndefined();
     expect(auth.session(long.sessionId)).toBeDefined();

@@ -451,3 +451,12 @@ Own judgement, no external source.
 | Ask an app for its status only when its page is opened, keep the answer 60 s, give up after 8 s | No background traffic; reloading cannot flood an app; a dead app cannot hang the page | Background polling: traffic nobody looks at. No cache: every view is a request |
 | Turn off and Remove ask on their own page | Works without JavaScript | A pop-up needs JavaScript; tier 3 approval is heavy for only removing power (owner decision) |
 | Save a new key only once its turn-on is waiting; delete it if refused | A refused second attempt cannot replace the key of a waiting one | Saving at check time or before proposing: leaves or swaps keys |
+
+## Login length and the Claude key check (2026-12-19)
+
+Own judgement, no external source.
+
+| Choice | Why | Why not the alternatives |
+|---|---|---|
+| Stay logged in: 7 days ticked (default, as the mockup), cookie until the browser closes and 12 h on the server unticked | A home setup page opened rarely; unticked is for a borrowed device | Forever: a lost device keeps access. Always short: annoying |
+| Check a new Claude key with one tiny Haiku request through the Agent SDK before saving | Same path the assistant uses, so it works for subscription and API keys; made-up keys of both kinds were refused in a real run | Listing models over the API: only fits API keys. No check: a wrong key is noticed only at the first question |
