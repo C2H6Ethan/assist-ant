@@ -79,6 +79,7 @@ code, .mono { font-family: var(--mono); font-size: 0.875em; }
 }
 .brand { font-weight: 600; color: var(--text); }
 a.brand:hover { text-decoration: none; }
+.ant { width: 1.5em; height: 1.5em; margin-right: var(--s2); vertical-align: -0.4em; color: var(--accent); }
 .menu-btn {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s4);
   border: 1px solid var(--line-strong); border-radius: var(--radius);

@@ -16,7 +16,7 @@ export const redirect = (location: string, cookies?: string[]): Reply => ({ stat
 export const plain = (status: number, text: string): Reply => ({ status, body: text, type: "text/plain; charset=utf-8" });
 
 const SECURITY_HEADERS: Record<string, string> = {
-  "content-security-policy": "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; script-src 'none'",
+  "content-security-policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; script-src 'none'",
   "x-content-type-options": "nosniff",
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",

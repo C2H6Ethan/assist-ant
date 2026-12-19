@@ -54,6 +54,7 @@ export interface DashboardDeps {
 }
 
 const STYLE = readFileSync(new URL("./style.css", import.meta.url), "utf8");
+const ICON = readFileSync(new URL("./icon.svg", import.meta.url), "utf8");
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 const KEY_SHAPE = /^[A-Za-z0-9_-]{30,512}$/;
 const WEEK = 7 * 24 * 60 * 60;
@@ -147,6 +148,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     if (!hosts.has(hostName(req.headers.host))) return plain(421, "This address is not allowed.");
     const tailscaleUser = req.headers["tailscale-user-login"];
     if (tailscaleUser && deps.ownerTailscaleLogin && String(tailscaleUser).toLowerCase() !== deps.ownerTailscaleLogin.toLowerCase()) return plain(403, "This Dashboard belongs to someone else.");
+    if (method === "GET" && path === "/icon.svg") return { status: 200, body: ICON, type: "image/svg+xml" };
     if (method === "GET" && path === "/style.css") return { status: 200, body: STYLE, type: "text/css; charset=utf-8" };
     if (method !== "GET" && method !== "POST") return plain(405, "Method not allowed.");
 

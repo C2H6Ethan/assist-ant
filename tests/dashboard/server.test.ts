@@ -124,6 +124,16 @@ async function start(over: { verdict?: "ok" | "refused" | "unknown"; connected?:
 }
 
 describe("dashboard: first visit and login", () => {
+  it("serves the ant mark as the tab icon, also before logging in, and shows it next to the name", async () => {
+    const { go } = await start();
+    const icon = await go("/icon.svg");
+    expect([icon.status, icon.headers.get("content-type")]).toEqual([200, "image/svg+xml"]);
+    expect(icon.headers.get("content-security-policy")).toContain("img-src 'self'");
+    const html = await (await go("/setup")).text();
+    expect(html).toContain('<link rel="icon" href="/icon.svg"');
+    expect(html).toContain('class="ant"');
+  });
+
   it("sends the first visitor to create the login, from any page", async () => {
     const { go } = await start();
     for (const path of ["/", "/claude", "/login"]) {

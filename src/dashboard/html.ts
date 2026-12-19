@@ -44,6 +44,7 @@ const shell = (title: string, body: string): string => `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · AssistAnt</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 </head>
 <body>
 ${body}
@@ -51,8 +52,11 @@ ${body}
 </html>
 `;
 
+/** The ant next to the name, drawn in the accent colour. The tab icon is the same drawing in `icon.svg`. */
+const MARK = `<svg class="ant" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g fill="currentColor" stroke="none"><circle cx="16" cy="9.5" r="3.6"/><ellipse cx="16" cy="16" rx="2.6" ry="3"/><ellipse cx="16" cy="24" rx="4.6" ry="5.4"/></g><path d="M14 6.6 11.5 3H9M18 6.6 20.5 3H23M13.8 14.5 9 12 6.5 8.5M18.2 14.5 23 12l2.5-3.5M13.6 16.5H8L4.5 18M18.4 16.5H24l3.5 1.5M13.8 18 10 21.5 8.5 27M18.2 18 22 21.5l1.5 5.5"/></svg>`;
+
 /** A page for someone who is not logged in: no menu, one centred column. */
-export const authPage = (title: string, inner: string): string => shell(title, `<main class="auth">\n<span class="brand">AssistAnt</span>\n${inner}\n</main>`);
+export const authPage = (title: string, inner: string): string => shell(title, `<main class="auth">\n<span class="brand">${MARK}AssistAnt</span>\n${inner}\n</main>`);
 
 /** A page inside the Dashboard, with the menu. */
 export function appPage(title: string, current: string, chrome: Chrome, inner: string): string {
@@ -68,9 +72,9 @@ export function appPage(title: string, current: string, chrome: Chrome, inner: s
     title,
     `<div class="app">
 <input type="checkbox" id="menu" class="menu-toggle">
-<header class="topbar"><a class="brand" href="/">AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
+<header class="topbar"><a class="brand" href="/">${MARK}AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
 <nav class="side" aria-label="Dashboard">
-<a class="brand" href="/">AssistAnt</a>
+<a class="brand" href="/">${MARK}AssistAnt</a>
 <ul class="nav">
 ${groups}
 <li class="nav-sep" role="separator"></li>
