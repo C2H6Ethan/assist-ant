@@ -91,12 +91,29 @@ const VOICE_WINDOW_MS = { 1: 15_000, 2: 30_000 } as const;
 const PANEL_WINDOW_MS = 10 * 60_000;
 const VOICE_QUIET_GAP_MS = 500;
 const NOTE_LIMIT = 200;
+// Voice replies are accepted a little after the window, to cover the readback itself playing out.
+const VOICE_GRACE_MS = 60_000;
+// Without a measured end of the readback, assume it takes this long from when it was handed out.
+const ASSUMED_VOICE_READBACK_MS = 3_000;
 
 // Only one trailing "." or "!" is ignored, so "yes?" and "yes!!!" are not a confirmation.
 const normalise = (text: string): string => text.trim().toLowerCase().replace(/[.!]$/, "");
 const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 const isNo = (text: string): boolean => ["no", "cancel", "stop", "never mind", "nevermind", "abort"].includes(normalise(text));
 const isNearYes = (text: string): boolean => /^(y|yeah|yep|yup|ok|okay|sure|yes\b.*)$/.test(normalise(text));
+
+/** The tier an action needs: the manifest's own, raised by the code floors (destructive, generated, impact note, tainted, "yes" in the text). */
+function tierFor(input: ProposalInput, hasNoteOrYes: boolean): Tier {
+  if (input.baseTier === 3) return 3;
+  const raised = input.destructive || input.generated || input.tainted || hasNoteOrYes;
+  return Math.max(input.baseTier, raised ? 2 : 1) as Tier;
+}
+
+function windowFor(tier: Tier, origin: Origin): number {
+  if (tier === 3) return PANEL_WINDOW_MS;
+  if (origin === "telegram") return TELEGRAM_WINDOW_MS;
+  return VOICE_WINDOW_MS[tier];
+}
 
 export function createConfirmation(deps: ConfirmationDeps): Confirmation {
   let pending: PendingAction | undefined;
@@ -128,8 +145,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       const note = oneLine(input.impactNote ?? "") ? oneLine(input.impactNote ?? "").slice(0, NOTE_LIMIT) : undefined;
       // "yes" in the readback would let a stray yes confirm: such an action needs a phrase instead.
       const saysYes = /\byes\b/i.test(input.summary);
-      let tier = Math.max(input.baseTier, input.destructive || input.generated || note || input.tainted || saysYes ? 2 : 1) as Tier;
-      if (input.baseTier === 3) tier = 3;
+      const tier = tierFor(input, Boolean(note) || saysYes);
 
       const phrase = tier === 2 ? PHRASES[input.phraseKind ?? "generic"] : undefined;
       // No readback may contain a confirm phrase other than its own (ADR 0013).
@@ -138,7 +154,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       if (foreign) return { ok: false, error: `The action text contains the confirm phrase "${foreign}".` };
 
       const createdAt = deps.now();
-      const window = tier === 3 ? PANEL_WINDOW_MS : input.origin === "telegram" ? TELEGRAM_WINDOW_MS : tier === 1 ? VOICE_WINDOW_MS[1] : VOICE_WINDOW_MS[2];
+      const window = windowFor(tier, input.origin);
       const action: PendingAction = {
         id: deps.newId(),
         kind: input.kind,
@@ -151,7 +167,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
         ...(input.room ? { room: input.room } : {}),
         createdAt,
         // Panel approval has its own, longer window; voice windows are also checked against the readback end.
-        expiresAt: createdAt + (strict && tier === 2 ? PANEL_WINDOW_MS : window + (input.origin === "voice" ? 60_000 : 0)),
+        expiresAt: createdAt + (strict && tier === 2 ? PANEL_WINDOW_MS : window + (input.origin === "voice" ? VOICE_GRACE_MS : 0)),
       };
       pending = action;
       return { ok: true, action };
@@ -203,9 +219,8 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       } else {
         // Voice: same room, after the readback and a quiet gap, inside the window.
         if (action.origin !== "voice" || reply.room !== action.room) return { handled: true };
-        // Without a measured end of the readback, assume it takes 3 s from when it was handed out.
-        // An end time from before this readback was handed out belongs to an older readback.
-        const ended = reply.readbackEndedAt !== undefined && reply.readbackEndedAt >= shown.at ? reply.readbackEndedAt : shown.at + 3_000;
+                // An end time from before this readback was handed out belongs to an older readback.
+        const ended = reply.readbackEndedAt !== undefined && reply.readbackEndedAt >= shown.at ? reply.readbackEndedAt : shown.at + ASSUMED_VOICE_READBACK_MS;
         if (reply.at < ended + VOICE_QUIET_GAP_MS) return { handled: true }; // the speaker hearing itself, or too early
         const window = VOICE_WINDOW_MS[action.tier === 1 ? 1 : 2];
         if (reply.at - ended > window) {

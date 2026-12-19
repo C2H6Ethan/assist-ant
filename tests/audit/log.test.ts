@@ -1,3 +1,4 @@
+import { unwritableAuditPath } from "../support/unwritable.ts";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,7 +42,7 @@ describe("audit log", () => {
   });
 
   it("fails loudly when it cannot write, so the caller can deny the action", () => {
-    const log = createAuditLog("/proc/nope/audit.jsonl");
+    const log = createAuditLog(unwritableAuditPath());
     expect(() => log.record({ kind: "start", outcome: "ok" })).toThrow();
   });
 

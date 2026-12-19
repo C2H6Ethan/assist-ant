@@ -1,3 +1,4 @@
+import { unwritableAuditPath } from "../support/unwritable.ts";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,7 +63,7 @@ describe("pack_read tool", () => {
 
   it("refuses to run when the audit log cannot be written", async () => {
     const { engine, requests } = setup();
-    const tool = packReadTool({ engine, session: createSession(), audit: createAuditLog("/proc/nope/audit.jsonl") });
+    const tool = packReadTool({ engine, session: createSession(), audit: createAuditLog(unwritableAuditPath()) });
     const out = await tool.handler({ pack: "notes", op: "get_note", params: { id: 7 } });
     expect(out.isError).toBe(true);
     expect(requests).toHaveLength(0);
@@ -88,7 +89,7 @@ describe("tool gate", () => {
   });
 
   it("still denies a tool when the audit line cannot be written", async () => {
-    const gate = createToolGate(["mcp__nas__pack_read"], createAuditLog("/proc/nope/audit.jsonl"));
+    const gate = createToolGate(["mcp__nas__pack_read"], createAuditLog(unwritableAuditPath()));
     expect((await gate(input("Bash"))).decision).toBe("deny");
   });
 });
