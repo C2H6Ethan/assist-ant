@@ -18,6 +18,7 @@ import { createConfirmation, type Confirmation } from "./confirm/confirmation.ts
 import type { Where } from "./confirm/proposer.ts";
 import { createCore } from "./core/core.ts";
 import { createExecutor } from "./executor/index.ts";
+import { forgetUnusedKey } from "./executor/connectors-executor.ts";
 import { createInstallStore, type InstallStore } from "./connectors/install-store.ts";
 import { createConnectorSetup, type ConnectorSetup } from "./connectors/setup.ts";
 import { loadInstalls } from "./connectors/installs.ts";
@@ -129,7 +130,10 @@ export async function createApp(options: AppOptions): Promise<App> {
   const confirmation = createConfirmation({
     now: Date.now,
     newId: newActionId,
-    onSettled: (action, how) => audit.record({ kind: "action", op: action.kind, outcome: how, detail: actionDetail(action) }),
+    onSettled: (action, how) => {
+      audit.record({ kind: "action", op: action.kind, outcome: how, detail: actionDetail(action) });
+      forgetUnusedKey(action, { store: installStore, secrets });
+    },
     executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches, webTasks, backups, strict, installs: { store: installStore, onChange: () => void (prompt = buildPrompt()) } }), audit),
   });
   confirmation.setStrictMode(strict.isOn());

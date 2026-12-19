@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { PendingAction } from "../../src/confirm/confirmation.ts";
 import { createInstallStore } from "../../src/connectors/install-store.ts";
 import { createExecutor } from "../../src/executor/index.ts";
+import { forgetUnusedKey } from "../../src/executor/connectors-executor.ts";
+import { createFileSecretStore } from "../../src/secrets/store.ts";
 
 const CATALOGUE = join(import.meta.dirname, "..", "..", "catalogue");
 const action = (kind: string, params: Record<string, unknown>, over: Partial<PendingAction> = {}): PendingAction => ({ id: "a1", kind, params, summary: "turn on Sonarr", tier: 3, origin: "dashboard", createdAt: 0, expiresAt: 1, ...over });
@@ -47,5 +49,35 @@ describe("connectors executor", () => {
     }
     expect(store.installs()).toEqual([]);
     expect(changed()).toBe(0);
+  });
+});
+
+describe("a turn-on that was refused or ran out", () => {
+  const rig = () => {
+    const dir = mkdtempSync(join(tmpdir(), "cx-"));
+    const store = createInstallStore({ file: join(dir, "connectors.json"), catalogueDir: CATALOGUE, configured: [] });
+    const secrets = createFileSecretStore(join(dir, "secrets"));
+    secrets.set("sonarr", "apiKey", "sonarr-key-0123456789abcdef");
+    return { store, secrets };
+  };
+
+  it("forgets the key saved for it, when the app was never added", () => {
+    const { store, secrets } = rig();
+    forgetUnusedKey(action("connectors:turn_on", SONARR), { store, secrets });
+    expect(secrets.get("sonarr", "apiKey")).toBeUndefined();
+  });
+
+  it("keeps the key of an app that is added, and ignores other kinds of action", () => {
+    const { store, secrets } = rig();
+    store.add({ ...SONARR, network: "lan", enabled: false });
+    forgetUnusedKey(action("connectors:turn_on", SONARR), { store, secrets });
+    forgetUnusedKey(action("connectors:change_address", SONARR), { store, secrets });
+    expect(secrets.get("sonarr", "apiKey")).toBe("sonarr-key-0123456789abcdef");
+  });
+
+  it("ignores an action that did not start on the Dashboard", () => {
+    const { store, secrets } = rig();
+    forgetUnusedKey(action("connectors:turn_on", SONARR, { origin: "telegram" }), { store, secrets });
+    expect(secrets.get("sonarr", "apiKey")).toBe("sonarr-key-0123456789abcdef");
   });
 });

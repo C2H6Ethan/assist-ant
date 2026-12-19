@@ -1,6 +1,7 @@
 import type { Executor, PendingAction } from "../confirm/confirmation.ts";
 import { CHANGE_ADDRESS_KIND, startedOnDashboard, TURN_ON_KIND } from "../confirm/dashboard-changes.ts";
 import type { InstallStore } from "../connectors/install-store.ts";
+import type { SecretStore } from "../secrets/store.ts";
 
 const FAILED = { ok: false as const, message: "That did not work. Nothing was changed." };
 
@@ -28,4 +29,12 @@ export function createConnectorsExecutor(parts: { store: Pick<InstallStore, "add
       return { ok: true, message: `Done: ${action.summary}.` };
     },
   };
+}
+
+/** A turn-on that was refused or ran out leaves the key it saved behind: delete it, unless the app has a record. */
+export function forgetUnusedKey(action: PendingAction, parts: { store: Pick<InstallStore, "records">; secrets: Pick<SecretStore, "removeConnector"> }): void {
+  if (action.kind !== TURN_ON_KIND || !startedOnDashboard(action)) return;
+  const id = action.params["id"];
+  if (typeof id !== "string" || parts.store.records().some((r) => r.id === id)) return;
+  parts.secrets.removeConnector(id);
 }
