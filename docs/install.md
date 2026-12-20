@@ -50,7 +50,7 @@ Put the bot token in `local/secrets/telegram_token`, add `"ownerTelegramId"` (yo
 
 ## Web search
 
-Built in: `docker compose up -d` also starts a browser and its filter (up to about 1.5 GB of memory while it browses). The Dashboard shows whether its safety test passed and turns it off. Run the full test after updating Docker or changing networks:
+Built in: `docker compose up -d` also starts a browser and its filter (up to about 1.5 GB of memory while it browses, measured on an Intel/AMD NAS; not yet tried on ARM such as a Raspberry Pi). The Dashboard shows whether its safety test passed and turns it off. Run the full test after updating Docker or changing networks:
 
 ```sh
 docker compose --profile selftest run --rm selftest     # must end with ALL PASS

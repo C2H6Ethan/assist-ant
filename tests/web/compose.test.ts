@@ -3,9 +3,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const compose = readFileSync(join(import.meta.dirname, "..", "..", "compose.yaml"), "utf8");
-const network = (name: string): string => new RegExp(`\\n  ${name}:\\n((?:    .*\\n)+)`).exec(compose.slice(compose.indexOf("\nnetworks:")))![1]!;
-
-const service = (name: string): string => new RegExp(`\\n  ${name}:\\n((?:(?:    .*)?\\n)+)`).exec(compose)![1]!;
+/** One entry of a top-level section, without its comment lines, so a commented-out setting does not count. */
+const block = (section: string, name: string): string => {
+  const settings = `\n${compose.replace(/^\s*#.*\n/gm, "")}`; // the first section has no line before it
+  return new RegExp(`\\n  ${name}:\\n((?:(?:    .*)?\\n)+)`).exec(settings.slice(settings.indexOf(`\n${section}:`)))![1]!;
+};
+const network = (name: string): string => block("networks", name);
+const service = (name: string): string => block("services", name);
 
 describe("the browser", () => {
   // Several shops answer only a browser that draws a window (measured, research.md D6).

@@ -39,7 +39,7 @@ docs/research.md, D6 and D23.
 
 ## Amendment 2026-12-19 (S13, Docker path built)
 - Three networks: `browser-link` (core and browser, internal), `egress-in` (browser and proxy, internal) and `egress-out` (proxy only, with a route out). The browser has no route to anything but the proxy.
-- The browser image already starts Chromium with `--no-sandbox`; the container is read-only, has no capabilities and a 1 GB limit instead. The browser accepts requests only for its own name (`--allowed-hosts browser:8931`), keeps its profile in memory, closes when idle, and sends no images to the model.
+- The browser image already starts Chromium with `--no-sandbox`; the container is read-only, has no capabilities and a ~~1 GB~~ 1.5 GB limit instead (amendment 2026-12-20). The browser accepts requests only for its own name (`--allowed-hosts browser:8931`), keeps its profile in memory, closes when idle, and sends no images to the model.
 - The proxy is smokescreen with `allow_missing_role` (a browser has no client certificate), the default rule "open" and extra deny ranges for Tailscale and IPv6 unique-local addresses.
 - The web agent may call only the Playwright tools listed in `src/web/browser-tools.ts` (no code execution, no file upload, no network or console readers, no screenshots).
 - The core is on `browser-link` with the browser. A future Dashboard on the core must not rely on the network to keep the browser out: it needs its login (ADR 0012).
@@ -51,7 +51,7 @@ Accepted, written down: (1) Smokescreen has no port allow-list, so a browser tha
 
 
 ## Amendment 2026-12-20: built in, on by default
-Owner: web search must work without a command. The browser and proxy start with the core; `WEB_BROWSER_URL` names them, so no config line is needed. It is on by default and the Dashboard switches it off. On by default is acceptable because the browser can only look, has no route to anything private, and web search stays off whenever the core's test through the browser fails (that test does not cover direct connections; `selftest.sh` does). Cost: up to 1 GB of memory while browsing, and disk for the browser image. Native installs have no bundled browser.
+Owner: web search must work without a command. The browser and proxy start with the core; `WEB_BROWSER_URL` names them, so no config line is needed. It is on by default and the Dashboard switches it off. On by default is acceptable because the browser can only look, has no route to anything private, and web search stays off whenever the core's test through the browser fails (that test does not cover direct connections; `selftest.sh` does). Cost: up to ~~1 GB~~ 1.5 GB of memory while browsing, and disk for the browser image. Native installs have no bundled browser.
 
 **Found on the NAS, 2026-12-20.** An `internal` network on Linux still lets a container connect to the computer at the bridge's gateway address, so a hijacked browser could have reached the NAS's own services around the proxy. The two browser networks now set `com.docker.network.bridge.inhibit_ipv4` [https://docs.docker.com/engine/network/drivers/bridge/], which leaves the bridge without an address. The core's self-test works through the browser, whose traffic goes through the proxy, so it cannot see this; `docker/web/selftest.sh` can. Run it after changing networks.
 

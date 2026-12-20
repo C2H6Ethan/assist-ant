@@ -38,7 +38,7 @@ The harness (ADR 0014) must run for people with a NAS, a Mac, a Windows PC or a 
 - ADR 0005 and ADR 0007 stand for the Docker host-control connector. The core no longer holds the Docker socket and has no runner of its own.
 - ADR 0006 now has a start-up self-test; its result is shown on the Dashboard.
 - Packaging order for the "Ready for others" milestone: Mac first, then a Linux or Raspberry Pi script, Windows last.
-- Per-platform minimum RAM is published only after measuring. The 1 GB NAS target stays, but it is optimistic until S1 measures: the Agent SDK hosting page calls 1 GiB RAM per agent a reasonable starting point for a freshly started instance.
+- Per-platform minimum RAM is published only after measuring. The ~~1 GB~~ NAS target (1.5 GB since 2026-12-20, ADR 0006) stays, but it is optimistic until S1 measures: the Agent SDK hosting page calls 1 GiB RAM per agent a reasonable starting point for a freshly started instance.
 - A non-technical person needs an Anthropic Console account with billing for the API key (ADR 0012, research D19). This is a real barrier and the README says so.
 
 ## Sources
