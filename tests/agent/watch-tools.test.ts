@@ -12,7 +12,7 @@ import { createExecutor } from "../../src/executor/index.ts";
 
 const oneWay = [{ id: "chat", name: "Chat" }];
 
-function rig(read: ReadResult = { ok: true, data: { item: { price: 19.5 } }, tainted: false, evidence: "r1" }, over: { tainted?: boolean; ways?: { id: string; name: string }[]; usual?: string } = {}) {
+function rig(read: ReadResult = { ok: true, data: { item: { price: 19.5 } }, tainted: false, evidence: "r1" }, over: { tainted?: boolean; ways?: { id: string; name: string }[]; usual?: string; online?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "wt-"));
   const store = createWatchStore(join(dir, "watches.json"));
   const session = createSession();
@@ -22,6 +22,7 @@ function rig(read: ReadResult = { ok: true, data: { item: { price: 19.5 } }, tai
   const engine = { read: async (call: unknown) => (reads.push(call), read) } as unknown as ConnectorEngine;
   const [create, list, del] = createWatchTools({
     ways: { list: () => over.ways ?? oneWay, usual: () => over.usual },
+    isLocal: () => over.online !== true,
     store,
     engine,
     session,
@@ -101,6 +102,17 @@ describe("watch_create", () => {
     expect((await waiting().create.handler(args({ path: "lnks.next", condition: { kind: "exists" } }))).isError).toBe(true);
   });
 
+  it("checks a one-time watch every minute only on the owner's own network, so no service online is hammered", async () => {
+    const once = async (online: boolean) => {
+      const { create, proposals } = rig(undefined, { online });
+      await create.handler(args({ once: true }));
+      return proposals[0]!;
+    };
+    expect((await once(false)).summary).toContain("every minute, for at most 2 hours");
+    expect((await once(true)).summary).toContain("every 15 minutes, for at most 2 hours");
+    expect((await once(true)).params).toMatchObject({ everyMinutes: 15, once: true });
+  });
+
   it("refuses parameters too long to read out, instead of shortening them", async () => {
     const { create, proposals } = rig();
     expect((await create.handler(args({ params: { q: "x".repeat(300) } }))).isError).toBe(true);
@@ -146,7 +158,7 @@ describe("watch_create_web", () => {
     const session = createSession();
     session.tainted = over.tainted ?? false;
     const proposals: ProposalInput[] = [];
-    const tools = createWatchTools({
+    const tools = createWatchTools({ isLocal: () => true,
       ways: { list: () => oneWay, usual: () => undefined },
       store,
       engine: {} as ConnectorEngine,

@@ -38,4 +38,4 @@ Things I picked a default for while you were away. Each says what I chose, why, 
 - Reading documentation uses Claude's own web search, so it works even with the browser for web tasks off (2026-12-19).
 
 - **Messages to you** (2026-12-19): at most 50 a day; an alert with no way connected is only kept on the Talk page; a watch on a connector may be set up after outside text (it changes nothing, and needs the stricter yes), a web watch may not.
-- **A watch that tells once** (2026-12-20, chosen for you): checks every minute and gives up after 2 hours. Creating it still needs your "yes".
+- **A watch that tells once** (2026-12-20, chosen for you): checks every minute (every 15 for services on the internet) and gives up after 2 hours. Creating it still needs your "yes".

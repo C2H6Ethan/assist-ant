@@ -172,7 +172,7 @@ The tier comes from the code table (ADR 0013); for connector writes it is the hi
 
 ### Docker host-control connector (Docker installs only)
 
-The old runner (ADR 0005, 0007) now sits behind the Docker host-control connector: a container on the control network with a bearer secret, one operation at a time (`GET /containers`, `GET /stacks`, `POST /containers/:name/restart|update`, `POST /stacks/:stack/restart|update`). It accepts any stack in the stacks folder and any container Docker reports, and refuses its own stack (found by its `com.docker.compose.project` label) and names it cannot find. Update is `docker compose pull` then `up -d`; 5 minute timeout.
+The old runner (ADR 0005, 0007) now sits behind the Docker host-control connector: a container on the control network with a bearer secret, one operation at a time (`GET /containers`, `GET /stacks`, `GET /usage`, `POST /containers/:name/restart|update`, `POST /stacks/:stack/restart|update`). It accepts any stack in the stacks folder and any container Docker reports, and refuses its own stack (found by its `com.docker.compose.project` label) and names it cannot find. Update is `docker compose pull` then `up -d`; 5 minute timeout.
 
 ### Browser and sandbox
 

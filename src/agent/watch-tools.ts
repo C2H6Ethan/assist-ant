@@ -6,7 +6,7 @@ import type { Proposer, Where } from "../confirm/proposer.ts";
 import type { ConnectorEngine } from "../connectors/engine.ts";
 import { extractPath, type Condition } from "../watch/evaluate.ts";
 import { WATCH_KIND } from "../watch/kinds.ts";
-import { checkWatch, MAX_WATCHES, STATE_WORDS, type NewWatch, type ReadTarget, type WatchStore } from "../watch/store.ts";
+import { checkWatch, MAX_WATCHES, MIN_INTERVAL_MINUTES, STATE_WORDS, type NewWatch, type ReadTarget, type WatchStore } from "../watch/store.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
 import { squash } from "../text/squash.ts";
 import { ok, recordOrRefuse, refuse, WAITING } from "./tool-output.ts";
@@ -21,6 +21,8 @@ interface WatchToolDeps {
   audit: AuditLog;
   proposer: Proposer;
   origin(): Where;
+  /** True for a connector on the owner's own network. */
+  isLocal(connector: string): boolean;
   /** Set when web tasks are set up: then pages can be watched too. */
   web?: { enabled(): boolean; holdsPersonalData(text: string): boolean };
 }
@@ -44,13 +46,13 @@ const conditionWords = (c: Condition): string => {
 };
 
 /** `watch_create`, `watch_list`, `watch_delete`. A watch is stored data that code checks on a schedule; creating or deleting one is confirmed by the owner (design S14). */
-export function createWatchTools({ store, engine, session, audit, proposer, origin, web, ways }: WatchToolDeps): ToolDefinition[] {
+export function createWatchTools({ store, engine, session, audit, proposer, origin, web, ways, isLocal }: WatchToolDeps): ToolDefinition[] {
   const via = z.string().optional().describe("The id of the way to tell them; leave out when the owner named none");
   const create: ToolDefinition = {
     name: "watch_create",
     description:
       "Set up a watch: code reads one connector operation on a schedule, looks at one value in the answer, and tells the owner when a condition is met. No model is used on later runs. " +
-      "First use connector_read yourself to find the operation and the path to the value (dotted keys, such as item.price; in a list pick the item by a field, such as name=sonarr.status, never by its position). For \"tell me when it is done or up again\", set once: it checks every minute, tells once and is gone. The owner is asked to confirm. A watch never changes anything.",
+      "First use connector_read yourself to find the operation and the path to the value (dotted keys, such as item.price; in a list pick the item by a field, such as name=sonarr.status, never by its position). For \"tell me when it is done or up again\", set once: it checks every minute (every 15 minutes for a service on the internet), tells once and is gone. The owner is asked to confirm. A watch never changes anything.",
     inputShape: {
       name: z.string().describe("Short name the owner will recognise"),
       connector: z.string(),
@@ -72,7 +74,8 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
         target: { connector: String(args["connector"] ?? ""), op: String(args["op"] ?? ""), params: (typeof args["params"] === "object" && args["params"] !== null ? args["params"] : {}) as Record<string, unknown> },
         path: String(args["path"] ?? ""),
         condition,
-        everyMinutes: args["once"] === true ? 1 : Number(args["everyMinutes"]),
+        // Once: often, but only where it hammers nobody else's service.
+        everyMinutes: args["once"] === true ? (isLocal(String(args["connector"] ?? "")) ? 1 : MIN_INTERVAL_MINUTES) : Number(args["everyMinutes"]),
         ...(args["once"] === true ? { once: true } : {}),
       };
       const problem = checkWatch(watch) ?? (store.list().length >= MAX_WATCHES ? `there is room for ${MAX_WATCHES} watches; delete one first` : undefined);
@@ -93,7 +96,8 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
       // The owner hears the parameters exactly as they will run, so a long one is refused instead of shortened.
       const readsWith = Object.keys(watch.target.params).length ? JSON.stringify(watch.target.params) : "";
       if (readsWith.length > MAX_PARAMS_READBACK) return refuse("Not set up: the parameters are too long to read out. Use shorter ones.");
-      const often = watch.once ? "every minute, for at most 2 hours," : `every ${watch.everyMinutes} minutes`;
+      const every = watch.everyMinutes === 1 ? "every minute" : `every ${watch.everyMinutes} minutes`;
+      const often = watch.once ? `${every}, for at most 2 hours,` : every;
       const summary = `watch "${watch.name}": ${often} read ${watch.target.connector}.${watch.target.op}${readsWith ? ` ${readsWith}` : ""} and tell you ${watch.once ? "once " : ""}when ${watch.path} ${conditionWords(condition)} (now: ${value}), on ${way.name}`;
       const result = proposer.propose({ kind: WATCH_KIND.create, params: watch as unknown as Record<string, unknown>, summary, baseTier: 1, tainted: session.tainted, ...origin() });
       return result.ok ? ok(WAITING) : refuse(result.error);

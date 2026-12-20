@@ -283,7 +283,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       connectorProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast, check: checkFact }),
       ...createWayTools({ ways, session, audit, repairable: (id) => drafts.list().some((d) => d.manifest.id === id) }),
-      ...createWatchTools({ ways, store: watches, engine, session, audit, proposer, origin: () => context, ...(config.web ? { web: { enabled: () => webHealth.status().enabled, holdsPersonalData: (text: string) => holdsPersonalData(text, facts) } } : {}) }),
+      ...createWatchTools({ ways, isLocal: (id) => installStore.installs().some((i) => i.manifest.id === id && i.network === "lan"), store: watches, engine, session, audit, proposer, origin: () => context, ...(config.web ? { web: { enabled: () => webHealth.status().enabled, holdsPersonalData: (text: string) => holdsPersonalData(text, facts) } } : {}) }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
       // Without the browser there is no web task, so the assistant is not offered one.
       ...(config.web ? createWebTools({ queue: webTasks, facts, session, audit, proposer, origin: () => context, enabled: () => webHealth.status().enabled, waiting: () => confirmation.current() !== undefined }) : []),
