@@ -437,6 +437,7 @@ describe("dashboard: what it knows", () => {
     const { go, signUp } = await start({ knowledge: { facts, skills: [{ name: "adding-shows", description: "d", origin: "learned", isNew: true }], watches: [], nearlyFull: { facts: "45 of 50 used." } } });
     const html = await (await go("/what-it-knows", { cookie: await signUp() })).text();
     expect(html.match(/>New</g)).toHaveLength(2);
+    expect(html.indexOf("Trial ends")).toBeLessThan(html.indexOf("Kreis 4")); // due first, so it is never hidden behind "Show all"
     expect(html).toContain("Is this still true?");
     expect(html).toContain("45 of 50 used.");
   });
@@ -468,6 +469,22 @@ describe("dashboard: what it knows", () => {
     const missing = await post({ csrf: await csrfOf(cookie, "/what-it-knows"), kind: "skill", name: "gone" });
     expect(missing.headers.get("location")).toBe("/what-it-knows?result=missing");
     expect(removed).toEqual(["skill gone"]);
+  });
+
+  it("ignores a made-up result or kind in the address or form", async () => {
+    const { go, form, signUp, csrfOf, removed } = await start();
+    const cookie = await signUp();
+    expect((await go("/what-it-knows?result=toString", { cookie })).status).toBe(200);
+    const init = form({ csrf: await csrfOf(cookie, "/what-it-knows"), kind: "watch", name: "x" });
+    expect((await go("/what-it-knows/remove", { ...init, headers: { ...init.headers, cookie } })).status).toBe(400);
+    expect(removed).toEqual([]);
+  });
+
+  it("keeps the whole list open after a Remove on it, and names what each button removes", async () => {
+    const { go, signUp } = await start();
+    const html = await (await go("/what-it-knows?all=1", { cookie: await signUp() })).text();
+    expect(html).toContain('action="/what-it-knows/remove?all=1"');
+    expect(html).toContain('aria-label="Remove Delivery area"');
   });
 
   it("shows what the assistant saved as plain text, never as markup", async () => {

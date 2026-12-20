@@ -31,6 +31,8 @@ export interface CoreDeps {
 }
 
 export interface Core {
+  /** The next request starts a new conversation. Running work is left alone. */
+  startFreshNext(): void;
   /** Handle one message from the owner. Resolves when it has been fully dealt with. */
   handle(msg: Inbound): Promise<void>;
   /** True when no request is running or waiting. */
@@ -60,6 +62,7 @@ export function createCore(deps: CoreDeps): Core {
     answeredChange = undefined;
     deps.onNewConversation?.();
   };
+  let freshNext = false; // something was removed from its notes: the old conversation may still repeat it
   let running: AbortController | undefined;
   let pending = 0; // the running request plus those waiting
   let tail: Promise<void> = Promise.resolve();
@@ -140,7 +143,8 @@ export function createCore(deps: CoreDeps): Core {
   const runOne = (msg: Inbound, text: string, epoch: number): Promise<void> =>
     inScope(epoch, async (scope) => {
       const channel = msg.channel;
-      if (lastRequestEnded !== undefined && (deps.now ?? Date.now)() - lastRequestEnded >= IDLE_RESET_MS) forgetConversation();
+      if (freshNext || (lastRequestEnded !== undefined && (deps.now ?? Date.now)() - lastRequestEnded >= IDLE_RESET_MS)) forgetConversation();
+      freshNext = false;
       deps.takeSteps?.(); // none left over from a request that failed
       deps.onRequestStart?.({ ...msg, text });
       let answered = false;
@@ -174,6 +178,7 @@ export function createCore(deps: CoreDeps): Core {
 
   return {
     isIdle: () => pending === 0,
+    startFreshNext: () => void (freshNext = true),
     signal: () => running?.signal,
     async handle(msg) {
       const text = msg.text.trim();

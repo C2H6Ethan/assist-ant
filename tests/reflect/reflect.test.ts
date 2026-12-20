@@ -143,6 +143,14 @@ describe("running a reflection", () => {
     expect(skills.list().map((s) => s.name)).toEqual(["add-show-720p"]);
   });
 
+  it("learns nothing from what was said before the owner last removed something", async () => {
+    day.record({ kind: "owner", text: "always add shows in 720p" });
+    const prompts: string[] = [];
+    const reflection = createReflection({ skills, day, audit: createAuditLog(join(dir, "a.jsonl")), now: () => now, maxChanges: 5, notBefore: () => now + 1 });
+    expect(await reflection.run({ run: async (req) => (prompts.push(req.prompt), { text: "ok", sessionId: "s" }) }, new AbortController().signal)).toBe("skipped");
+    expect(prompts).toEqual([]);
+  });
+
   it("skips when the day had nothing to learn from", async () => {
     const prompts: string[] = [];
     const reflection = createReflection({ skills, day, audit: createAuditLog(join(dir, "a.jsonl")), now: () => now, maxChanges: 5 });

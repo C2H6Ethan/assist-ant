@@ -10,7 +10,7 @@ export interface Overview {
   backup: { lastAt?: number };
 }
 
-/** What the assistant knows and does on its own, for the read-only "What it knows" page. Newest first. */
+/** What the assistant knows and does on its own, for the "What it knows" page. Newest first. */
 export interface Knowledge {
   /** `due` means the day to check it is still true has come. */
   facts: { key: string; text: string; savedOn: string; isNew?: boolean; due?: boolean }[];

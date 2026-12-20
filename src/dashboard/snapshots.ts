@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { buildChanges, lastAuditLines } from "../audit/history.ts";
 import type { ChangeLog } from "../audit/changes.ts";
 import type { Install } from "../connectors/request.ts";
-import type { FactStore } from "../memory/facts.ts";
+import { isDue, type FactStore } from "../memory/facts.ts";
 import type { SkillStore } from "../skills/store.ts";
 import type { UsageLog } from "../usage/usage.ts";
 import type { WatchStore } from "../watch/store.ts";
@@ -74,7 +74,7 @@ export function createViews(sources: ViewSources): Views {
       return {
         facts: [...known]
           .sort((a, b) => b.savedOn.localeCompare(a.savedOn))
-          .map((f) => ({ key: f.key, text: f.text, savedOn: f.savedOn, isNew: isNew(f.savedOn), due: f.reviewAfter !== undefined && f.reviewAfter <= today })),
+          .map((f) => ({ key: f.key, text: f.text, savedOn: f.savedOn, isNew: isNew(f.savedOn), due: isDue(f, today) })),
         skills: listed.map((s) => ({ name: s.name, description: s.description, origin: s.origin, isNew: isNew(s.updatedOn) })),
         watches: watches.list().map((w) => ({ name: w.name, state: w.state, everyMinutes: w.everyMinutes })),
         ...(full.facts || full.skills ? { nearlyFull: { ...(full.facts ? { facts: full.facts } : {}), ...(full.skills ? { skills: full.skills } : {}) } } : {}),

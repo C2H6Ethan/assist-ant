@@ -158,18 +158,21 @@ export function createFactStore(path: string, options: { now?: () => number; onC
 
     renderForPrompt() {
       return list()
-        .map((f) => `- ${f.key}: ${JSON.stringify(f.text)}${f.reviewAfter && f.reviewAfter <= today() ? ` (saved ${f.savedOn}; check it is still true)` : ""}`)
+        .map((f) => `- ${f.key}: ${JSON.stringify(f.text)}${isDue(f, today()) ? ` (saved ${f.savedOn}; check it is still true)` : ""}`)
         .join("\n");
     },
 
     render() {
       const day = today();
       return list()
-        .map((f) => `- ${f.key}: ${f.text}${f.reviewAfter && f.reviewAfter <= day ? ` (saved ${f.savedOn}; check it is still true)` : ""}`)
+        .map((f) => `- ${f.key}: ${f.text}${isDue(f, day) ? ` (saved ${f.savedOn}; check it is still true)` : ""}`)
         .join("\n");
     },
   };
 }
+
+/** The day to check a fact is still true has come. */
+export const isDue = (fact: Pick<Fact, "reviewAfter">, today: string): boolean => fact.reviewAfter !== undefined && fact.reviewAfter <= today;
 
 /** A short plain description of what undoing a change did, by comparing the facts before and after. */
 function describeChange(current: Fact[], restored: Fact[]): string {

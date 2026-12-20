@@ -156,11 +156,13 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), { now: deps.now(), timeZone: deps.timeZone }, ctx.chrome!)),
     "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!, queryValue(ctx.req, "result"))),
     "POST /what-it-knows/remove": (ctx) => {
-      const kind = ctx.form["kind"] === "skill" ? "skill" : "fact";
+      const kind = ctx.form["kind"];
+      if (kind !== "fact" && kind !== "skill") return plain(400, "That cannot be removed.");
       const name = ctx.form["name"] ?? "";
       const removed = deps.forget(kind, name);
       record(`forget_${kind}`, removed ? "ok" : "failed", { name: name.slice(0, 80) });
-      return redirect(`/what-it-knows?result=${removed ? "removed" : "missing"}`);
+      const all = queryValue(ctx.req, "all") === "1" ? "all=1&" : "";
+      return redirect(`/what-it-knows?${all}result=${removed ? "removed" : "missing"}`);
     },
     ...talkRoutes(deps.talk),
     ...approvalRoutes({ strict: deps.strict, propose: deps.actions.propose, actions: deps.actions, views: deps.views, now: deps.now, record, nameIfOn }),

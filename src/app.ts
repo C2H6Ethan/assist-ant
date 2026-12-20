@@ -49,6 +49,8 @@ import { createWatchRunner } from "./watch/runner.ts";
 import { createWebValue } from "./watch/web-value.ts";
 import { createWatchStore, STATE_WORDS } from "./watch/store.ts";
 import { createUsageLog, describeUsage } from "./usage/usage.ts";
+import { isNumber, readField } from "./storage/json-file.ts";
+import { writeAtomic } from "./storage/atomic-file.ts";
 import { createChangeLog } from "./audit/changes.ts";
 import { createFactStore } from "./memory/facts.ts";
 import { createUndoLast } from "./memory/undo.ts";
@@ -141,6 +143,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   });
   const installStore = createInstallStore({ file: join(dataDir, "connectors.json"), catalogueDir: CATALOGUE_DIR, configured: loadInstalls(config.connectors), drafts });
   const installs = installStore.installs;
+  const removedStamp = join(dataDir, "removed.json");
   const changes = createChangeLog(join(dataDir, "changes.jsonl"));
   const facts = createFactStore(join(dataDir, "facts.md"), { onChange: changes.record, maxFacts: config.limits.maxFacts });
   const skills = createSkillStore({
@@ -378,7 +381,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     },
   });
 
-  const reflection = createReflection({ skills, day: dayLog, audit, now: Date.now, maxChanges: MAX_NIGHT_CHANGES });
+  const reflection = createReflection({ skills, day: dayLog, audit, now: Date.now, maxChanges: MAX_NIGHT_CHANGES, notBefore: () => readField(removedStamp, "at", isNumber) ?? 0 });
   const reflectRunner = createClaudeAgentRunner({
     model: config.models.reflect,
     effort: config.effort.reflect,
@@ -454,7 +457,10 @@ export async function createApp(options: AppOptions): Promise<App> {
     connectors: { store: installStore, drafts, notes: connectorNotes, setup: createConnectorSetup({ helperKey, store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
     forget: (kind, name) => {
       const removed = (kind === "fact" ? facts.forget(name) : skills.delete(name)).ok;
-      if (removed) prompt = buildPrompt(); // so it is gone from the next answer, not only the next conversation
+      if (removed) {
+        core.startFreshNext(); // the old conversation could still repeat it
+        writeAtomic(removedStamp, JSON.stringify({ at: Date.now() })); // and tonight must not learn it again
+      }
       return removed;
     },
     views: createViews({ installs, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, limits: config.limits, backups, confirmation, dataDir, now: Date.now }),

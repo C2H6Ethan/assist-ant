@@ -18,7 +18,7 @@ Status: draft for the owner, 2026-12-19. Goal of ADR 0012's "look and feel" step
 ## 3. Information architecture
 Left list on desktop, a plain menu page on phone. Order = importance (ADR 0012):
 1. **Connect Claude** (first, until connected). 2. **Integrations** (connectors, gallery, secrets). 3. **Devices** (mics, speakers, rooms, speech engine, sandbox self-test). 4. **Talk**. 5. **Approvals** (badge with count). 6. **Backup**. 7. **Updates**.
-Facts, skills, audit and usage sit under "Activity" (read-only) inside Backup & Activity; not top level. Strict mode lives on Approvals.
+Facts, skills, audit and usage sit under "Activity" (view and remove) inside Backup & Activity; not top level. Strict mode lives on Approvals.
 Home = a status page: Claude connected, connectors ok, devices online, approvals waiting, update available. Each line is a link.
 
 ## 4. First run (6 steps)

@@ -201,6 +201,15 @@ describe("core", () => {
     expect(runner.requests.map((r) => r.prompt)).toEqual(["one"]);
   });
 
+  it("drops the conversation before the next request when asked, so something just removed is not remembered from it", async () => {
+    const { core, runner } = build(new ScriptedAgentRunner(() => ({ text: "ok", sessionId: "s1" })));
+    await core.handle(msg("I live in Kreis 4"));
+    core.startFreshNext();
+    await core.handle(msg("where do I live?"));
+    await core.handle(msg("thanks"));
+    expect(runner.requests.map((r) => r.sessionId)).toEqual([undefined, undefined, "s1"]);
+  });
+
   describe("confirmation", () => {
     const proposesOnce = (c: Confirmations) => {
       let first = true;

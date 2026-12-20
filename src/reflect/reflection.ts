@@ -20,7 +20,7 @@ export interface Reflection {
 const WINDOW_MS = 24 * 3_600_000;
 const RUN_TIMEOUT_MS = 5 * 60_000;
 
-export function createReflection(deps: { skills: SkillStore; day: DayLog; audit: AuditLog; now: () => number; maxChanges: number; }): Reflection {
+export function createReflection(deps: { skills: SkillStore; day: DayLog; audit: AuditLog; now: () => number; maxChanges: number; /** Nothing said before this is learned from: the owner removed something then. */ notBefore?: () => number }): Reflection {
   let windowStart: number | undefined;
   let changes = 0;
   let runSignal: AbortSignal | undefined;
@@ -78,7 +78,7 @@ export function createReflection(deps: { skills: SkillStore; day: DayLog; audit:
     tools: [save, del],
     begin,
     async run(runner, signal) {
-      const since = deps.now() - WINDOW_MS;
+      const since = Math.max(deps.now() - WINDOW_MS, deps.notBefore?.() ?? 0);
       const entries = deps.day.since(since);
       if (!entries.some((e) => e.kind === "owner" || e.kind === "read")) return "skipped";
       begin(since);

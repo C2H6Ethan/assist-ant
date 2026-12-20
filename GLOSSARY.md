@@ -100,7 +100,7 @@
 
 **Scheduled task**: a core feature, not a connector. A web task or a connector read that runs on a schedule and tells the owner when a condition is met, for example a price watch. Capped in number and frequency; it never starts a write without the normal confirmation.
 
-**Dashboard** (formerly "panel"; full name "AssistAnt Dashboard"): the small private web page for setup (setup pages without JavaScript; the Talk page is the exception): connecting the Claude account, installing connectors, entering their keys, approving tier 3 actions, and viewing facts, skills and the audit log. It is not a chat.
+**Dashboard** (formerly "panel"; full name "AssistAnt Dashboard"): the small private web page for setup (setup pages without JavaScript; the Talk page is the exception): connecting the Claude account, installing connectors, entering their keys, approving tier 3 actions, viewing facts and skills (and removing one), and viewing the audit log. It is not a chat.
 
 **Milestone**: a group of slices that together leave the assistant usable in a new way, for example "Voice". The product is built once, milestone by milestone.
 
