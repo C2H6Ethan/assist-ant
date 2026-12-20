@@ -21,3 +21,10 @@ describe("ways to reach the owner", () => {
     expect(homeSystemPrompt({ operationIndex: [] })).toContain("none yet");
   });
 });
+
+describe("browsing or connecting", () => {
+  it("browses for one-off things and only offers a connector, once web tasks are on", () => {
+    expect(homeSystemPrompt({ operationIndex: [], web: true })).toContain("do not draft a connector nobody asked for");
+    expect(homeSystemPrompt({ operationIndex: [] })).not.toContain("do not draft a connector nobody asked for");
+  });
+});

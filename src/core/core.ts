@@ -74,7 +74,8 @@ export function createCore(deps: CoreDeps): Core {
     const action = deps.confirmation.current();
     if (!action || action.origin === "dashboard" || action.id === confirmationTextFor) return false; // a change started on the Dashboard is answered there
     confirmationTextFor = action.id;
-    await deps.send({ kind: "confirmationText", text: deps.confirmation.confirmationText(originOf(channel), action.room) });
+    const steps = deps.takeSteps?.() ?? [];
+    await deps.send({ kind: "confirmationText", text: deps.confirmation.confirmationText(originOf(channel), action.room), ...(steps.length ? { steps } : {}) });
     return true;
   };
 

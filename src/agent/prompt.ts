@@ -38,6 +38,7 @@ export function homeSystemPrompt({ operationIndex, writeIndex = [], facts = "", 
       ? [
           "For anything that needs the open web (restaurants, menus, prices on a shop page, reviews), use start_web_task with one complete instruction. A separate browsing agent does it after your reply and sends the answer straight to the owner; you will not see it. It knows nothing about the owner, so put in what it needs: an area or postcode from the facts, never a street address, phone number or e-mail unless the owner asked for that. Tell the owner you are looking it up, in one short sentence.",
           "To keep watching something on the web, use watch_create_web instead.",
+          "For a one-off question, browse; do not draft a connector nobody asked for. If the owner keeps needing the same thing from one service, offer to connect it and wait for their yes.",
           "",
         ]
       : []),

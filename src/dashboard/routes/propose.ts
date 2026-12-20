@@ -12,9 +12,10 @@ export function proposeOnDashboard(propose: Confirmation["propose"], change: { k
  * A change the owner made by pressing the button on the page that shows what it does: that press is the approval,
  * so it runs at once, through the same record as every other change.
  */
-export async function doOnDashboard(actions: Pick<Confirmation, "propose" | "approveOnDashboard">, change: Parameters<typeof proposeOnDashboard>[1]): Promise<{ ok: true } | { ok: false; text: string }> {
+export async function doOnDashboard(actions: Pick<Confirmation, "propose" | "approveOnDashboard">, change: Parameters<typeof proposeOnDashboard>[1], recorded?: () => void): Promise<{ ok: true } | { ok: false; text: string }> {
   const waiting = proposeOnDashboard(actions.propose, change);
   if (!waiting.ok) return waiting;
+  recorded?.();
   const outcome = await actions.approveOnDashboard(waiting.id);
   return outcome.handled && !outcome.failed ? { ok: true } : { ok: false, text: "That did not work. Nothing was changed." };
 }

@@ -7,7 +7,7 @@ import type { Drafts } from "../../connectors/drafts.ts";
 import { destinationWords, requestWords } from "../../connectors/manifest.ts";
 import type { SecretStore } from "../../secrets/store.ts";
 import { page, plain, queryValue, redirect } from "../http.ts";
-import { addressPage, connectorDetailPage, keyPage, removePage, turnOffPage } from "../pages/connector-detail.ts";
+import { addressConfirmPage, addressPage, connectorDetailPage, keyPage, removePage, turnOffPage } from "../pages/connector-detail.ts";
 import { setupConnectorPage, turnOnPage } from "../pages/connector-setup.ts";
 import { addConnectorPage, connectorsPage } from "../pages/connectors.ts";
 import type { Context, Handler, Record, Routes } from "./context.ts";
@@ -81,12 +81,11 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     const changes = entry.manifest.writes.filter((w) => w.sends === undefined).length;
     const to = destinationWords(entry.manifest, staged.values);
     const messages = entry.manifest.writes.some((w) => w.sends !== undefined) ? `, send messages to ${to || "you"} without asking (${requestWords(entry.manifest, staged.baseUrl, staged.values)})` : "";
-    staged.keep();
     const result = await doOnDashboard(deps.actions, {
       kind: TURN_ON_KIND,
       params: { id: entry.id, baseUrl: staged.baseUrl, network: staged.network, ...addressesOf(staged), ...(staged.values ? { values: staged.values } : {}) },
       summary: `turn on ${entry.name} at ${staged.baseUrl}. It can look things up without asking${messages}${changes ? `, and make ${changes} kind${changes === 1 ? "" : "s"} of change, each only after you confirm it` : ""}`,
-    });
+    }, staged.keep);
     if (!result.ok) return page(409, setupConnectorPage(entry, { address: staged.baseUrl, problem: { field: "app", text: result.text } }, ctx.chrome!));
     record("turn_on_connector", "ok", { app: entry.id, address: staged.baseUrl });
     return redirect(detailLink(entry, "on"));
@@ -159,6 +158,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
       record("check_address", "refused", { app: entry.id, address });
       return page(400, addressPage(entry, address, checked.problem, ctx.chrome!));
     }
+    if (ctx.form["sure"] !== "yes") return page(200, addressConfirmPage(entry, row.baseUrl, address, ctx.chrome!));
     const result = await doOnDashboard(deps.actions, {
       kind: CHANGE_ADDRESS_KIND,
       params: { id: entry.id, baseUrl: address, network: checked.network, ...addressesOf(checked) },

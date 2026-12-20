@@ -772,11 +772,15 @@ describe("dashboard: connectors", () => {
     expect(JSON.stringify(rig.audited)).not.toContain(SONARR_KEY);
   });
 
-  it("changing the address is done by the owner's own click, as a recorded Dashboard change", async () => {
-    const { r, proposals, decisions } = await post("/connectors/address", { app: "sonarr", address: "http://sonarr.lan:9999" }, { sonarrOn: true });
-    expect(r.headers.get("location")).toBe("/connectors/detail?app=sonarr&result=address_changed");
-    expect(proposals[0]).toMatchObject({ kind: "connectors:change_address", baseTier: 3, origin: "dashboard", params: { id: "sonarr", baseUrl: "http://sonarr.lan:9999", network: "lan", allowedAddresses: ["192.168.1.20"] } });
-    expect(decisions).toEqual(["approve a1b2"]);
+  it("shows the new address before the key goes there, and changes it on the second press", async () => {
+    const first = await post("/connectors/address", { app: "sonarr", address: "http://sonarr.lan:9999" }, { sonarrOn: true });
+    const html = await first.r.text();
+    for (const text of ["http://sonarr.lan:8989", "http://sonarr.lan:9999", "saved key will be sent"]) expect(html, text).toContain(text);
+    expect(first.proposals).toEqual([]);
+    const second = await post("/connectors/address", { app: "sonarr", address: "http://sonarr.lan:9999", sure: "yes" }, { sonarrOn: true });
+    expect(second.r.headers.get("location")).toBe("/connectors/detail?app=sonarr&result=address_changed");
+    expect(second.proposals[0]).toMatchObject({ kind: "connectors:change_address", baseTier: 3, origin: "dashboard", params: { id: "sonarr", baseUrl: "http://sonarr.lan:9999", network: "lan", allowedAddresses: ["192.168.1.20"] } });
+    expect(second.decisions).toEqual(["approve a1b2"]);
   });
 
   it("needs the form token for every change", async () => {

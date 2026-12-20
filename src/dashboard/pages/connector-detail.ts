@@ -109,8 +109,23 @@ export function addressPage(entry: CatalogueEntry, current: string, problem: str
     "/connectors",
     chrome,
     `${back(entry)}
-${pageHead(`${entry.name} address`, "AssistAnt checks the new address with the saved key. The saved key is then sent to the new address.")}
+${pageHead(`${entry.name} address`, "Next you see the old and new address side by side before anything changes.")}
 ${postForm("/connectors/address", chrome.csrf, `${hidden(entry)}\n${field({ name: "address", label: "Address", hint: `For example ${entry.exampleAddress}`, value: current, ...(problem ? { error: problem } : {}) }, "address")}`, { label: "Check and continue" })}
+<p class="after"><a href="/connectors/detail?app=${encodeURIComponent(entry.id)}">Cancel</a></p>`,
+  );
+}
+
+/** The last look before the saved key goes somewhere new: a mistyped address would receive it. */
+export function addressConfirmPage(entry: CatalogueEntry, from: string, to: string, chrome: Chrome): string {
+  const fields = `${hidden(entry)}<input type="hidden" name="address" value="${esc(to)}"><input type="hidden" name="sure" value="yes">`;
+  return appPage(
+    `${entry.name} address`,
+    "/connectors",
+    chrome,
+    `${back(entry)}
+${pageHead("Use this address?", entry.manifest.auth.type === "none" ? "Check it is right." : "Your saved key will be sent to it, so check it is right.")}
+${rowList([{ label: "Now", state: from }, { label: "New", state: to }])}
+${postForm("/connectors/address", chrome.csrf, fields, { label: "Use this address" })}
 <p class="after"><a href="/connectors/detail?app=${encodeURIComponent(entry.id)}">Cancel</a></p>`,
   );
 }

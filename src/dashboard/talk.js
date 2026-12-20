@@ -32,12 +32,14 @@
     event.preventDefault();
     const body = new URLSearchParams(new FormData(form));
     const box = form.querySelector("input[name=text]");
-    if (box) box.value = "";
     clearTimeout(timer);
-    fetch(form.action, { method: "POST", body }).then((r) => r.text()).then((html) => {
-      show(html, true);
+    // What was typed is cleared only once it arrived; if not, it stays in the box to send again.
+    fetch(form.action, { method: "POST", body }).then(async (r) => {
+      if (!r.ok) return wait();
+      if (box && box.value === body.get("text")) box.value = "";
+      show(await r.text(), true);
       document.querySelector("input[name=text]")?.focus();
-    }, () => location.assign("/talk"));
+    }).catch(wait);
   });
 
   history.scrollRestoration = "manual";

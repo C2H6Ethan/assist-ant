@@ -326,6 +326,7 @@ code { white-space: nowrap; }
 .abilities ul { margin: 0; padding-left: 1.2em; list-style: disc; }
 .abilities li { margin-bottom: var(--s2); overflow-wrap: anywhere; }
 .abilities details { margin-top: var(--s4); }
+.abilities .hint { display: block; overflow-wrap: anywhere; }
 .after { margin-top: var(--s4); }
 
 .transcript > li > span:last-child { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -335,7 +336,8 @@ code { white-space: nowrap; }
 .talk .composer .form { margin: 0; display: flex; align-items: flex-end; gap: var(--s3); }
 .composer .field { flex: 1; margin: 0; }
 .composer .actions { margin: 0; }
-.talk-new { display: flex; justify-content: flex-end; margin-top: var(--s4); }
+.talk-new { display: flex; justify-content: flex-end; margin-bottom: var(--s3); }
+.talk-new .btn { min-height: 36px; font-size: 0.875rem; }
 .talk .talk-new .form, .talk-new .actions { margin: 0; }
 /* The state and its Stop button are one line: none of the spacing of a form or a notice of its own. */
 .talk .talk-row { margin-top: var(--s4); }

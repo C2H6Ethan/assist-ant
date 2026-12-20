@@ -93,6 +93,14 @@ describe("watch_create", () => {
     expect(usual.proposals[0]!.summary).toContain("on Chat");
   });
 
+  it("waits for a value that is not there yet only when the place it should appear in is there", async () => {
+    const waiting = () => rig({ ok: true, data: { links: { self: "a" } }, tainted: false, evidence: "r1" });
+    const good = waiting();
+    expect((await good.create.handler(args({ path: "links.next.href", condition: { kind: "exists" } }))).isError).toBe(false);
+    expect(good.proposals[0]!.summary).toContain("(now: not there yet)");
+    expect((await waiting().create.handler(args({ path: "lnks.next", condition: { kind: "exists" } }))).isError).toBe(true);
+  });
+
   it("refuses parameters too long to read out, instead of shortening them", async () => {
     const { create, proposals } = rig();
     expect((await create.handler(args({ params: { q: "x".repeat(300) } }))).isError).toBe(true);

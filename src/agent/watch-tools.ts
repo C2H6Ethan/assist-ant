@@ -82,7 +82,10 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
       if (first.tainted) session.tainted = true;
       const current = extractPath(first.data, watch.path);
       // Waiting for something to appear (a date not announced yet) is what "exists" is for.
-      if (current === undefined && condition.kind !== "exists") return refuse("The answer has no value at that path. Read it with connector_read and choose the path again, or use the condition exists to wait for it to appear.");
+      // A mistyped path would wait for ever without a word, so at least the place it starts in has to be there.
+      const steps = watch.path.split(".");
+      const mayAppear = condition.kind === "exists" && (steps.length === 1 || extractPath(first.data, steps[0]!) !== undefined);
+      if (current === undefined && !mayAppear) return refuse("The answer has no value at that path. Read it with connector_read and choose the path again, or use the condition exists to wait for it to appear.");
       const value = current === undefined || current === null ? "not there yet" : typeof current === "number" || typeof current === "boolean" || (typeof current === "string" && WORD.test(current)) ? String(current) : "text";
       // The owner hears the parameters exactly as they will run, so a long one is refused instead of shortened.
       const readsWith = Object.keys(watch.target.params).length ? JSON.stringify(watch.target.params) : "";

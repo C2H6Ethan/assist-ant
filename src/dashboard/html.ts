@@ -90,6 +90,7 @@ ${inner}
 }
 
 export interface Field {
+  maxLength?: number;
   name: string;
   label: string;
   hint?: string;
@@ -104,7 +105,7 @@ export function field(f: Field, id: string): string {
   const describe = [f.hint ? `${id}h` : "", f.error ? `${id}e` : ""].filter(Boolean).join(" ");
   return `<div class="field${f.error ? " has-error" : ""}"><label for="${id}">${esc(f.label)}</label>${f.hint ? `<p class="hint" id="${id}h">${esc(f.hint)}</p>` : ""}${
     f.error ? `<p class="error-msg" id="${id}e">${esc(f.error)}</p>` : ""
-  }<input id="${id}" name="${esc(f.name)}" type="${f.type ?? "text"}" autocomplete="${esc(f.autocomplete ?? "off")}"${f.value !== undefined ? ` value="${esc(f.value)}"` : ""}${
+  }<input id="${id}" name="${esc(f.name)}" type="${f.type ?? "text"}" autocomplete="${esc(f.autocomplete ?? "off")}"${f.maxLength ? ` maxlength="${f.maxLength}"` : ""}${f.value !== undefined ? ` value="${esc(f.value)}"` : ""}${
     f.error ? ' aria-invalid="true"' : ""
   }${describe ? ` aria-describedby="${describe}"` : ""}></div>`;
 }
