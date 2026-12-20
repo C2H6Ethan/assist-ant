@@ -16,6 +16,8 @@ export interface WebThread {
   prompt(instruction: string, followUp: boolean): string;
   /** An answer the owner was sent. */
   add(exchange: Exchange): void;
+  /** True when there is no earlier answer to follow up on. */
+  isEmpty(): boolean;
   /** For a new topic or a new conversation. */
   clear(): void;
 }
@@ -31,6 +33,7 @@ export function createWebThread(): WebThread {
       const all = [...kept, exchange];
       kept = all.length > 1 + LATER_KEPT ? [all[0]!, ...all.slice(-LATER_KEPT)] : all;
     },
+    isEmpty: () => kept.length === 0,
     clear: () => void (kept = []),
   };
 }

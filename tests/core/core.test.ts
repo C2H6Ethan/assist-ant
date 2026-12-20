@@ -522,6 +522,16 @@ describe("core", () => {
         expect(kit.delivered).toMatchObject([{ outside: true }]);
       });
 
+      it("sends nothing when the earlier answer it means is gone", async () => {
+        const kit = withWeb(async () => ({ text: "What do you mean?", sessionId: "w" }), { lanes: { turn: "send that answer" } });
+        kit.sendVia = "telegram";
+        kit.followUps.add("send that answer");
+        await kit.core.handle(msg("send that to my phone"));
+        expect(kit.runner.requests.map((r) => r.profile)).toEqual(["home"]);
+        expect(kit.delivered).toEqual([]);
+        expect(kit.sent.at(-1)!.text).toContain("nothing was sent");
+      });
+
       it("is not sent when the search failed", async () => {
         const kit = withWeb(async () => ({ text: "", sessionId: "", error: "other" }));
         kit.sendVia = "telegram";

@@ -1,6 +1,7 @@
 import { Bot } from "grammy";
 import type { Channel, Inbound, Outbound } from "../../core/channel.ts";
 import { admitUpdate } from "./admit.ts";
+import { splitMessage } from "../../text/split.ts";
 
 export interface TelegramChannelOptions {
   token: string;
@@ -60,33 +61,13 @@ export class TelegramChannel implements Channel {
   }
 
   async send(msg: Outbound): Promise<void> {
-    for (const part of splitMessage(msg.text)) {
+    for (const part of splitMessage(msg.text, TELEGRAM_LIMIT)) {
       await this.bot.api.sendMessage(this.opts.ownerId, part, { link_preview_options: { is_disabled: true } });
     }
   }
 }
 
 const TELEGRAM_LIMIT = 4096;
-
-/** Cut text into parts of at most 4096 characters, after a line break when one is near. Joining the parts gives the original text. */
-function splitMessage(text: string): string[] {
-  const parts: string[] = [];
-  let rest = text;
-  while (rest.length > TELEGRAM_LIMIT) {
-    const cutAt = rest.lastIndexOf("\n", TELEGRAM_LIMIT - 1);
-    let end = cutAt > 0 ? cutAt + 1 : TELEGRAM_LIMIT;
-    // Never cut between the two halves of a character such as an emoji.
-    if (cutAt <= 0 && isHighSurrogate(rest.charCodeAt(end - 1))) end -= 1;
-    parts.push(rest.slice(0, end));
-    rest = rest.slice(end);
-  }
-  if (rest.length > 0) parts.push(rest);
-  return parts;
-}
-
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
-}
 
 function errorKind(error: unknown): string {
   return error instanceof Error ? error.name : "error";

@@ -54,6 +54,7 @@ const WEB_ANSWER_LIMIT = 1500;
 const WEB_LABEL = "From the web (a summary of pages, not from me):";
 const WEB_NOT_STARTED = "The web task was not started because a change is waiting for your OK. Answer that first, then ask again.";
 const WEB_WAITING_NOTE = "(A change is still waiting for your OK. A yes would approve that change, nothing in the text above.)";
+const WEB_NOTHING_TO_SEND = "I no longer have that web answer, so nothing was sent. Ask me to look it up again.";
 const WEB_TOO_SLOW = "The web task took too long and was stopped.";
 /** After this long without a request the next one starts a new conversation (design.md, Sessions). */
 const IDLE_RESET_MS = 30 * 60_000;
@@ -158,6 +159,8 @@ export function createCore(deps: CoreDeps): Core {
    * the answer goes straight to the owner (design: web tasks).
    */
   const runWebTask = async ({ instruction, followUp, sendVia }: WebTask, lane: Lane, scope: Scope): Promise<void> => {
+    // "Send me that" with no earlier answer kept would put a guess on the owner's phone.
+    if (followUp && sendVia !== undefined && webThread.isEmpty()) return reply(WEB_NOTHING_TO_SEND);
     const timeout = AbortSignal.timeout(deps.webTimeoutMs ?? 120_000);
     let message: string;
     let answer: string | undefined;

@@ -4,6 +4,7 @@ import { writeAtomic } from "../storage/atomic-file.ts";
 import { readJson } from "../storage/json-file.ts";
 import { dayIn } from "../text/day.ts";
 import { breakLinks } from "../text/links.ts";
+import { splitMessage } from "../text/split.ts";
 
 export interface Way {
   id: string;
@@ -41,6 +42,8 @@ export interface WaysDeps {
 
 const BUILT_IN: Way = { id: "built_in_chat", name: "Telegram (built in)" };
 const MAX_CHARS = 1000;
+/** A text longer than a service takes goes as several messages, never more than this. */
+const MAX_PARTS = 5;
 
 interface Stored {
   usual?: string;
@@ -56,8 +59,11 @@ export function createWays(deps: WaysDeps): Ways {
       const param = op.params[op.sends!];
       const limit = param?.type === "string" ? (param.maxLength ?? MAX_CHARS) : MAX_CHARS;
       const deliver = async (text: string): Promise<string | undefined> => {
-        const result = await deps.writer.execute({ connector: install.manifest.id, op: op.id, params: { [op.sends!]: text.slice(0, limit) } });
-        return result.ok ? undefined : result.error;
+        for (const part of splitMessage(text, limit).slice(0, MAX_PARTS)) {
+          const result = await deps.writer.execute({ connector: install.manifest.id, op: op.id, params: { [op.sends!]: part } });
+          if (!result.ok) return result.error;
+        }
+        return undefined;
       };
       return [{ id: install.manifest.id, name: install.manifest.name ?? install.manifest.title, deliver }];
     }),

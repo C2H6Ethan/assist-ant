@@ -63,10 +63,21 @@ describe("ways to reach the owner", () => {
     expect(await rig({ installs: [] }).ways.send("hi")).toMatchObject({ ok: false });
   });
 
-  it("cuts a message to what the service takes and keeps to a daily limit", async () => {
-    const { ways, sent, nextDay } = rig({ perDay: 1 });
-    await ways.send("a very long message indeed", { via: "chat" });
-    expect(sent[0]![1]).toHaveLength(10);
+  it("sends a text longer than the service takes as several messages, cut between lines, so nothing is lost", async () => {
+    const { ways, sent } = rig();
+    expect(await ways.send("one two\nthree\nfour five", { via: "chat" })).toMatchObject({ ok: true });
+    expect(sent.map((s) => s[1])).toEqual(["one two\n", "three\n", "four five"]);
+  });
+
+  it("does not flood a service with a very short limit", async () => {
+    const { ways, sent } = rig();
+    await ways.send("x".repeat(500), { via: "chat" });
+    expect(sent).toHaveLength(5);
+  });
+
+  it("keeps to a daily limit", async () => {
+    const { ways, nextDay } = rig({ perDay: 1 });
+    await ways.send("hello", { via: "chat" });
     expect(await ways.send("again")).toMatchObject({ ok: false, error: expect.stringContaining("today") });
     nextDay();
     expect(await ways.send("again")).toMatchObject({ ok: true });
