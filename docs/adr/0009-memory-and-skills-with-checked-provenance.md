@@ -40,4 +40,4 @@ The owner asked for learning to be seamless. The weekly digest, the "I learned" 
 
 ## Amendment 2026-12-20: a rewording is judged by the second model (owner)
 
-"i moved to Uster" said as "Lives in Uster" shares too few words with the quote, so it was refused, or saved beside the old home as the raw sentence. Now the second model also judges such a wording, with or without outside text, when at least half of its long words come from the quote. A wording that passes only this way is never shareable. Below half, nothing reaches the second model: a line written to steer it shares nothing with the quote.
+"i moved to Uster" said as "Lives in Uster" shares too few words with the quote, so it was refused, or saved beside the old home as the raw sentence. Now the second model also judges such a wording, with or without outside text, when at least half of its long words come from the quote. A wording that passes only this way is never shareable. Below half, nothing reaches the second model: a line written to steer it is mostly other words. Each word counts once, so repeating a quoted word makes no room.

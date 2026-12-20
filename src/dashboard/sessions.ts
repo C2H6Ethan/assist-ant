@@ -36,6 +36,9 @@ export function createSessions({ file, now, login }: { file: string; now: () => 
     writeAtomic(file, JSON.stringify({ login: login(), sessions: sessions.map(([id, e]) => ({ id, until: e.until })) }));
   };
 
+  // A file left from another login (or from before a reset) is emptied, so putting that login back revives nothing.
+  if (entries.size === 0 && Array.isArray(saved.sessions) && saved.sessions.length > 0) persist();
+
   return {
     start(lifetimeMs, keep) {
       const sessionId = randomBytes(32).toString("base64url");
@@ -54,7 +57,16 @@ export function createSessions({ file, now, login }: { file: string; now: () => 
       return { csrf: formToken(sessionId) };
     },
     end(sessionId) {
-      if (entries.delete(fingerprint(sessionId))) persist();
+      const id = fingerprint(sessionId);
+      const entry = entries.get(id);
+      if (!entry) return;
+      entries.delete(id);
+      try {
+        persist();
+      } catch (error) {
+        entries.set(id, entry); // not saved as ended: it would be back after a restart, so it has not ended
+        throw error;
+      }
     },
     endAll() {
       entries.clear();

@@ -13,7 +13,8 @@ export function textFollowsQuote(text: string, quote: string, atLeast = 0.7): bo
   const all = contentWords(text);
   if (all.length === 0) return true;
   // A text whose only long word is its subject has nothing left to compare, so it is refused.
-  const words = all.filter((w) => !SUBJECT.has(w));
+  // Each word counts once, so repeating a quoted word makes no room for others.
+  const words = [...new Set(all.filter((w) => !SUBJECT.has(w)))];
   if (words.length === 0) return false;
   const stems = new Set(contentWords(quote).map((w) => w.slice(0, 4)));
   const matching = words.filter((w) => stems.has(w.slice(0, 4))).length;

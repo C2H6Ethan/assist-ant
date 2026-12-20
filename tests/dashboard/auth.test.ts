@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -292,5 +292,25 @@ describe("staying logged in across a restart", () => {
     const { make, file, sessionId } = await loggedIn();
     writeFileSync(sessionsFile(file), "{ not json");
     expect(make().session(sessionId)).toBeUndefined();
+  });
+
+  it("forgets them for good after a reset, even if the old login file is put back", async () => {
+    const { make, file, sessionId } = await loggedIn();
+    renameSync(file, `${file}.old`);
+    make(); // a start without a login
+    renameSync(`${file}.old`, file);
+    expect(make().session(sessionId)).toBeUndefined();
+  });
+
+  it("says so when a logout cannot be saved, rather than letting the session come back later", async () => {
+    const { auth, file, sessionId } = await loggedIn();
+    const folder = join(file, "..");
+    chmodSync(folder, 0o500);
+    try {
+      expect(() => auth.logOut(sessionId)).toThrow();
+      expect(auth.session(sessionId)).toBeDefined(); // still logged in, so it can be tried again
+    } finally {
+      chmodSync(folder, 0o700);
+    }
   });
 });

@@ -87,7 +87,7 @@ function load(file: string): Stored | undefined {
   }
 }
 
-/** The Dashboard's one login (a name and a password, as Sonarr has), A remembered session outlives a restart. */
+/** The Dashboard's one login (a name and a password, as Sonarr has). A remembered session outlives a restart. */
 export function createAuth({ file, now }: AuthDeps): Auth {
   let stored = load(file);
   const sessions = createSessions({ file: join(dirname(file), "sessions.json"), now, login: () => stored?.salt });
