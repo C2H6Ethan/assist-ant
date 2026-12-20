@@ -37,3 +37,15 @@ describe("connectors that are not set up", () => {
     expect(homeSystemPrompt({ operationIndex: [] })).not.toContain("never guess an address");
   });
 });
+
+describe("connectors and the web", () => {
+  it("puts a connector that fits before a web search", () => {
+    expect(homeSystemPrompt({ operationIndex: [], web: true })).toContain("Use the web only when no read operation below fits");
+  });
+});
+
+describe("how answers are written", () => {
+  it.each([["home", homeSystemPrompt({ operationIndex: [] })], ["web", webSystemPrompt()]])("the %s agent is told never to use tables: an answer may be read aloud", (_, text) => {
+    expect(text).toContain("Never use tables");
+  });
+});

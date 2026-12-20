@@ -137,6 +137,24 @@ describe("ClaudeAgentRunner (real SDK, fake Messages API)", () => {
     expect(JSON.stringify(fake.turnRequests()[1]?.["messages"])).toContain("pineapple");
   }, 90_000);
 
+  // The library records a conversation's first instructions and reuses them unless told not to, so a connector
+  // turned on in the middle of a chat would not exist for the agent until a new chat.
+  it("sends the instructions as they are now when it continues a conversation", async () => {
+    api = await startFakeMessagesApi([{ text: "first" }, { text: "second" }]);
+    let instructions = "You can use: nothing yet.";
+    const runner = createClaudeAgentRunner({
+      model: "claude-haiku-5-5", maxTurns: 2, maxBudgetUsd: 1, systemPrompt: () => instructions, tools: [{ name: "connector_read", description: "read", inputShape: {}, handler: async () => ({ text: "", isError: false }) }],
+      audit: createAuditLog(join(dir, "prompt-audit.jsonl")),
+      workDir: join(dir, "prompt-work"),
+      env: { ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "test-key", DISABLE_TELEMETRY: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1" },
+    });
+    const signal = new AbortController().signal;
+    const one = await runner.run({ profile: "home", prompt: "hello", signal });
+    instructions = "You can use: train connections.";
+    await runner.run({ profile: "home", prompt: "and now?", sessionId: one.sessionId, signal });
+    expect(JSON.stringify(api.turnRequests()[1]?.["system"])).toContain("train connections");
+  }, 90_000);
+
   it("stops promptly when told to, and reports an error without throwing", async () => {
     const gone = await startFakeMessagesApi([]);
     await gone.close(); // its port now refuses connections, so the request keeps retrying

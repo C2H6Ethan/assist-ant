@@ -52,6 +52,7 @@ import { createUsageLog, describeUsage } from "./usage/usage.ts";
 import { isNumber, readField } from "./storage/json-file.ts";
 import { writeAtomic } from "./storage/atomic-file.ts";
 import { createChangeLog } from "./audit/changes.ts";
+import { withClock } from "./agent/clock.ts";
 import { createFactStore } from "./memory/facts.ts";
 import { createUndoLast } from "./memory/undo.ts";
 import { createSkillStore } from "./skills/store.ts";
@@ -344,7 +345,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     },
   };
   const core = createCore({
-    runner,
+    runner: withClock(runner, { now: Date.now, timeZone: config.timeZone }),
     send: (msg) => telegram.send(msg),
     confirmation,
     // The origin and the words belong to the request that is running, not to whatever message arrived last.

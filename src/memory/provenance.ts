@@ -1,13 +1,16 @@
 /** Words of four letters or more, lowercased. Short words carry no meaning worth comparing. */
 const contentWords = (text: string): string[] => text.toLowerCase().match(/\p{L}{4,}/gu) ?? [];
 
+/** Who a fact is about. The assistant writes "the owner lives in ...", which the owner never says of themselves. */
+const SUBJECT = new Set(["owner", "user"]);
+
 /**
  * Does the text say what the owner's quote said? Most of its content words must start like a word of the quote
  * (the first four letters, so "lives" matches "live"). A fact that talks about something the owner never said is refused,
  * which stops a model that was steered by pasted text from saving its own idea next to an innocent quote.
  */
 export function textFollowsQuote(text: string, quote: string): boolean {
-  const words = contentWords(text);
+  const words = contentWords(text).filter((w) => !SUBJECT.has(w));
   if (words.length === 0) return true;
   const stems = new Set(contentWords(quote).map((w) => w.slice(0, 4)));
   const matching = words.filter((w) => stems.has(w.slice(0, 4))).length;

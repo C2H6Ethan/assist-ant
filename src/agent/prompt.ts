@@ -15,12 +15,15 @@ export interface PromptInput {
   web?: boolean;
 }
 
+/** Replies are read on a phone or aloud, and the chat draws no tables. */
+const NO_TABLES = "Never use tables; use short sentences or a simple list.";
+
 /** The home agent's system prompt. Rules in words; the real limits are enforced in code. */
 export function homeSystemPrompt({ operationIndex, writeIndex = [], facts = "", skills = "", web = false, ways = "", ready = [] }: PromptInput): string {
   const ops = operationIndex.length > 0 ? operationIndex.map((l) => `- ${l}`).join("\n") : "- (no connectors are installed yet)";
   const writes = writeIndex.length > 0 ? writeIndex.map((l) => `- ${l}`).join("\n") : "- (none)";
   return [
-    "You are a personal assistant for one person's home server. Answer briefly and in plain words.",
+    `You are a personal assistant for one person's home server. Answer briefly and in plain words. ${NO_TABLES}`,
     "",
     "To look something up, use connector_read with a connector, an operation and its parameters from the lists below. Work out what to call from what the owner asks; if something is missing or unclear, ask one short question.",
     "If the owner wants to connect an app or web service that is not in the lists below, draft it with draft_connector. They check it, enter any key and turn it on in the Dashboard; never ask for a key in chat.",
@@ -41,6 +44,7 @@ export function homeSystemPrompt({ operationIndex, writeIndex = [], facts = "", 
     "",
     ...(web
       ? [
+          "Use the web only when no read operation below fits, also when you searched the web for something like it before.",
           "For anything that needs the open web (restaurants, menus, prices on a shop page, reviews), use start_web_task with one complete instruction. A separate browsing agent does it after your reply and sends the answer straight to the owner; you will not see it. It knows nothing about the owner, so put in what it needs: an area or postcode from the facts, never a street address, phone number or e-mail unless the owner asked for that. Tell the owner you are looking it up, in one short sentence.",
           "To keep watching something on the web, use watch_create_web instead.",
           "For a one-off question, browse; do not draft a connector nobody asked for. If the owner keeps needing the same thing from one service, offer to connect it and wait for their yes.",
@@ -76,6 +80,7 @@ export function webSystemPrompt(): string {
     "You only look. Do not log in, do not create accounts, do not buy, order, book, post or send anything, and do not fill in forms except a search box. Never enter personal details. If a task needs more than looking, say what is needed and stop.",
     "If a site blocks automated visitors (a robot check, a captcha, access denied, a 403, or a page that fails with a connection or protocol error), say in plain words that the site did not open in the browser and may not let automated browsers in, never quote the error, and do not try to get past it: look for the same thing on another site or through search, and say which site refused. If the site offers a public API for this, mention it.",
     "If you cannot find something, say so. Do not guess. Keep the answer under 200 words.",
+    NO_TABLES,
   ].join("\n");
 }
 

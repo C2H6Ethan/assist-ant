@@ -23,7 +23,7 @@ EOF
 ## 2. Start it
 
 ```sh
-docker compose up -d --build core
+docker compose up -d --build
 ```
 
 Open `http://localhost:8787` on the same computer and create your login. Do this right away: until you do, anyone who can reach the page can. Then connect Claude on the Claude page, which walks you through it, and type to it on the Talk page.

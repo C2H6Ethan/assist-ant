@@ -7,6 +7,9 @@ describe("textFollowsQuote", () => {
     ["Prefers 720p for downloads", "download this in 720p please, I prefer smaller files"],
     ["Vegetarian", "I am vegetarian"],
     ["", "anything at all"],
+    // The assistant often words a fact about "the owner"; that word is who it is about, not something that was said.
+    ["The owner lives in Winterthur.", "I live in Winterthur."],
+    ["The user is vegetarian.", "I am vegetarian"],
   ])("accepts %j for the quote %j", (text, quote) => expect(textFollowsQuote(text, quote)).toBe(true));
 
   it.each([

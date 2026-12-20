@@ -84,7 +84,8 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
           options: {
             model: options.model,
             ...(options.effort ? { effort: options.effort } : {}),
-            systemPrompt: typeof options.systemPrompt === "function" ? options.systemPrompt() : options.systemPrompt,
+            // Never "recorded": a continued conversation must get the instructions as they are now (research.md D11).
+            systemPrompt: { type: "custom", prompt: typeof options.systemPrompt === "function" ? options.systemPrompt() : options.systemPrompt, snapshot: false },
             tools: builtins,
             settingSources: [],
             strictMcpConfig: true,
