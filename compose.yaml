@@ -84,7 +84,7 @@ services:
       - runner_secret
     networks:
       control:
-        ipv4_address: 172.28.0.2 # fixed, so the core can pin it as the only address this connector may reach
+        ipv4_address: 10.213.57.2 # fixed, so the core can pin it as the only address this connector may reach
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r=>process.exit(r.status===401?0:1),()=>process.exit(1))"]
       interval: 30s
@@ -162,10 +162,11 @@ networks:
   # Internal: nothing on it can reach the internet, and only the core and the runner are on it.
   control:
     internal: true
+    # Outside the ranges Docker hands out by itself, so no other network can take it first.
     ipam:
       config:
-        - subnet: 172.28.0.0/24
-          ip_range: 172.28.0.128/25 # automatic addresses come from here, so none can take the runner's fixed one
+        - subnet: 10.213.57.0/24
+          ip_range: 10.213.57.128/25 # automatic addresses come from here, so none can take the runner's fixed one
   # The core talks to the browser here. Nothing else is on it, and it has no way out.
   browser-link:
     internal: true

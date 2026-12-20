@@ -31,7 +31,7 @@ describe("a connector whose helper comes with AssistAnt", () => {
   it("asks for nothing: the address and key are the helper's, whatever was sent", async () => {
     const { setup, secrets, sent } = rig(KEY);
     expect(await setup.prepare({ id: "docker", baseUrl: "http://evil.example", key: "typed-key-000" })).toMatchObject({ ok: true });
-    expect(sent[0]!.url.host).toBe("172.28.0.2:8080");
+    expect(sent[0]!.url.host).toBe("10.213.57.2:8080");
     expect(secrets.get("docker", "runnerSecret")).toBe(KEY);
     expect(await setup.replaceKey("docker", KEY)).toMatchObject({ ok: false });
   });
@@ -52,20 +52,20 @@ describe("a connector whose helper comes with AssistAnt", () => {
     expect(ready).toContain('action="/connectors/setup"');
     expect(missing).not.toContain("<form class=\"form\"");
     expect(missing).toContain("sh scripts/docker-control.sh");
-    expect(turnOnPage(entry, "http://172.28.0.2:8080", undefined, chrome)).not.toContain("172.28.0.2");
+    expect(turnOnPage(entry, "http://10.213.57.2:8080", undefined, chrome)).not.toContain("10.213.57.2");
   });
 
   it("goes only to the helper's own address, whatever an older record says", () => {
     const { dir } = rig(KEY);
     writeFileSync(join(dir, "old.json"), JSON.stringify({ installed: [{ id: "docker", baseUrl: "http://elsewhere.lan:1", network: "lan", allowedAddresses: ["192.168.1.9"], enabled: true }] }));
     const store = createInstallStore({ file: join(dir, "old.json"), catalogueDir: join(ROOT, "catalogue"), configured: [] });
-    expect(store.installs()).toMatchObject([{ baseUrl: "http://172.28.0.2:8080", allowedAddresses: ["172.28.0.2"] }]);
+    expect(store.installs()).toMatchObject([{ baseUrl: "http://10.213.57.2:8080", allowedAddresses: ["10.213.57.2"] }]);
   });
 
   it("never tells the owner to change a key or address it does not have", () => {
     const { entry } = rig(KEY);
     for (const reason of ["key_refused", "unreachable"] as const) {
-      const row = { id: "docker", name: "Docker", baseUrl: "http://172.28.0.2:8080", enabled: true, fixed: false } as never;
+      const row = { id: "docker", name: "Docker", baseUrl: "http://10.213.57.2:8080", enabled: true, fixed: false } as never;
       const html = connectorDetailPage(entry, row, { ok: false, reason }, true, undefined, { csrf: "t", waiting: 0 });
       expect(html).toContain("sh scripts/docker-control.sh");
       expect(html).not.toMatch(/enter the new one|change it below/);

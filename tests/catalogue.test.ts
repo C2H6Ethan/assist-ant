@@ -154,9 +154,9 @@ describe("catalogue connectors", () => {
     const rig = () => {
       const requests: HttpRequest[] = [];
       const deps = {
-        installs: () => [{ manifest: load("docker.json"), baseUrl: "http://172.28.0.2:8080", network: "lan" as const, allowedAddresses: ["172.28.0.2"] }],
+        installs: () => [{ manifest: load("docker.json"), baseUrl: "http://10.213.57.2:8080", network: "lan" as const, allowedAddresses: ["10.213.57.2"] }],
         secrets: { get: () => "r".repeat(32), allValues: () => ["r".repeat(32)] },
-        resolve: async () => ["172.28.0.2"],
+        resolve: async () => ["10.213.57.2"],
         http: async (req: HttpRequest) => (requests.push(req), lists(req)),
       };
       return { engine: createConnectorEngine(deps), writer: createConnectorWriter(deps), requests };
