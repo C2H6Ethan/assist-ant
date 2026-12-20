@@ -50,16 +50,16 @@ export function createWatchRunner(deps: {
   /** `at` is when this tick started: using it, not the time the read ended, keeps a 15-minute watch at 15 minutes. */
   const run = async (w: Watch, at: number): Promise<void> => {
     if (w.once && at - Date.parse(w.createdAt) >= ONCE_FOR_MINUTES * MS_PER_MINUTE) {
-      await deps.notify(`Watch "${w.name}": I gave up after ${ONCE_FOR_MINUTES / 60} hours, because it did not happen. Ask me to look at it.`, w.via);
+      await deps.notify(`Watch "${w.name}": I gave up after ${ONCE_FOR_MINUTES / 60} hours, without seeing it happen. Ask me to look at it.`, w.via);
       deps.store.delete(w.id);
       return;
     }
     deps.store.countRead();
+    // Noted before the run: nothing that goes wrong afterwards, such as a message that cannot be sent, may repeat it before it is due.
+    deps.store.update(w.id, { lastRunAt: at });
     const target = w.target;
     let answer: ReadAnswer;
     if ("web" in target) {
-      // Noted before the run: a run costs money, so nothing that goes wrong afterwards may repeat it before it is due.
-      deps.store.update(w.id, { lastRunAt: at });
       const found = await deps.web!.value(target.web);
       if (!found.ok && found.interrupted) return deps.store.update(w.id, { lastRunAt: w.lastRunAt ?? 0 });
       answer = found.ok ? { ok: true, data: { value: found.value }, tainted: true } : { ok: false, error: "no value" };

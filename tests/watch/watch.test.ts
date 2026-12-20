@@ -190,6 +190,16 @@ describe("runner", () => {
     expect(told).toHaveLength(1);
   });
 
+  it("waits its interval before trying a failed notice again, so it cannot use up the day's reads", async () => {
+    store.add(job());
+    let reads = 0;
+    const runner = createWatchRunner({ store, now: () => now, maxReadsPerDay: 99, read: async () => (reads++, { ok: true, data: { item: { price: 18 } }, tainted: false }), notify: async () => Promise.reject(new Error("offline")) });
+    await runner.tick();
+    now += MIN;
+    await runner.tick();
+    expect(reads).toBe(1);
+  });
+
   it("says once after three failed reads in a row, and once when the day's reads are used up", async () => {
     store.add(job({ everyMinutes: 15 }));
     const told: string[] = [];
