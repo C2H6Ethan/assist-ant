@@ -18,22 +18,12 @@ export interface WebTaskQueue {
   take(lane?: Lane): WebTask | undefined;
 }
 
-/** One waiting web task, and a cap on how many may start per local day (they cost more than a normal request). */
-export function createWebTaskQueue(options: { dailyCap: number; now?: () => number }): WebTaskQueue {
-  const now = options.now ?? Date.now;
+/** One waiting web task per lane. There is no daily limit (owner decision): only the owner's own messages start one. */
+export function createWebTaskQueue(): WebTaskQueue {
   const waiting: Record<Lane, WebTask | undefined> = { turn: undefined, confirmed: undefined };
-  let day = "";
-  let count = 0;
   return {
     add(task, lane = "turn") {
       if (waiting[lane] !== undefined) return { ok: false, error: "A web task is already waiting. Do not start another." };
-      const today = new Date(now()).toDateString();
-      if (today !== day) {
-        day = today;
-        count = 0;
-      }
-      if (count >= options.dailyCap) return { ok: false, error: "The limit for web tasks today is used up. It starts again tomorrow." };
-      count += 1;
       waiting[lane] = task;
       return { ok: true };
     },

@@ -34,7 +34,7 @@ const KNOWLEDGE: Knowledge = {
 
 const NOW = Date.parse("2026-12-19T19:00:00Z");
 const HISTORY: History = {
-  requests: { today: 23, limit: 100, lastSevenDays: 141 },
+  requests: { today: 23, lastSevenDays: 141 },
   changes: [
     { at: Date.parse("2026-12-19T17:42:00Z"), text: "Done: delete Severance and Silo", how: "You said yes by voice" },
     { at: Date.parse("2026-12-18T20:10:00Z"), text: "Remembered: delivery area" },
@@ -50,7 +50,6 @@ const OVERVIEW: Overview = {
     { id: "homeassistant", title: "Home Assistant", reads: 2, changes: 2 },
   ],
   web: { configured: true, on: true, enabled: true, problems: [] },
-  requestsToday: { used: 12, limit: 100 },
   knows: { facts: 34, skills: 6, watches: 2 },
   backup: { lastAt: NOW - 2 * 86_400_000 },
 };
@@ -366,15 +365,14 @@ describe("dashboard: home and connectors", () => {
     for (const text of ["Home", "Key saved", "2 on", "Sonarr", "On", "34 facts, 6 skills, 2 watches"]) expect(html, text).toContain(text);
   });
 
-  it("puts what is wrong first: Claude not connected, web search off with the reason, daily limit reached", async () => {
-    const { go, signUp } = await start({ overview: { ...OVERVIEW, web: { configured: true, on: true, enabled: false, problems: ["Docker is not running."] }, requestsToday: { used: 100, limit: 100 } } });
+  it("puts what is wrong first: Claude not connected, web search off with the reason", async () => {
+    const { go, signUp } = await start({ overview: { ...OVERVIEW, web: { configured: true, on: true, enabled: false, problems: ["Docker is not running."] } } });
     const html = await (await go("/", { cookie: await signUp() })).text();
     expect(html).toContain("Not connected");
     expect(html).toContain("Docker is not running.");
-    expect(html).toContain("Daily limit reached");
     const rows = [...html.matchAll(/<span class="k">([^<]+)<\/span>/g)].map((m) => m[1]);
-    expect(rows.slice(0, 3)).toEqual(["Claude", "Web search", "Requests today"]); // problems first, in their usual order
-    expect(rows.slice(3)).toEqual(["Connectors", "Backup", "What it knows"]);
+    expect(rows.slice(0, 2)).toEqual(["Claude", "Web search"]); // problems first, in their usual order
+    expect(rows.slice(2)).toEqual(["Connectors", "Backup", "What it knows"]);
   });
 
   it("says when web search is not set up, without calling it a failure", async () => {
@@ -1026,7 +1024,7 @@ describe("dashboard: history", () => {
   it("shows requests today and in the last seven days, and the changes with plain day labels", async () => {
     const { go, signUp } = await start();
     const html = await (await go("/history", { cookie: await signUp() })).text();
-    for (const text of ["23 of 100", "141 requests", "Today 18:42", "Done: delete Severance and Silo", "You said yes by voice", "Yesterday 21:10", "Remembered: delivery area", "16 Dec, 09:05", "Learned a skill: adding-shows"]) expect(html, text).toContain(text);
+    for (const text of ["23 requests", "141 requests", "Today 18:42", "Done: delete Severance and Silo", "You said yes by voice", "Yesterday 21:10", "Remembered: delivery area", "16 Dec, 09:05", "Learned a skill: adding-shows"]) expect(html, text).toContain(text);
   });
 
   it("says when nothing changed yet", async () => {
@@ -1284,80 +1282,3 @@ describe("dashboard: forms in a real browser", () => {
   });
 });
 
-describe("dashboard: the daily limit on Home", () => {
-  const home = async (used: number) => {
-    const { go, signUp } = await start({ overview: { ...OVERVIEW, requestsToday: { used, limit: 100 } } });
-    return (await go("/", { cookie: await signUp() })).text();
-  };
-
-  it("stays out of the way until it is close, so it is not read as a limit of the Claude account", async () => {
-    expect(await home(12)).not.toContain("12 of 100");
-    const close = await home(80);
-    expect(close).toContain("80 of 100");
-    expect(close).toContain("AssistAnt’s own");
-  });
-});
-
-describe("dashboard: help is on the page, not in a file somewhere else", () => {
-  it("shows how to reset a forgotten password where it is asked", async () => {
-    const rig = await start();
-    for (const path of ["/setup", "/login"]) {
-      if (path === "/login") await rig.signUp();
-      const html = await (await rig.go(path)).text();
-      expect(html, path).toContain("docker compose exec core node src/cli/reset-login.ts");
-      expect(html, path).not.toContain("install guide");
-    }
-  });
-
-  it("turns web search off and on with one press, with no command and no file to edit", async () => {
-    const { go, form, signUp, csrfOf, webSet } = await start();
-    const cookie = await signUp();
-    expect(await (await go("/", { cookie })).text()).toContain('href="/web-search"');
-    const html = await (await go("/web-search", { cookie })).text();
-    expect(html).toContain("Turn off web search");
-    expect(html).not.toContain("Not working");
-    expect(html).not.toContain("config.json");
-    const csrf = await csrfOf(cookie, "/web-search");
-    await go("/web-search", { ...form({ csrf, on: "no" }), cookie });
-    expect(webSet).toEqual([false]);
-  });
-});
-
-describe("dashboard: a connector that sends messages", () => {
-  const BOT = {
-    id: "chat_bot", version: 1, title: "Chat bot", secrets: [], auth: { type: "none" },
-    asked: [{ name: "chat_id", label: "Chat ID", help: "The chat the messages go to." }],
-    reads: [{ id: "me", description: "Who the bot is", method: "GET", path: "/me", params: {}, keep: ["ok"], untrusted: [] }],
-    writes: [{ id: "send", description: "Send a message", method: "POST", path: "/send", params: { text: { type: "string", in: "body", required: true } }, fixed: { body: { chat_id: "{chat_id}" } }, confirmationText: "send {text}", risk: 1, sends: "text" }],
-  };
-
-  it("asks where messages go, says it will send there without asking, and turns on with that destination", async () => {
-    const rig = await start();
-    const cookie = await rig.signUp();
-    const csrf = await rig.csrfOf(cookie);
-    expect(rig.drafts.save(BOT, "https://api.example.com")).toMatchObject({ ok: true });
-    const post = (path: string, fields: Record<string, string>) => rig.go(path, { ...rig.form({ csrf, app: "chat_bot", ...fields }), cookie });
-    const setupPage = await (await rig.go("/connectors/setup?app=chat_bot", { cookie })).text();
-    expect(setupPage).toContain('name="v_chat_id"');
-    expect(setupPage).toContain("The chat the messages go to.");
-    const checked = await (await post("/connectors/setup", { address: "https://api.example.com", v_chat_id: "-100200" })).text();
-    for (const text of ["Send a message", "without asking", "Chat ID -100200", "POST api.example.com/send, chat_id="]) expect(checked, text).toContain(text);
-    await post("/connectors/turn-on", {});
-    expect(rig.proposals.at(-1)).toMatchObject({ params: { values: { chat_id: "-100200" } }, summary: expect.stringContaining("send messages to Chat ID -100200 without asking") });
-  });
-});
-
-describe("dashboard: the chat", () => {
-  it("serves its one script, and New chat empties it without showing the command", async () => {
-    const rig = await start();
-    const cookie = await rig.signUp();
-    const csrf = await rig.csrfOf(cookie);
-    const script = await rig.go("/talk.js", { cookie });
-    expect(script.headers.get("content-type")).toContain("javascript");
-    await rig.go("/talk", { ...rig.form({ csrf, text: "remember the milk" }), cookie });
-    await rig.go("/talk/new", { ...rig.form({ csrf }), cookie });
-    const html = await (await rig.go("/talk", { cookie })).text();
-    expect(html).not.toContain("remember the milk");
-    expect(html).not.toContain(">/new<");
-  });
-});

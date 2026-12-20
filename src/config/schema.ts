@@ -44,8 +44,6 @@ export const configSchema = z.strictObject({
       maxBudgetUsdPerRequest: z.number().positive().default(0.5),
       maxBudgetUsdReflect: z.number().positive().default(0.5),
       maxBudgetUsdWeb: z.number().positive().default(1),
-      dailyWebTasks: positiveInt.default(20),
-      dailyRequestCap: positiveInt.default(100),
       maxFacts: positiveInt.default(50),
       maxLearnedSkills: positiveInt.default(30),
     })

@@ -18,7 +18,7 @@ function rig(over: { enabled?: boolean; tainted?: boolean; waiting?: boolean; wa
   facts.save({ key: "delivery_area", text: "Kreis 4", label: "shareable" });
   const session = createSession();
   session.tainted = over.tainted ?? false;
-  const queue = createWebTaskQueue({ dailyCap: 5 });
+  const queue = createWebTaskQueue();
   const proposals: ProposalInput[] = [];
   const [start] = createWebTools({
     queue,
@@ -146,21 +146,11 @@ describe("start_web_task", () => {
     expect(proposals).toHaveLength(0);
   });
 
-  it("tells the model the daily limit when it is reached", async () => {
-    const { start, queue } = rig();
-    for (let i = 0; i < 5; i++) {
-      await start.handler({ instruction: `task ${i}` });
-      queue.take();
-    }
-    const out = await start.handler({ instruction: "one more" });
-    expect(out).toMatchObject({ isError: true });
-    expect(out.text).toContain("limit");
-  });
 });
 
 describe("web executor", () => {
   it("starts the task after the owner shared it", async () => {
-    const queue = createWebTaskQueue({ dailyCap: 5 });
+    const queue = createWebTaskQueue();
     const result = await createWebExecutor(queue).run({ kind: "web:share", params: { instruction: "find sushi at langstrasse 12" } } as never);
     expect(result.ok).toBe(true);
     expect(queue.take("confirmed")).toEqual({ instruction: "find sushi at langstrasse 12", followUp: false });
@@ -168,7 +158,7 @@ describe("web executor", () => {
   });
 
   it("refuses odd params", async () => {
-    const queue = createWebTaskQueue({ dailyCap: 5 });
+    const queue = createWebTaskQueue();
     expect((await createWebExecutor(queue).run({ kind: "web:share", params: { instruction: 5 } } as never)).ok).toBe(false);
     expect((await createWebExecutor(queue).run({ kind: "web:other", params: {} } as never)).ok).toBe(false);
   });

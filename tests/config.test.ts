@@ -27,14 +27,13 @@ describe("config loader", () => {
     // Chat thinks little (it is frequent); writing a connector gets the stronger model (rare, and mistakes annoy).
     expect(config.models.writer).toContain("sonnet");
     expect(config.effort).toEqual({ home: "low", web: "medium", writer: "medium", reflect: "low" });
-    expect(config.limits.dailyRequestCap).toBeGreaterThan(0);
     expect(config.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
   });
 
   it("lets one value be changed without repeating the rest", () => {
-    const config = parseConfig(JSON.stringify({ limits: { dailyRequestCap: 7 }, timeZone: "Europe/Zurich" }), "x");
-    expect(config.limits.dailyRequestCap).toBe(7);
-    expect(config.limits.maxFacts).toBe(50);
+    const config = parseConfig(JSON.stringify({ limits: { maxFacts: 7 }, timeZone: "Europe/Zurich" }), "x");
+    expect(config.limits.maxFacts).toBe(7);
+    expect(config.limits.maxLearnedSkills).toBe(30);
   });
 
   it("refuses a time zone that does not exist", () => {

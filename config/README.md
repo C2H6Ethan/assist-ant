@@ -12,5 +12,5 @@ Every setting has a default, so `{}` is a working setup. Put your changes in a `
 | `models` | `home` (chat), `web`, `reflect` (nightly), `writer` (connectors): exact model IDs. | Haiku, Sonnet, Haiku, Sonnet |
 | `effort` | `home`, `web`, `writer`, `reflect`: `low`, `medium` or `high`. | low, medium, medium, low |
 | `paths.dataDir` | Facts, skills, logs and saved keys. Back it up. | `/data` |
-| `limits` | Turns and dollar guards per request, `dailyRequestCap` (100), `dailyWebTasks` (20), `maxFacts` (50), `maxLearnedSkills` (30). | |
+| `limits` | Turns and dollar guards per request, `maxFacts` (50), `maxLearnedSkills` (30). | |
 | `schedule` | `reflectionTime` (03:00). | |

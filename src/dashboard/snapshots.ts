@@ -24,7 +24,6 @@ export interface ViewSources {
   installs: () => Install[];
   webHealth: Pick<WebSearch, "status">;
   usage: UsageLog;
-  dailyRequestCap: number;
   facts: FactStore;
   skills: SkillStore;
   watches: WatchStore;
@@ -50,7 +49,6 @@ export function createViews(sources: ViewSources): Views {
       return {
         connectors: installs().map((i) => ({ id: i.manifest.id, title: i.manifest.title, reads: i.manifest.reads.length, changes: i.manifest.writes.length })),
         web: { configured: web.configured, on: web.on, enabled: web.enabled, problems: web.problems },
-        requestsToday: { used: usage.today()?.requests ?? 0, limit: sources.dailyRequestCap },
         backup: (() => {
           const newest = sources.backups.list()[0];
           return newest ? { lastAt: newest.at } : {};
@@ -81,7 +79,7 @@ export function createViews(sources: ViewSources): Views {
       };
     },
     history: () => ({
-      requests: { today: usage.today()?.requests ?? 0, limit: sources.dailyRequestCap, lastSevenDays: usage.days(7).reduce((sum, d) => sum + d.requests, 0) },
+      requests: { today: usage.today()?.requests ?? 0, lastSevenDays: usage.days(7).reduce((sum, d) => sum + d.requests, 0) },
       changes: buildChanges({ auditLines: lastAuditLines(join(sources.dataDir, "audit.jsonl"), 5000), memoryChanges: sources.changes.since(sources.now() - NINETY_DAYS), limit: 50 }),
     }),
   };

@@ -157,7 +157,7 @@ export async function createApp(options: AppOptions): Promise<App> {
   const watches = createWatchStore(join(dataDir, "watches.json"));
   const usage = createUsageLog(join(dataDir, "usage.json"), { timeZone: config.timeZone });
   const dayLog = createDayLog(join(dataDir, "daylog.jsonl"));
-  const webTasks = createWebTaskQueue({ dailyCap: config.limits.dailyWebTasks });
+  const webTasks = createWebTaskQueue();
   // Web tasks are on only while the browser self-test passes (design: browser and sandbox); without a configured browser they stay off.
   const webHealth = createWebSearch({
     path: join(dataDir, "web-search.json"),
@@ -367,11 +367,10 @@ export async function createApp(options: AppOptions): Promise<App> {
     takeSteps: () => session.steps.take(),
     takeWebTask: (lane) => webTasks.take(lane),
     sendToOwner: (text, options) => ways.send(text, options),
-    dailyRequestCap: config.limits.dailyRequestCap,
     timeZone: config.timeZone,
     commands: {
       "/memory": () => facts.render() || "I do not remember anything about you yet.",
-      "/usage": () => describeUsage(usage.days(7), dayIn(Date.now(), config.timeZone), config.limits.dailyRequestCap),
+      "/usage": () => describeUsage(usage.days(7), dayIn(Date.now(), config.timeZone)),
       "/connectors": () =>
         installs().map((i) => `- ${i.manifest.id}: ${i.manifest.title} (${i.manifest.reads.length} reads, ${i.manifest.writes.length} changes that need your OK)`).join("\n") || "No connectors are installed.",
       "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${STATE_WORDS[w.state]}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
@@ -471,6 +470,6 @@ export async function createApp(options: AppOptions): Promise<App> {
       }
       return removed;
     },
-    views: createViews({ installs, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, limits: config.limits, backups, confirmation, dataDir, now: Date.now }),
+    views: createViews({ installs, webHealth, usage, facts, skills, watches, changes, limits: config.limits, backups, confirmation, dataDir, now: Date.now }),
   };
 }

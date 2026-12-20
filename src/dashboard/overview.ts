@@ -4,7 +4,6 @@ export interface Overview {
   connectors: { id: string; title: string; reads: number; changes: number }[];
   /** `configured` is false when no browser is set up at all. */
   web: { configured: boolean; on: boolean; enabled: boolean; problems: string[] };
-  requestsToday: { used: number; limit: number };
   knows: { facts: number; skills: number; watches: number };
   /** When the newest backup was made, if there is one (ms since the epoch). */
   backup: { lastAt?: number };
@@ -22,7 +21,7 @@ export interface Knowledge {
 
 /** What was changed and how many requests were made, for the read-only "History" page. */
 export interface History {
-  requests: { today: number; limit: number; lastSevenDays: number };
+  requests: { today: number; lastSevenDays: number };
   /** Newest first. `at` is milliseconds since the epoch. */
   changes: { at: number; text: string; how?: string }[];
 }

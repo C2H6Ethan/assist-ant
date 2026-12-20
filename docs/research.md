@@ -544,3 +544,6 @@ The Docker helper also answers `GET /usage`: memory and CPU of each running cont
 ## Web search is built in
 
 See ADR 0006, amendment 2026-12-20. Why not off by default behind a command: the owner could not find or run it, and a feature nobody can turn on helps no one. Compose starts services without a profile on a plain `up` [https://docs.docker.com/compose/how-tos/profiles/].
+
+## Daily limits on requests and web searches removed (2026-12-20, owner decision)
+The limits of 100 requests and 20 web searches a day are gone: the owner does not want caps. What still bounds cost: only the owner's messages start work (watches have their own read limit), one request runs at a time, each run has turn, money and time limits, a web search cannot start another, and the Claude plan has its own limit, which is reported with its reset time. Rejected: keeping them set high, which only moves the point where the assistant stops for no reason the owner can see.

@@ -1,4 +1,3 @@
-import { dayIn } from "../text/day.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
 import { failureMessage } from "../agent/failure.ts";
 import type { AgentResult, AgentRunner } from "./agent-runner.ts";
@@ -20,8 +19,6 @@ export interface CoreDeps {
   takeNotices?: () => string[];
   /** The pages the request that just ended leads to. */
   takeSteps?: () => NextStep[];
-  /** Most requests that may start in one local day. A safety cap on cost; commands and confirmations do not count. */
-  dailyRequestCap?: number;
   /** The owner's time zone: the daily cap starts over at midnight there. */
   timeZone?: string;
   /** The web task the home agent left for the core, if any. Taking it empties the queue. The core runs it after the reply. */
@@ -91,17 +88,6 @@ export function createCore(deps: CoreDeps): Core {
     const steps = deps.takeSteps?.() ?? [];
     await deps.send({ kind: "confirmationText", text: deps.confirmation.confirmationText(originOf(channel), action.room), ...(steps.length ? { steps } : {}) });
     return true;
-  };
-
-  const dayKey = (ms: number): string => dayIn(ms, deps.timeZone);
-  /** The local days of the requests that started recently (older ones are dropped as the day changes). */
-  const requestDays: string[] = [];
-  const countToday = (): number => {
-    const today = dayKey((deps.now ?? Date.now)());
-    const kept = requestDays.filter((d) => d === today);
-    requestDays.length = 0;
-    requestDays.push(...kept);
-    return kept.length;
   };
 
   const withNotices = (text: string): string => {
@@ -285,12 +271,7 @@ export function createCore(deps: CoreDeps): Core {
         await reply("I am busy with other requests. Please try again in a moment.");
         return;
       }
-      if (deps.dailyRequestCap !== undefined && countToday() >= deps.dailyRequestCap) {
-        await reply("The limit for requests today is used up. It starts again tomorrow.");
-        return;
-      }
       pending += 1;
-      requestDays.push(dayKey((deps.now ?? Date.now)()));
       const epoch = generation;
       const mine = tail.then(() => runOne(msg, text, epoch)).finally(() => {
         pending -= 1;

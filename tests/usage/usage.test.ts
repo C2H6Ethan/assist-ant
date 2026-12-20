@@ -44,9 +44,9 @@ describe("usage log", () => {
   });
 
   it("describes it in plain words", () => {
-    expect(describeUsage([{ day: "2026-12-19", requests: 3, costUsd: 0.03 }], "2026-12-19", 100)).toBe(
-      "Today: 3 of 100 requests, about $0.03 (an estimate; a subscription is not charged per request).\nLast 7 days: 3 requests, about $0.03.",
+    expect(describeUsage([{ day: "2026-12-19", requests: 3, costUsd: 0.03 }], "2026-12-19")).toBe(
+      "Today: 3 requests, about $0.03 (an estimate; a subscription is not charged per request).\nLast 7 days: 3 requests, about $0.03.",
     );
-    expect(describeUsage([], "2026-12-19", 100)).toBe("Today: 0 of 100 requests, about $0.00 (an estimate; a subscription is not charged per request).\nLast 7 days: 0 requests, about $0.00.");
+    expect(describeUsage([], "2026-12-19")).toBe("Today: 0 requests, about $0.00 (an estimate; a subscription is not charged per request).\nLast 7 days: 0 requests, about $0.00.");
   });
 });

@@ -16,7 +16,7 @@ ${section(
   "Requests",
   "How many times AssistAnt answered you.",
   rowList([
-    { label: "Today", state: `${history.requests.today} of ${history.requests.limit}`, hint: `At ${history.requests.limit} it stops answering until midnight.` },
+    { label: "Today", state: plural(history.requests.today, "request") },
     { label: "Last 7 days", state: plural(history.requests.lastSevenDays, "request") },
   ]),
 )}

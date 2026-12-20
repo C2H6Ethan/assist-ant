@@ -45,12 +45,12 @@ export function createUsageLog(path: string, options: { now?: () => number; time
 
 const money = (n: number): string => `$${n.toFixed(2)}`;
 
-/** The `/usage` answer: today against the daily cap, and the last seven days. */
-export function describeUsage(days: DayUsage[], today: string, dailyCap: number): string {
+/** The `/usage` answer: today and the last seven days. */
+export function describeUsage(days: DayUsage[], today: string): string {
   const now = days.find((d) => d.day === today);
   const week = days.reduce((sum, d) => ({ requests: sum.requests + d.requests, costUsd: sum.costUsd + d.costUsd }), { requests: 0, costUsd: 0 });
   return [
-    `Today: ${now?.requests ?? 0} of ${dailyCap} requests, about ${money(now?.costUsd ?? 0)} (an estimate; a subscription is not charged per request).`,
+    `Today: ${now?.requests ?? 0} requests, about ${money(now?.costUsd ?? 0)} (an estimate; a subscription is not charged per request).`,
     `Last 7 days: ${week.requests} requests, about ${money(week.costUsd)}.`,
   ].join("\n");
 }

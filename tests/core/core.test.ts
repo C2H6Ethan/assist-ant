@@ -340,35 +340,13 @@ describe("core", () => {
     });
   });
 
-  it("stops starting requests once the daily cap is reached, and starts again the next day", async () => {
-    let now = new Date(2026, 11, 19, 10).getTime();
+  it("answers however many requests the owner makes in a day", async () => {
     const sent: Outbound[] = [];
-    const confirmation = createConfirmation({ now: () => now, newId: () => "a1", executor: { run: async () => ({ ok: true, message: "x" }) } });
+    const confirmation = createConfirmation({ now: Date.now, newId: () => "a1", executor: { run: async () => ({ ok: true, message: "x" }) } });
     const runner = new ScriptedAgentRunner();
-    const core = createCore({ runner, send: async (m) => void sent.push(m), confirmation, now: () => now, dailyRequestCap: 2 });
-    await core.handle(msg("one"));
-    await core.handle(msg("two"));
-    await core.handle(msg("three"));
-    expect(runner.requests).toHaveLength(2);
-    expect(sent.at(-1)?.text).toBe("The limit for requests today is used up. It starts again tomorrow.");
-    await core.handle(msg("/memory")); // commands and replies do not count
-    now += 24 * 3_600_000;
-    await core.handle(msg("four"));
-    expect(runner.requests).toHaveLength(3);
-  });
-
-  it("starts the next day at midnight in the owner's time zone, not the computer's", async () => {
-    let now = Date.parse("2026-12-19T22:30:00Z"); // 23:30 in Zurich
-    const sent: Outbound[] = [];
-    const confirmation = createConfirmation({ now: () => now, newId: () => "a1", executor: { run: async () => ({ ok: true, message: "x" }) } });
-    const runner = new ScriptedAgentRunner();
-    const core = createCore({ runner, send: async (m) => void sent.push(m), confirmation, now: () => now, dailyRequestCap: 1, timeZone: "Europe/Zurich" });
-    await core.handle(msg("one"));
-    await core.handle(msg("two")); // refused: the cap is 1
-    expect(runner.requests).toHaveLength(1);
-    now = Date.parse("2026-12-19T23:10:00Z"); // 00:10 in Zurich: a new day there, still the same UTC day
-    await core.handle(msg("three"));
-    expect(runner.requests).toHaveLength(2);
+    const core = createCore({ runner, send: async (m) => void sent.push(m), confirmation });
+    for (let i = 0; i < 150; i++) await core.handle(msg(`request ${i}`));
+    expect(runner.requests).toHaveLength(150);
   });
 
   describe("web tasks", () => {
