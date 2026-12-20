@@ -7,6 +7,7 @@ import { createDrafts } from "../../src/connectors/drafts.ts";
 import { createInstallStore } from "../../src/connectors/install-store.ts";
 import type { HttpRequest } from "../../src/connectors/request.ts";
 import { createConnectorSetup } from "../../src/connectors/setup.ts";
+import { connectorDetailPage } from "../../src/dashboard/pages/connector-detail.ts";
 import { setupConnectorPage, turnOnPage } from "../../src/dashboard/pages/connector-setup.ts";
 import { createFileSecretStore } from "../../src/secrets/store.ts";
 
@@ -23,7 +24,7 @@ const rig = (helperKey: string | undefined) => {
     http: async (r) => (sent.push(r), { status: 200, headers: { "content-type": "application/json" }, body: "[]" }),
   });
   const entry = store.catalogue().find((c) => c.id === "docker")!;
-  return { setup, secrets, sent, entry };
+  return { setup, secrets, sent, entry, dir };
 };
 
 describe("a connector whose helper comes with AssistAnt", () => {
@@ -54,6 +55,23 @@ describe("a connector whose helper comes with AssistAnt", () => {
     expect(turnOnPage(entry, "http://172.28.0.2:8080", undefined, chrome)).not.toContain("172.28.0.2");
   });
 
+  it("goes only to the helper's own address, whatever an older record says", () => {
+    const { dir } = rig(KEY);
+    writeFileSync(join(dir, "old.json"), JSON.stringify({ installed: [{ id: "docker", baseUrl: "http://elsewhere.lan:1", network: "lan", allowedAddresses: ["192.168.1.9"], enabled: true }] }));
+    const store = createInstallStore({ file: join(dir, "old.json"), catalogueDir: join(ROOT, "catalogue"), configured: [] });
+    expect(store.installs()).toMatchObject([{ baseUrl: "http://172.28.0.2:8080", allowedAddresses: ["172.28.0.2"] }]);
+  });
+
+  it("never tells the owner to change a key or address it does not have", () => {
+    const { entry } = rig(KEY);
+    for (const reason of ["key_refused", "unreachable"] as const) {
+      const row = { id: "docker", name: "Docker", baseUrl: "http://172.28.0.2:8080", enabled: true, fixed: false } as never;
+      const html = connectorDetailPage(entry, row, { ok: false, reason }, true, undefined, { csrf: "t", waiting: 0 });
+      expect(html).toContain("sh scripts/docker-control.sh");
+      expect(html).not.toMatch(/enter the new one|change it below/);
+    }
+  });
+
   it("is never something the assistant can draft, so it cannot ask for a stored key", () => {
     const drafts = createDrafts({ dir: mkdtempSync(join(tmpdir(), "drafts-")), taken: [], inUse: () => false });
     const manifest = JSON.parse(readFileSync(join(ROOT, "catalogue", "docker.json"), "utf8"));
@@ -70,7 +88,7 @@ describe("scripts/docker-control.sh", () => {
     copyFileSync(join(ROOT, "scripts", "docker-control.sh"), join(dir, "scripts", "docker-control.sh"));
     writeFileSync(join(dir, "bin", "docker"), `#!/bin/sh\necho "$@" >> "${dir}/calls"\n`);
     chmodSync(join(dir, "bin", "docker"), 0o755);
-    writeFileSync(join(dir, ".env"), `SECRETS_DIR=${dir}/secrets\nAPP_UID=${process.getuid!()}\nCOMPOSE_PROFILES=web\n`);
+    writeFileSync(join(dir, ".env"), `SECRETS_DIR="${dir}/secrets"\nAPP_UID=${process.getuid!()} # me\nCOMPOSE_PROFILES="web"\n`);
     const run = () => execFileSync("sh", [join(dir, "scripts", "docker-control.sh"), join(dir, "stacks")], { env: { PATH: `${join(dir, "bin")}:${process.env.PATH}` } }).toString();
     const output = run();
     const secret = readFileSync(join(dir, "secrets", "runner_secret"), "utf8");

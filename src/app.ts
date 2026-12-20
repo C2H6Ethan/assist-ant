@@ -205,7 +205,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     audit,
   });
   // The prompt, with the facts, is fixed for a whole conversation and rebuilt on /new, so the cached start of every request stays the same (ADR 0009).
-  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled, ways: wayNames(ways), ready: installStore.catalogue().filter((c) => !c.draft && !installStore.records().some((r) => r.id === c.id)).map((c) => `${c.name}: ${c.summary}`) });
+  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled, ways: wayNames(ways), ready: installStore.catalogue().filter((c) => !c.draft && !installStore.records().some((r) => r.id === c.id && r.enabled)).map((c) => `${c.name}: ${c.summary}`) });
   let prompt = buildPrompt();
   // Models with no tools at all, so a planted line has nothing to act with: they write and check connector tips and check facts.
   const asker = (systemPrompt: string) => {

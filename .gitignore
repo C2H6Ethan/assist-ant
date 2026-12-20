@@ -12,6 +12,8 @@ coverage/
 
 # Instance files: never commit
 .env
+.env.bak
+.env.new
 config/config.json
 /secrets/
 /data/

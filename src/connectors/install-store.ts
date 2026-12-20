@@ -131,12 +131,16 @@ export function createInstallStore(deps: InstallStoreDeps): InstallStore {
   };
   const find = (id: string): InstallRecord | undefined => current().find((r) => r.id === id);
 
+  /** A helper's address is the installation's own, whatever a saved record says, so its password goes nowhere else. */
+  const place = (r: InstallRecord): Pick<Install, "baseUrl" | "network" | "allowedAddresses"> => {
+    const helper = known(r.id)!.draft ? undefined : known(r.id)!.manifest.helper;
+    if (helper) return { baseUrl: helper.address, network: "lan", allowedAddresses: [new URL(helper.address).hostname] };
+    return { baseUrl: r.baseUrl, network: r.network, ...(r.allowedAddresses ? { allowedAddresses: r.allowedAddresses } : {}) };
+  };
   const toInstall = (r: InstallRecord): Install => ({
     manifest: known(r.id)!.manifest,
     ...(known(r.id)!.draft ? { showRequest: true } : {}),
-    baseUrl: r.baseUrl,
-    network: r.network,
-    ...(r.allowedAddresses ? { allowedAddresses: r.allowedAddresses } : {}),
+    ...place(r),
     ...(r.timeoutMs ? { timeoutMs: r.timeoutMs } : {}),
     ...(r.values ? { values: r.values } : {}),
   });

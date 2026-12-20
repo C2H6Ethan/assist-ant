@@ -86,6 +86,8 @@
 
 **Connector** (formerly "pack"): a description, in data, of one service the assistant may use: which hosts it may reach, which keys it needs, what it may read and what it may propose to change. The fixed core runs it and enforces what it says. A connector never contains code written by the assistant.
 
+**Helper**: a small program installed with the assistant that does what the core may not, such as controlling Docker. Its address and password belong to the installation, so the owner types neither. Only a connector that comes with the project may use one.
+
 **Trust tier**: how far a connector is trusted, by where it comes from. Tier 0: shipped with the app and reviewed, such as host-control connectors. Tier 1: from the catalogue, reviewed and signed (the Sonarr and Radarr connector is one, and the CI reference connector). Tier 2: generated. Tier 3: an outside tool server, wrapped by the core (later).
 
 **Catalogue**: a public list of reviewed, signed connectors that owners can install.

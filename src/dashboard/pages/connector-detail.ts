@@ -9,10 +9,12 @@ const link = (path: string, entry: CatalogueEntry): string => `${path}?app=${enc
 const back = (entry: CatalogueEntry): string => `<a class="back" href="/connectors/detail?app=${encodeURIComponent(entry.id)}">${esc(entry.name)}</a>`;
 const hidden = (entry: CatalogueEntry): string => `<input type="hidden" name="app" value="${esc(entry.id)}">`;
 
-function statusRow(row: InstallRow, status: CheckResult | undefined, name: string): Row {
+function statusRow(row: InstallRow, status: CheckResult | undefined, name: string, helper?: { command: string }): Row {
   if (!row.enabled) return { label: "Status", state: "Off", hint: "Not in use. What you entered stays saved." };
   if (!status) return { label: "Status", state: "On" };
   if (status.ok) return { label: "Status", state: "On", hint: "Working. Checked just now." };
+  // A helper has no key or address the owner could change: only running its command again helps.
+  if (helper) return { label: "Status", state: `Can’t use ${name}`, hint: `The ${name} helper does not answer or refused AssistAnt. Run its command again: ${helper.command}`, problem: true };
   switch (status.reason) {
     case "key_refused":
       return { label: "Status", state: "Key refused", hint: `${name} stopped accepting the saved key, usually because it was changed in ${name}. Until you enter the new one, AssistAnt can’t use ${name}.`, problem: true };
@@ -36,7 +38,7 @@ function offActions(entry: CatalogueEntry, row: InstallRow, csrf: string): strin
 export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, status: CheckResult | undefined, keySaved: boolean, result: string | undefined, chrome: Chrome, notes?: string): string {
   const done = result && Object.hasOwn(RESULT_TEXT, result) ? notice("info", RESULT_TEXT[result]!) : "";
   const rows: Row[] = [
-    statusRow(row, status, entry.name),
+    statusRow(row, status, entry.name, entry.manifest.helper),
     { label: "Source", state: entry.draft ? "Written by AssistAnt" : "From the project" },
     ...(entry.manifest.helper ? [] : [{ label: "Address", state: row.baseUrl, ...(row.fixed ? { hint: "Set in the config file." } : {}) } as Row]),
     ...(entry.manifest.auth.type === "none" || entry.manifest.helper ? [] : [{ label: "Key", state: keySaved ? "Saved" : "Not saved", ...(keySaved ? {} : { problem: true }) } as Row]),

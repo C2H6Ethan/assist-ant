@@ -159,7 +159,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
     stage(id) {
       const wait = pending.get(id);
       pending.delete(id);
-      if (!wait || now() - wait.at > PENDING_MS) return { ok: false, error: "That check has run out. Enter the address and key again." };
+      if (!wait || now() - wait.at > PENDING_MS) return { ok: false, error: helperOf(id) ? "That check has run out. Check it again." : "That check has run out. Enter the address and key again." };
       const entry = store.catalogue().find((c) => c.id === id);
       if (!entry || isProtected(id)) return { ok: false, error: "That app is already on." };
       if (JSON.stringify(entry.manifest) !== wait.manifest) return { ok: false, error: "That connector changed since it was checked. Check it again." };

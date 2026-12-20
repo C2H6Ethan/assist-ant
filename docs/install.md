@@ -65,13 +65,13 @@ Lets AssistAnt restart and update your stacks. The extra helper holds the Docker
 sh scripts/docker-control.sh /path/to/your/stacks
 ```
 
-Then, on the Connectors page, add Docker. There is nothing to type.
+Then, on the Connectors page, add Docker. There is nothing to type. Set up Docker control by hand before this script existed? Run it once, so updates keep rebuilding the helper.
 
 ## Everyday
 
 | To | Do |
 |---|---|
-| Update | `git pull && docker compose up -d --build core`; with web tasks add `--profile web` and leave out `core` |
+| Update | `git pull && docker compose up -d --build`; with web tasks add `--profile web`, and with both that and Docker control `--profile web --profile docker-host` |
 | See what is wrong | `docker compose logs core` |
 | Back up | The Backup page, or `docker compose exec core node src/cli/backup.ts create` |
 | Reset the password | `docker compose exec core node src/cli/reset-login.ts`, then open the page and create a new login |

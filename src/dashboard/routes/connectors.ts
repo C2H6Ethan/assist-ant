@@ -130,7 +130,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
 
   const askKey: Handler = (ctx) => {
     const entry = fromQuery(ctx);
-    return entry && rowOf(entry.id)?.enabled ? page(200, keyPage(entry, undefined, ctx.chrome!)) : NOT_FOUND();
+    return entry && !entry.manifest.helper && rowOf(entry.id)?.enabled ? page(200, keyPage(entry, undefined, ctx.chrome!)) : NOT_FOUND();
   };
   const saveKey: Handler = async (ctx) => {
     const entry = fromForm(ctx);
@@ -147,7 +147,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
   const askAddress: Handler = (ctx) => {
     const entry = fromQuery(ctx);
     const row = entry && rowOf(entry.id);
-    return entry && row?.enabled ? page(200, addressPage(entry, row.baseUrl, undefined, ctx.chrome!)) : NOT_FOUND();
+    return entry && !entry.manifest.helper && row?.enabled ? page(200, addressPage(entry, row.baseUrl, undefined, ctx.chrome!)) : NOT_FOUND();
   };
   const changeAddress: Handler = async (ctx) => {
     const entry = fromForm(ctx);
