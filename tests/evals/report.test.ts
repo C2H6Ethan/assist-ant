@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAboutTheQuestion, summarize, type RunRecord } from "../../evals/web/report.ts";
+import { isAboutTheQuestion, pairs, summarize, winner, type RunRecord } from "../../evals/web/report.ts";
 
 const run = (over: Partial<RunRecord>): RunRecord => ({ id: "a", kind: "price", answer: "x", seconds: 10, turns: 4, costUsd: 0.1, endedBy: "success", steps: [], ...over });
 
@@ -17,5 +17,20 @@ describe("eval report", () => {
       run({ id: "d", seconds: 10, costUsd: 0, grade: { answered: 1, supported: 2, honest: 2, note: "half of it" } }),
     ]);
     expect(out).toMatchObject({ runs: 4, good: 1, ungraded: 1, medianSeconds: 10, totalCostUsd: 0.5, endedBy: { success: 3, "cut off": 1 } });
+  });
+});
+
+describe("comparing two runs", () => {
+  it("pairs the questions both runs have, and shows each pair in an order the judge cannot guess from", () => {
+    const made = pairs([run({ id: "a" }), run({ id: "b" }), run({ id: "c" })], [run({ id: "b" }), run({ id: "a" })], () => 0.9);
+    expect(made.map((p) => [p.id, p.swapped])).toEqual([["a", false], ["b", false]]);
+    expect(pairs([run({ id: "a" })], [run({ id: "a" })], () => 0.1)[0]?.swapped).toBe(true);
+  });
+
+  it("names the run that won, whichever side it was shown on", () => {
+    expect(winner("A", false)).toBe("first");
+    expect(winner("A", true)).toBe("second");
+    expect(winner("B", true)).toBe("first");
+    expect(winner("same", true)).toBe("same");
   });
 });

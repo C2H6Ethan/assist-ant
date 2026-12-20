@@ -1,5 +1,5 @@
 /** How long one web search may take before it is stopped. */
-export const WEB_TIMEOUT_MS = 120_000;
+export const WEB_TIMEOUT_MS = 300_000;
 
 /** The longest web answer the owner is sent. Longer text is cut, so the label always comes with it and a page cannot fill the chat. */
 const WEB_ANSWER_LIMIT = 1500;

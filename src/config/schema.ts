@@ -39,11 +39,11 @@ export const configSchema = z.strictObject({
   limits: z
     .strictObject({
       maxTurnsHome: positiveInt.default(10),
-      maxTurnsWeb: positiveInt.default(25),
+      maxTurnsWeb: positiveInt.default(60),
       maxTurnsReflect: positiveInt.default(15),
       maxBudgetUsdPerRequest: z.number().positive().default(0.5),
       maxBudgetUsdReflect: z.number().positive().default(0.5),
-      maxBudgetUsdWeb: z.number().positive().default(1),
+      maxBudgetUsdWeb: z.number().positive().default(2),
       // Removed limits (2026-12-20). Still accepted and ignored, so an older settings file does not stop the start.
       dailyWebTasks: positiveInt.optional(),
       dailyRequestCap: positiveInt.optional(),

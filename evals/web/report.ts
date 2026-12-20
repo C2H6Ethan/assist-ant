@@ -41,3 +41,20 @@ export function summarize(runs: RunRecord[]): Summary {
     endedBy,
   };
 }
+
+export interface Pair {
+  id: string;
+  first: RunRecord;
+  second: RunRecord;
+  /** True when the second run is shown to the judge as answer A. */
+  swapped: boolean;
+}
+
+export function pairs(first: RunRecord[], second: RunRecord[], random: () => number = Math.random): Pair[] {
+  return first.flatMap((a) => {
+    const b = second.find((r) => r.id === a.id);
+    return b ? [{ id: a.id, first: a, second: b, swapped: random() < 0.5 }] : [];
+  });
+}
+
+export const winner = (better: "A" | "B" | "same", swapped: boolean): "first" | "second" | "same" => (better === "same" ? "same" : (better === "A") !== swapped ? "first" : "second");

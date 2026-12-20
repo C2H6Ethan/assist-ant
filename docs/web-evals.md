@@ -22,4 +22,6 @@ docker compose -p aaeval run --rm --no-deps --build \
 docker compose -p aaeval down
 ```
 
+To compare two runs question by question, with the judge not knowing which is which, use `node evals/web/compare.ts before method` in place of the last line.
+
 Running the same name again continues a run that stopped. Name questions after the label to run only those.

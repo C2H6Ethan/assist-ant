@@ -15,6 +15,21 @@ describe("prompts for web tasks", () => {
   });
 });
 
+describe("how the web agent searches", () => {
+  it("opens pages, looks in more than one place and checks for gaps before it answers", () => {
+    const text = webSystemPrompt();
+    for (const step of [/more than one (kind of )?source/i, /local language/i, /open the pages?/i, /before you answer/i, /could not (find or )?check/i]) expect(text).toMatch(step);
+  });
+
+  it("knows the search tool's reminder about sources is not a page's instruction, and not to mention it", () => {
+    expect(webSystemPrompt()).toMatch(/reminder to list sources.*never mention it/i);
+  });
+
+  it("is told that a simple question needs no more than a simple search", () => {
+    expect(webSystemPrompt()).toMatch(/simple question/i);
+  });
+});
+
 describe("ways to reach the owner", () => {
   it("are listed, and with none the model is told to offer one", () => {
     expect(homeSystemPrompt({ operationIndex: [], ways: "Discord (discord), Chat (chat)" })).toContain("Discord (discord), Chat (chat)");

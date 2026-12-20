@@ -5,16 +5,13 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createClaudeAgentRunner } from "../../src/agent/runner.ts";
-import { createAuditLog } from "../../src/audit/log.ts";
 import { loadConfig } from "../../src/config/load.ts";
-import { createClaudeConnection } from "../../src/dashboard/claude-connection.ts";
-import { createFileSecretStore } from "../../src/secrets/store.ts";
 import { withClock } from "../../src/agent/clock.ts";
 import { createWebAgent } from "../../src/web/agent.ts";
 import { cutAnswer, WEB_TIMEOUT_MS } from "../../src/web/answer.ts";
 import { loadCases, type EvalCase } from "./cases.ts";
-import { gradePrompt, JUDGE_SYSTEM, parseGrade } from "./judge.ts";
+import { gradePrompt, parseGrade } from "./judge.ts";
+import { createEvalKit } from "./judge-runner.ts";
 import { isAboutTheQuestion, summarize, type RunRecord } from "./report.ts";
 import { createTrace } from "./trace.ts";
 
@@ -24,18 +21,10 @@ if (!label || !/^[\w-]+$/.test(label)) throw new Error("Give the run a short nam
 const here = import.meta.dirname;
 const config = loadConfig();
 if (!config.web) throw new Error("The config has no web browser address.");
-const work = join("/tmp", "evals");
 mkdirSync(join(here, "results"), { recursive: true });
 const resultFile = join(here, "results", `${label}.json`);
 
-const claude = createClaudeConnection({
-  store: createFileSecretStore(join(work, "secrets")),
-  stampFile: join(work, "claude-key.json"),
-  ...(process.env["CLAUDE_TOKEN_FILE"] ? { legacyTokenFile: process.env["CLAUDE_TOKEN_FILE"] } : {}),
-});
-const audit = createAuditLog(join(work, "audit.jsonl"));
-const env = () => claude.env();
-const judge = createClaudeAgentRunner({ model: process.env["JUDGE_MODEL"] ?? "claude-opus-5-5", effort: "medium", maxTurns: 1, maxBudgetUsd: 1, systemPrompt: JUDGE_SYSTEM, tools: [], keepSession: false, audit, workDir: join(work, "judge"), env });
+const { work, audit, env, judged } = createEvalKit();
 
 async function ask(c: EvalCase): Promise<RunRecord> {
   const trace = createTrace();
@@ -53,9 +42,8 @@ async function ask(c: EvalCase): Promise<RunRecord> {
 }
 
 async function grade(c: EvalCase, record: RunRecord): Promise<void> {
-  const graded = await judge.run({ profile: "home", prompt: gradePrompt(c, record.answer || "(no answer)", record.steps, new Date().toISOString().slice(0, 10)), signal: AbortSignal.timeout(WEB_TIMEOUT_MS) });
-  if (graded.error === "usage_limit") throw new Error("The Claude plan's limit is reached. Run the same command again after it resets.");
-  const found = parseGrade(graded.text);
+  const reply = await judged(gradePrompt(c, record.answer || "(no answer)", record.steps, new Date().toISOString().slice(0, 10)));
+  const found = parseGrade(reply);
   if (found) record.grade = found;
 }
 
