@@ -122,7 +122,5 @@
 
 **Backup**: a file with the owner's facts, skills, watches and logs. It never holds secrets, and restoring needs the Dashboard.
 
-**Daily request cap**: the most requests the assistant answers in one local day, to keep cost under control.
-
 **Source label** (on a connector): "From the project" for connectors that ship with AssistAnt, "Added by you" for the owner's own.
 

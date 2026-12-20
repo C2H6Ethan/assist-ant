@@ -1,4 +1,3 @@
-import { createWebAgent } from "./web/agent.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
@@ -62,6 +61,7 @@ import { createMemoryTools, FACT_CHECKER_PROMPT } from "./agent/memory-tools.ts"
 import { newActionId } from "./executor/action-id.ts";
 import { createConnectorEngine, createConnectorWriter } from "./connectors/engine.ts";
 import { createHttpClient, systemResolver } from "./connectors/net.ts";
+import { createWebAgent } from "./web/agent.ts";
 import { createFileSecretStore, type SecretStore } from "./secrets/store.ts";
 
 /** The folder of reviewed connector manifests that ships with the app. */

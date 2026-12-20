@@ -23,6 +23,9 @@ export interface Summary {
   endedBy: Record<string, number>;
 }
 
+/** True when a failed run is a result of the question itself (it took too many steps), not of the login, the plan or the service. */
+export const isAboutTheQuestion = (error: string): boolean => error === "too_big";
+
 export const isGood = (g: Grade): boolean => g.answered === 2 && g.supported === 2 && g.honest === 2;
 
 export function summarize(runs: RunRecord[]): Summary {

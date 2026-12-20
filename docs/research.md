@@ -547,3 +547,10 @@ See ADR 0006, amendment 2026-12-20. Why not off by default behind a command: the
 
 ## Daily limits on requests and web searches removed (2026-12-20, owner decision)
 The limits of 100 requests and 20 web searches a day are gone: the owner does not want caps. What still bounds cost: only the owner's messages start work (watches have their own read limit), one request runs at a time, each run has turn, money and time limits, a web search cannot start another, and the Claude plan has its own limit, which is reported with its reset time. Rejected: keeping them set high, which only moves the point where the assistant stops for no reason the owner can see.
+
+## How the web search is tested (2026-12-20)
+- **Choice:** about 25 questions of many kinds run through the real web agent; a second model (Claude Opus, no tools) grades three things from what the run read: answered, every claim supported, gaps admitted. Checks describe a good answer and never name a price or date, since those change. Versions are compared by the same judge without knowing which wrote which. How to run: `docs/web-evals.md`.
+- **Why:** Anthropic advises starting from real tasks, grading the outcome rather than the path, and using a model judge with separate dimensions, checked by a person [1]; their research system used one judge with a rubric [2].
+- **Why not the alternatives:** fixed expected answers (as in BrowseComp [3]) go stale within days for prices and timetables. Grading by hand does not repeat cheaply.
+- **Limits:** one run per question varies from run to run; the judge sees long pages cut and has no web access of its own, so it checks support, not truth.
+- **Sources:** [1] https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents [2] https://www.anthropic.com/engineering/multi-agent-research-system [3] https://arxiv.org/html/2504.12516

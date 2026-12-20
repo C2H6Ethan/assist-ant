@@ -36,6 +36,10 @@ describe("config loader", () => {
     expect(config.limits.maxLearnedSkills).toBe(30);
   });
 
+  it("still starts with a settings file that names the removed daily limits", () => {
+    expect(() => parseConfig(JSON.stringify({ limits: { dailyRequestCap: 100, dailyWebTasks: 20 } }), "x")).not.toThrow();
+  });
+
   it("refuses a time zone that does not exist", () => {
     expect(() => parseConfig(JSON.stringify({ timeZone: "Mars/Olympus" }), "x")).toThrow(/timeZone/);
   });

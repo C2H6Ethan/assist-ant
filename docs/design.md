@@ -293,7 +293,7 @@ Carried over from the second draft:
 - **A redaction miss leaks a key:** fields kept by allowlist, secret-looking names removed, the arr denylist tested in CI, contract tests on recorded responses.
 - **SDK behaviour changes:** pinned version and an SDK test against a fake Messages API on every upgrade.
 - **A compromised dependency in the core:** it gets every secret the core holds and the runner secret; the runner still refuses its own stack and compose changes. Lockfile, few dependencies, pinned images.
-- **Runaway usage:** turns, budgets, a daily cap, rate limit warnings.
+- **Runaway usage:** turns, budgets, time limits, rate limit warnings (no daily cap, owner decision 2026-12-20).
 - **The assistant restarts itself:** the runner refuses its own stack.
 - **A reused copy leaks personal data:** nothing personal in git.
 - **Allowlist creep:** widening reads is tier 3 on the Dashboard, at most one path a day, listed in the audit log.

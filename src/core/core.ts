@@ -1,4 +1,4 @@
-import { WEB_TIMEOUT_MS } from "../web/agent.ts";
+import { cutAnswer, WEB_TIMEOUT_MS } from "../web/answer.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
 import { failureMessage } from "../agent/failure.ts";
 import type { AgentResult, AgentRunner } from "./agent-runner.ts";
@@ -20,7 +20,7 @@ export interface CoreDeps {
   takeNotices?: () => string[];
   /** The pages the request that just ended leads to. */
   takeSteps?: () => NextStep[];
-  /** The owner's time zone: the daily cap starts over at midnight there. */
+  /** The owner's time zone, for the times in messages. */
   timeZone?: string;
   /** The web task the home agent left for the core, if any. Taking it empties the queue. The core runs it after the reply. */
   takeWebTask?: (lane?: Lane) => WebTask | undefined;
@@ -47,8 +47,6 @@ export interface Core {
 
 const MAX_WAITING = 3;
 const WEB_FAILED = "The web task did not work. Please try again.";
-/** The longest web answer the owner is sent. Longer text is cut, so the label always comes with it and a page cannot fill the chat. */
-const WEB_ANSWER_LIMIT = 1500;
 const WEB_LABEL = "From the web (a summary of pages, not from me):";
 const WEB_NOT_STARTED = "The web task was not started because a change is waiting for your OK. Answer that first, then ask again.";
 const WEB_WAITING_NOTE = "(A change is still waiting for your OK. A yes would approve that change, nothing in the text above.)";
@@ -94,14 +92,6 @@ export function createCore(deps: CoreDeps): Core {
   const withNotices = (text: string): string => {
     const notices = deps.takeNotices?.() ?? [];
     return notices.length ? `${text}\n\n${notices.join("\n")}` : text;
-  };
-
-  /** Cut at the last whole line that fits, so an address is not left half. One very long line is cut where the limit falls. */
-  const cut = (text: string): string => {
-    if (text.length <= WEB_ANSWER_LIMIT) return text;
-    const fits = text.slice(0, WEB_ANSWER_LIMIT);
-    const lineEnd = fits.lastIndexOf("\n");
-    return lineEnd > WEB_ANSWER_LIMIT / 2 ? `${fits.slice(0, lineEnd).trimEnd()}\n...` : `${fits.trimEnd()}...`;
   };
 
   /** One piece of work for the owner: its own abort handle, tied to the conversation it started in. It does nothing if /stop or /new came first. */
@@ -157,7 +147,7 @@ export function createCore(deps: CoreDeps): Core {
       else if (result.error && result.error !== "other") message = explain(result);
       else if (result.error || result.text.trim() === "") message = WEB_FAILED;
       else {
-        answer = cut(result.text);
+        answer = cutAnswer(result.text);
         message = `${WEB_LABEL}\n${answer}`;
       }
     } catch {

@@ -44,6 +44,9 @@ export const configSchema = z.strictObject({
       maxBudgetUsdPerRequest: z.number().positive().default(0.5),
       maxBudgetUsdReflect: z.number().positive().default(0.5),
       maxBudgetUsdWeb: z.number().positive().default(1),
+      // Removed limits (2026-12-20). Still accepted and ignored, so an older settings file does not stop the start.
+      dailyWebTasks: positiveInt.optional(),
+      dailyRequestCap: positiveInt.optional(),
       maxFacts: positiveInt.default(50),
       maxLearnedSkills: positiveInt.default(30),
     })

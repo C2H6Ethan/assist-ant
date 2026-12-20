@@ -15,6 +15,13 @@ describe("eval judge", () => {
     expect(gradePrompt(CASE, "a", many, "2026-12-20").length).toBeLessThan(200_000);
   });
 
+  it("cuts long pages but keeps every step, and says where it cut", () => {
+    const many = [...Array.from({ length: 30 }, () => ({ ...STEPS[0]!, output: "y".repeat(20_000) })), { ...STEPS[0]!, output: "the last page" }];
+    const prompt = gradePrompt(CASE, "a", many, "2026-12-20");
+    expect(prompt).toContain("the last page");
+    expect(prompt).toContain("[cut here");
+  });
+
   it("reads the scores from the judge's reply, also with text around them", () => {
     const reply = 'Sure.\n```json\n{"answered": 2, "supported": 1, "honest": 2, "note": "price has no date"}\n```';
     expect(parseGrade(reply)).toEqual({ answered: 2, supported: 1, honest: 2, note: "price has no date" });

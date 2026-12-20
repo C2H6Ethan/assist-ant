@@ -10,7 +10,7 @@ Local checks green: 875 tests, lint, types, host paths. GitHub CI is off until t
 | S11 | Learned skills: notes on how to do tasks, evidence rules, `/skills` |
 | S12 | Nightly reflection (changes at most 5 skills, quietly; "What it knows" shows them) |
 | S14 (part 1) | Watches: "tell me when X": code checks one value on a schedule, you confirm creating one (`/watches`) |
-| S15 (parts) | Backup and restore without secrets (`node src/cli/backup.ts`), `/usage`, daily request cap, `/connectors` |
+| S15 (parts) | Backup and restore without secrets (`node src/cli/backup.ts`), `/usage`, `/connectors` |
 | S13 (Docker path) | Web tasks: browser and filtering proxy containers, network self-test, start-up check that turns web tasks off, `start_web_task`, tier 2 for personal details |
 | Install | `docs/install.md`, tried on a fresh clone with Docker control; all settings have defaults |
 | Dashboard | Stay logged in, check of a new Claude key, ant logo |
