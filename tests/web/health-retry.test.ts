@@ -17,3 +17,38 @@ describe("browser test timing", () => {
     expect(checks).toBe(2);
   });
 });
+
+describe("a browser that is still starting", () => {
+  const run = (passesFrom: number) => {
+    let checks = 0;
+    const planned: { ms: number; run: () => void }[] = [];
+    const health = createWebHealth({ check: async () => ({ ok: ++checks >= passesFrom, problems: [] }), later: (run, ms) => void planned.push({ run, ms }) });
+    /** Runs what was planned, as if the time had passed. */
+    const passTime = async () => {
+      const waits: number[] = [];
+      for (let next = planned.shift(); next; next = planned.shift()) {
+        waits.push(next.ms);
+        next.run();
+        await new Promise((r) => setImmediate(r));
+      }
+      return waits;
+    };
+    return { health, passTime, checks: () => checks };
+  };
+
+  it("is tested again within seconds, until it passes", async () => {
+    const { health, passTime } = run(3);
+    await health.tick();
+    expect(await passTime()).toEqual([5_000, 10_000]);
+    expect(health.status().enabled).toBe(true);
+  });
+
+  it("is given up on after a few tries, leaving the slow retry", async () => {
+    const { health, passTime, checks } = run(Infinity);
+    await health.tick();
+    await passTime();
+    await health.tick(); // too soon for the slow retry, and no new burst
+    expect(await passTime()).toEqual([]);
+    expect(checks()).toBe(6);
+  });
+});
