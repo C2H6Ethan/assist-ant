@@ -30,6 +30,8 @@ services:
     volumes:
       - ${CONFIG_DIR:?set CONFIG_DIR to the folder with config.json}:/config:ro
       - ${DATA_DIR:?set DATA_DIR to the data folder}:/data
+      # The password of the Docker helper, so turning Docker on needs no typing. Empty until scripts/docker-control.sh sets it.
+      - ${RUNNER_KEY_FILE:-/dev/null}:/run/secrets/runner_secret:ro
     secrets:
       - telegram_token
     networks:

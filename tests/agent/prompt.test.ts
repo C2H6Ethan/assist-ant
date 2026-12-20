@@ -28,3 +28,12 @@ describe("browsing or connecting", () => {
     expect(homeSystemPrompt({ operationIndex: [] })).not.toContain("do not draft a connector nobody asked for");
   });
 });
+
+describe("connectors that are not set up", () => {
+  it("are named, so it sends the owner there and guesses nothing", () => {
+    const prompt = homeSystemPrompt({ operationIndex: [], ready: ["Docker: Restart or update apps."] });
+    expect(prompt).toContain("Docker: Restart or update apps.");
+    expect(prompt).toContain("never guess an address");
+    expect(homeSystemPrompt({ operationIndex: [] })).not.toContain("never guess an address");
+  });
+});

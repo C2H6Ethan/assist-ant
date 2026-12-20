@@ -126,6 +126,8 @@ export const manifestSchema = z.strictObject({
   /** Secret names this connector needs. Each is bound to the connector's host only. */
   secrets: z.array(secretName),
   auth,
+  /** A helper that is installed with AssistAnt: its address and key are the installation's, so the owner types neither. Only shipped connectors may name one. */
+  helper: z.strictObject({ address: z.string().min(1).max(80), key: secretName, explain: z.string().min(1).max(300), command: z.string().min(1).max(120) }).optional(),
   asked: z.array(asked).max(3).optional(),
   reads: z.array(readOperation).min(1),
   writes: z.array(writeOperation).default([]),

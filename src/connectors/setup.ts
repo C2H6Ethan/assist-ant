@@ -31,6 +31,8 @@ export interface ConnectorSetup {
   turnOff(id: string): Done;
   /** The app and its key are deleted. */
   remove(id: string): Done;
+  /** Whether the helper a connector needs is installed. */
+  helperReady(id: string): boolean;
 }
 
 export interface ConnectorSetupDeps {
@@ -39,6 +41,8 @@ export interface ConnectorSetupDeps {
   http: HttpClient;
   resolve: Resolver;
   now?: () => number;
+  /** The key of an installed helper, by the name in its manifest. */
+  helperKey?: (name: string) => string | undefined;
   /** How long one check may take in all. */
   deadlineMs?: number;
 }
@@ -85,6 +89,11 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
     const timeout = new Promise<CheckResult>((done) => setTimeout(() => done({ ok: false, reason: "unreachable" }), deadline).unref());
     return Promise.race([checkConnection({ secrets: reader, http: deps.http, resolve: deps.resolve }, install), timeout]);
   };
+  const helperOf = (id: string) => store.catalogue().find((c) => c.id === id && !c.draft)?.manifest.helper;
+  const helperKey = (id: string): string | undefined => {
+    const helper = helperOf(id);
+    return helper && deps.helperKey?.(helper.key);
+  };
   const nameOf = (id: string): string => store.catalogue().find((c) => c.id === id)?.name ?? id;
 
   const refusal = (reason: Exclude<CheckResult, { ok: true }>["reason"], app: string): { field: "address" | "key"; problem: string } => {
@@ -101,8 +110,13 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
   };
 
   return {
-    async prepare({ id, baseUrl, key: typed, values = {} }) {
+    async prepare({ id, baseUrl: sent, key: sentKey, values = {} }) {
       pending.delete(id);
+      // A helper's address and key come from the installation, never from a form.
+      const helper = helperOf(id);
+      const baseUrl = helper?.address ?? sent;
+      const typed = helper ? (helperKey(id) ?? "") : sentKey;
+      if (helper && !typed) return { ok: false, field: "app", problem: `The ${nameOf(id)} helper is not installed on this computer yet.` };
       const entry = store.catalogue().find((c) => c.id === id);
       if (!entry) return { ok: false, field: "app", problem: "That app is not in the catalogue." };
       if (isProtected(id)) return { ok: false, field: "app", problem: `${entry.name} is already on. Change its key or address on its own page.` };
@@ -127,7 +141,10 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       const install: Install = { manifest, baseUrl: baseUrl.trim(), network: where.network, ...addressesOf(where), ...owned };
       const reader = secretName ? candidate(id, secretName, key) : secrets;
       const checked = await check(reader, install);
-      if (!checked.ok) return { ok: false, ...refusal(checked.reason, entry.name) };
+      if (!checked.ok) {
+        if (helper) return { ok: false, field: "app", problem: `The ${entry.name} helper is installed but does not answer. Run its command again: ${helper.command}` };
+        return { ok: false, ...refusal(checked.reason, entry.name) };
+      }
       pending.set(id, { manifest: JSON.stringify(manifest), baseUrl: baseUrl.trim(), key: secretName ? key : undefined, values: owned.values, network: where.network, allowedAddresses: addressesOf(where).allowedAddresses, at: now() });
       // A connector nobody reviewed has every look-up tried, so a broken one shows before it is turned on.
       const failed = entry.draft ? await tryReads({ secrets: reader, http: deps.http, resolve: deps.resolve }, install) : [];
@@ -156,7 +173,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
     async checkAddress(id, baseUrl) {
       const entry = store.catalogue().find((c) => c.id === id);
       const row = store.records().find((r) => r.id === id);
-      if (!entry || !row?.enabled || row.fixed) return { ok: false, field: "app", problem: "That app’s address can’t be changed here." };
+      if (!entry || !row?.enabled || row.fixed || helperOf(id)) return { ok: false, field: "app", problem: "That app’s address can’t be changed here." };
       const where = await locate(baseUrl.trim(), deps.resolve);
       if (!where.ok) return { ok: false, field: "address", problem: where.error };
       return { ok: true, network: where.network, ...addressesOf(where) };
@@ -176,7 +193,7 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
     async replaceKey(id, key) {
       const install = store.installs().find((i) => i.manifest.id === id);
       const auth = install?.manifest.auth;
-      if (!install || !auth || auth.type === "none" || store.records().find((r) => r.id === id)?.fixed) return { ok: false, error: "That app’s key can’t be changed here." };
+      if (!install || !auth || auth.type === "none" || helperOf(id) || store.records().find((r) => r.id === id)?.fixed) return { ok: false, error: "That app’s key can’t be changed here." };
       if (!keyShape(auth).test(key)) return { ok: false, error: KEY_TEXT };
       const checked = await check(candidate(id, auth.secret, key), install);
       if (!checked.ok) {
@@ -187,6 +204,8 @@ export function createConnectorSetup(deps: ConnectorSetupDeps): ConnectorSetup {
       forget(id);
       return { ok: true };
     },
+
+    helperReady: (id) => helperKey(id) !== undefined,
 
     turnOff(id) {
       forget(id);

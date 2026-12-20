@@ -4,8 +4,12 @@
   "title": "Docker host control (containers and stacks)",
   "name": "Docker",
   "summary": "Restart or update the apps on the AssistAnt computer.",
-  "keyHelp": "This is the runner secret from the AssistAnt install guide.",
-  "exampleAddress": "http://172.28.0.2:8080",
+  "helper": {
+    "address": "http://172.28.0.2:8080",
+    "key": "runner_secret",
+    "explain": "Docker control needs a small helper that is installed separately. The helper can control everything in Docker on this computer, so it stays off until you add it.",
+    "command": "sh scripts/docker-control.sh /path/to/your/stacks"
+  },
   "secrets": [
     "runnerSecret"
   ],

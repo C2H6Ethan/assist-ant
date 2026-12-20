@@ -40,6 +40,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
   const fromQuery = (ctx: Context) => entryOf(queryValue(ctx.req, "app"));
   const fromForm = (ctx: Context) => entryOf(ctx.form["app"]);
   const keyFrom = (ctx: Context): string => (ctx.form["key"] ?? "").trim(); // a paste often brings a space or line break
+  const helperState = (entry: CatalogueEntry): { helper?: "ready" | "missing" } => (entry.manifest.helper ? { helper: setup.helperReady(entry.id) ? "ready" : "missing" } : {});
   const detailLink = (entry: CatalogueEntry, result?: string): string => `/connectors/detail?app=${encodeURIComponent(entry.id)}${result ? `&result=${result}` : ""}`;
 
   const list: Handler = (ctx) => {
@@ -55,7 +56,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     const entry = fromQuery(ctx);
     if (!entry) return NOT_FOUND();
     const row = rowOf(entry.id);
-    return row?.enabled ? redirect(detailLink(entry)) : page(200, setupConnectorPage(entry, row ? { address: row.baseUrl, asked: row.values ?? {}, keySaved: keySaved(entry) } : {}, ctx.chrome!));
+    return row?.enabled ? redirect(detailLink(entry)) : page(200, setupConnectorPage(entry, { ...helperState(entry), ...(row ? { address: row.baseUrl, asked: row.values ?? {}, keySaved: keySaved(entry) } : {}) }, ctx.chrome!));
   };
 
   const runSetup: Handler = async (ctx) => {
@@ -67,10 +68,10 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     const result = await setup.prepare({ id: entry.id, baseUrl: address, key: keyFrom(ctx), values: asked });
     if (!result.ok) {
       record("check_connector", "refused", { app: entry.id, field: result.field });
-      return page(400, setupConnectorPage(entry, { address, asked, problem: { field: result.field, text: result.problem } }, ctx.chrome!));
+      return page(400, setupConnectorPage(entry, { ...helperState(entry), address, asked, problem: { field: result.field, text: result.problem } }, ctx.chrome!));
     }
     record("check_connector", "ok", { app: entry.id });
-    return page(200, turnOnPage(entry, address, addressesOf(result).allowedAddresses, ctx.chrome!, result.failed, asked));
+    return page(200, turnOnPage(entry, entry.manifest.helper?.address ?? address, addressesOf(result).allowedAddresses, ctx.chrome!, result.failed, asked));
   };
 
   const turnOn: Handler = async (ctx) => {
@@ -78,7 +79,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     if (!entry) return NOT_FOUND();
     // The address comes from the check the owner just passed, never from this form.
     const staged = setup.stage(entry.id);
-    if (!staged.ok) return page(400, setupConnectorPage(entry, { problem: { field: "app", text: staged.error } }, ctx.chrome!));
+    if (!staged.ok) return page(400, setupConnectorPage(entry, { ...helperState(entry), problem: { field: "app", text: staged.error } }, ctx.chrome!));
     const changes = entry.manifest.writes.filter((w) => w.sends === undefined).length;
     const to = destinationWords(entry.manifest, staged.values);
     const messages = entry.manifest.writes.some((w) => w.sends !== undefined) ? `, send messages to ${to || "you"} without asking (${requestWords(entry.manifest, staged.baseUrl, staged.values)})` : "";
@@ -87,7 +88,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
       params: { id: entry.id, baseUrl: staged.baseUrl, network: staged.network, ...addressesOf(staged), ...(staged.values ? { values: staged.values } : {}) },
       summary: `turn on ${entry.name} at ${staged.baseUrl}. It can look things up without asking${messages}${changes ? `, and make ${changes} kind${changes === 1 ? "" : "s"} of change, each only after you confirm it` : ""}`,
     }, staged.keep);
-    if (!result.ok) return page(409, setupConnectorPage(entry, { address: staged.baseUrl, problem: { field: "app", text: result.text } }, ctx.chrome!));
+    if (!result.ok) return page(409, setupConnectorPage(entry, { ...helperState(entry), address: staged.baseUrl, problem: { field: "app", text: result.text } }, ctx.chrome!));
     record("turn_on_connector", "ok", { app: entry.id, address: staged.baseUrl });
     return redirect(detailLink(entry, "on"));
   };

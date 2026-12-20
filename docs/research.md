@@ -518,3 +518,7 @@ The content policy allows scripts and requests from the Dashboard itself only; i
 ## Browsing or a connector
 
 Owner, 2026-12-20: one-off questions are browsed; for something needed again and again the assistant offers a connector and never drafts one unasked. Why: a connector costs the owner a set-up, which one question does not repay. Own judgement, no external source.
+
+## A helper is never set up by typing
+
+Owner, 2026-12-20: a set-up page must not show a form nobody can fill in. A connector that needs a helper installed with AssistAnt says so and gives one command; once installed it takes the address and password from the installation. Only shipped connectors may name a helper, so a drafted one cannot ask for a stored password. The password reaches the core as a mounted file that defaults to empty [compose volumes and variable defaults: https://docs.docker.com/reference/compose-file/interpolation/]. Why not a Compose secret on the core: a missing secret file stops the core from starting.

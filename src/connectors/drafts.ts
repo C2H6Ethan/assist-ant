@@ -87,6 +87,7 @@ function problems(input: unknown, baseUrl: string, taken: ReadonlySet<string>): 
   const parsed = parseManifest(input);
   if (!parsed.ok) return { errors: parsed.errors };
   const { id, secrets, reads, writes } = parsed.manifest;
+  if (parsed.manifest.helper) return { errors: ["helper: only connectors that come with the project have one"] };
   if (taken.has(id)) return { errors: [`id: "${id}" already comes with the project`] };
   if (secrets.length > 1) return { errors: ["secrets: at most one key"] };
   if (reads.length > MAX_READS || writes.length > MAX_WRITES) return { errors: [`at most ${MAX_READS} reads and ${MAX_WRITES} writes`] };

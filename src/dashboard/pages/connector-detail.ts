@@ -29,8 +29,8 @@ function statusRow(row: InstallRow, status: CheckResult | undefined, name: strin
 function offActions(entry: CatalogueEntry, row: InstallRow, csrf: string): string {
   const kept = [["app", entry.id], ["address", row.baseUrl], ...Object.entries(row.values ?? {}).map(([name, value]) => [`v_${name}`, value])];
   const fields = kept.map(([name, value]) => `<input type="hidden" name="${esc(name!)}" value="${esc(value!)}">`).join("");
-  return `${postForm("/connectors/setup", csrf, fields, { label: "Turn on" })}
-<a class="btn" href="${esc(link("/connectors/setup", entry))}">Change address${entry.manifest.auth.type === "none" ? "" : " or key"}</a>`;
+  const turnOn = postForm("/connectors/setup", csrf, fields, { label: "Turn on" });
+  return entry.manifest.helper ? turnOn : `${turnOn}\n<a class="btn" href="${esc(link("/connectors/setup", entry))}">Change address${entry.manifest.auth.type === "none" ? "" : " or key"}</a>`;
 }
 
 export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, status: CheckResult | undefined, keySaved: boolean, result: string | undefined, chrome: Chrome, notes?: string): string {
@@ -38,8 +38,8 @@ export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, stat
   const rows: Row[] = [
     statusRow(row, status, entry.name),
     { label: "Source", state: entry.draft ? "Written by AssistAnt" : "From the project" },
-    { label: "Address", state: row.baseUrl, ...(row.fixed ? { hint: "Set in the config file." } : {}) },
-    ...(entry.manifest.auth.type === "none" ? [] : [{ label: "Key", state: keySaved ? "Saved" : "Not saved", ...(keySaved ? {} : { problem: true }) } as Row]),
+    ...(entry.manifest.helper ? [] : [{ label: "Address", state: row.baseUrl, ...(row.fixed ? { hint: "Set in the config file." } : {}) } as Row]),
+    ...(entry.manifest.auth.type === "none" || entry.manifest.helper ? [] : [{ label: "Key", state: keySaved ? "Saved" : "Not saved", ...(keySaved ? {} : { problem: true }) } as Row]),
   ];
   const actions = row.fixed
     ? ""
@@ -47,8 +47,8 @@ export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, stat
 ${
   row.enabled
     ? `<a class="btn" href="${esc(link("/connectors/turn-off", entry))}">Turn off</a>
-<a class="btn" href="${esc(link("/connectors/address", entry))}">Change address</a>
-${entry.manifest.auth.type === "none" ? "" : `<a class="btn" href="${esc(link("/connectors/key", entry))}">${keySaved ? "Replace key" : "Enter key"}</a>`}`
+${entry.manifest.helper ? "" : `<a class="btn" href="${esc(link("/connectors/address", entry))}">Change address</a>`}
+${entry.manifest.auth.type === "none" || entry.manifest.helper ? "" : `<a class="btn" href="${esc(link("/connectors/key", entry))}">${keySaved ? "Replace key" : "Enter key"}</a>`}`
     : offActions(entry, row, chrome.csrf)
 }
 <a class="btn btn-danger" href="${esc(link("/connectors/remove", entry))}">Remove</a>

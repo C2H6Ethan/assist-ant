@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { originOf } from "./core/channel.ts";
@@ -111,6 +112,14 @@ export async function createApp(options: AppOptions): Promise<App> {
   const dataDir = config.paths.dataDir;
 
   const secrets = createFileSecretStore(join(dataDir, "secrets"));
+  // Compose puts an installed helper's password here; without the helper the file is empty.
+  const helperKey = (name: string): string | undefined => {
+    try {
+      return readFileSync(join("/run/secrets", name), "utf8").trim() || undefined;
+    } catch {
+      return undefined;
+    }
+  };
   for (const [connector, values] of Object.entries(options.secrets ?? {})) {
     for (const [name, value] of Object.entries(values)) secrets.set(connector, name, value);
   }
@@ -196,7 +205,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     audit,
   });
   // The prompt, with the facts, is fixed for a whole conversation and rebuilt on /new, so the cached start of every request stays the same (ADR 0009).
-  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled, ways: wayNames(ways) });
+  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled, ways: wayNames(ways), ready: installStore.catalogue().filter((c) => !c.draft && !installStore.records().some((r) => r.id === c.id)).map((c) => `${c.name}: ${c.summary}`) });
   let prompt = buildPrompt();
   // Models with no tools at all, so a planted line has nothing to act with: they write and check connector tips and check facts.
   const asker = (systemPrompt: string) => {
@@ -444,7 +453,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     backups,
     strict,
     autoBackup: autoBackupSwitch,
-    connectors: { store: installStore, drafts, notes: connectorNotes, setup: createConnectorSetup({ store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
+    connectors: { store: installStore, drafts, notes: connectorNotes, setup: createConnectorSetup({ helperKey, store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
     views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, backups, confirmation, dataDir, now: Date.now }),
   };
 }

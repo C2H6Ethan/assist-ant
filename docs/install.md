@@ -59,22 +59,19 @@ docker compose --profile selftest run --rm selftest     # must end with ALL PASS
 
 ## Docker control (optional)
 
-Lets AssistAnt restart and update your stacks. The extra service holds the Docker socket, which is full control of the computer. Add to `.env`, put a long random value in `local/secrets/runner_secret`, and start it:
+Lets AssistAnt restart and update your stacks. The extra helper holds the Docker socket, which is full control of the computer.
 
 ```sh
-echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> .env   # Linux; on a Mac: echo DOCKER_GID=0 >> .env
-echo "STACKS_DIR=/path/to/your/stacks" >> .env
-openssl rand -hex 32 > local/secrets/runner_secret
-docker compose --profile docker-host up -d --build
+sh scripts/docker-control.sh /path/to/your/stacks
 ```
 
-Then, on the Connectors page, add Docker: address `http://172.28.0.2:8080`, key = the content of `local/secrets/runner_secret`. Approve it on Needs your OK.
+Then, on the Connectors page, add Docker. There is nothing to type.
 
 ## Everyday
 
 | To | Do |
 |---|---|
-| Update | `git pull && docker compose up -d --build core`; with web tasks or Docker control add their `--profile` flags and leave out `core` |
+| Update | `git pull && docker compose up -d --build core`; with web tasks add `--profile web` and leave out `core` |
 | See what is wrong | `docker compose logs core` |
 | Back up | The Backup page, or `docker compose exec core node src/cli/backup.ts create` |
 | Reset the password | `docker compose exec core node src/cli/reset-login.ts`, then open the page and create a new login |

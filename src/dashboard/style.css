@@ -250,7 +250,10 @@ input:focus-visible, select:focus-visible, .is-focus { outline: 2px solid var(--
 /* ---------- Steps list (Connect Claude) ---------- */
 .steps { counter-reset: step; display: flex; flex-direction: column; gap: var(--s3); margin: var(--s4) 0 var(--s5); max-width: 60ch; }
 .steps li { counter-increment: step; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: var(--s3); }
-.steps li::before { content: counter(step) "."; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.steps li::before { content: counter(step) "."; grid-column: 1; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.steps li > * { grid-column: 2; }
+/* A command on its own line: boxed, one tap selects it all. */
+.steps p > code:only-child { display: block; padding: var(--s2) var(--s3); background: var(--fill); border: 1px solid var(--line); border-radius: var(--radius); }
 
 /* ---------- Meter ---------- */
 .meter { display: flex; align-items: center; gap: var(--s3); }
