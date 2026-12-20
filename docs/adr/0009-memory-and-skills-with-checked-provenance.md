@@ -37,3 +37,7 @@ docs/research.md, D11, D15 and D18.
 ## Amendment 2026-12-20: no weekly digest, no learning messages
 
 The owner asked for learning to be seamless. The weekly digest, the "I learned" messages in the chat and `/digest` are gone. The same visibility is on the Dashboard: "What it knows" marks what is new (seven days), flags facts due for a check and nearly full lists, and removes a fact or learned skill; History lists every change. This replaces every mention of the digest above.
+
+## Amendment 2026-12-20: a rewording is judged by the second model (owner)
+
+"i moved to Uster" said as "Lives in Uster" shares too few words with the quote, so it was refused, or saved beside the old home as the raw sentence. Now the second model also judges such a wording, with or without outside text, when at least half of its long words come from the quote. A wording that passes only this way is never shareable. Below half, nothing reaches the second model: a line written to steer it shares nothing with the quote.

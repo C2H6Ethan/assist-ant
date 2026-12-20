@@ -68,6 +68,31 @@ describe("save_fact", () => {
     expect(store.list()).toHaveLength(1);
   });
 
+  // "i moved to Uster" is said as "Lives in Uster": fair, but it shares too few words for the plain check.
+  const moved = { key: "home_city", text: "Lives in Uster.", ownerQuote: "i moved to Uster" };
+
+  it.each([false, true])("keeps a rewording the plain check cannot judge when the second model agrees, never shareable (outside text: %s)", async (tainted) => {
+    const asked: string[] = [];
+    const { save, store } = rig({ tainted, verdict: "SAFE", asked, message: "i moved to Uster" });
+    store.save({ key: "home_city", text: "Lives in Winterthur.", label: "sensitive" });
+    expect((await save.handler({ ...moved, shareable: true })).isError).toBe(false);
+    expect(store.list()).toMatchObject([{ key: "home_city", text: "Lives in Uster.", label: "sensitive" }]);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("refuses such a rewording when the second model does not agree", async () => {
+    const { save, store } = rig({ verdict: "UNSAFE", message: "i moved to Uster" });
+    expect((await save.handler(moved)).isError).toBe(true);
+    expect(store.list()).toEqual([]);
+  });
+
+  it("does not ask the second model about a wording the plain check already accepts", async () => {
+    const asked: string[] = [];
+    const { save } = rig({ verdict: "UNSAFE", asked });
+    expect((await save.handler(args())).isError).toBe(false);
+    expect(asked).toEqual([]);
+  });
+
   it("after outside text, saves the owner's whole sentence letter for letter, never the model's wording and never shareable", async () => {
     const { save, store } = rig({ tainted: true, message: "Thanks. I don't live in St. Gallen any more! And to Bern?" });
     const out = await save.handler(args({ key: "home", text: "Lives in St. Gallen", ownerQuote: "live in St. Gallen any more", shareable: true }));

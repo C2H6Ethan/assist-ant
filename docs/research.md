@@ -467,6 +467,8 @@ Own judgement, no external source.
 | Stay logged in: 7 days ticked (default, as the mockup), cookie until the browser closes and 12 h on the server unticked | A home setup page opened rarely; unticked is for a borrowed device | Forever: a lost device keeps access. Always short: annoying |
 | Check a new Claude key with one tiny Haiku request through the Agent SDK before saving | Same path the assistant uses, so it works for subscription and API keys; made-up keys of both kinds were refused in a real run | Listing models over the API: only fits API keys. No check: a wrong key is noticed only at the first question |
 
+**2026-12-20, logins outlive a restart (owner: "like normal applications, but still secure").** Sonarr-style apps keep a remembered login across updates. Kept on disk: the SHA-256 of each session id, its end time and the login it belongs to, mode 600. OWASP: store a one-way verifier if reading the store is a threat; a fast hash is enough for random values; end sessions on the server at expiry and logout [https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html]. The form token is an HMAC of the session id, so it is not stored either. Why not: storing ids as they are (whoever reads the file is logged in); a signed cookie with no server record (logout and password change could not end it); a longer lifetime than 7 days (not asked for).
+
 ## Web watches (2026-12-19)
 
 Own judgement, no external source.

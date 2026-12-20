@@ -1,6 +1,8 @@
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { writeAtomic } from "../storage/atomic-file.ts";
+import { createSessions } from "./sessions.ts";
 
 const MIN_PASSWORD = 12;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -85,10 +87,10 @@ function load(file: string): Stored | undefined {
   }
 }
 
-/** The Dashboard's one login (a name and a password, as Sonarr has), with sessions kept in memory. */
+/** The Dashboard's one login (a name and a password, as Sonarr has), A remembered session outlives a restart. */
 export function createAuth({ file, now }: AuthDeps): Auth {
   let stored = load(file);
-  const sessions = new Map<string, { csrf: string; until: number }>();
+  const sessions = createSessions({ file: join(dirname(file), "sessions.json"), now, login: () => stored?.salt });
   const wrong = new Map<string, { count: number; lockedUntil: number }>();
   let nextStrangerAt = 0;
   /** Set the moment the first login starts being made, before the slow hashing, so a second visitor cannot slip in. */
@@ -99,7 +101,7 @@ export function createAuth({ file, now }: AuthDeps): Auth {
     // Only a file that is really gone counts: one that cannot be looked at (wrong permissions) must not reopen "create a login".
     if (!stored || creating || !isGone(file)) return;
     stored = undefined;
-    sessions.clear();
+    sessions.endAll();
     wrong.clear();
   };
   const persist = (): void => writeAtomic(file, JSON.stringify(stored));
@@ -120,8 +122,7 @@ export function createAuth({ file, now }: AuthDeps): Auth {
   };
   /** A device that was not to be remembered gets no device id: nothing of the login is left on it. */
   const open = (stay = true): { sessionId: string; deviceId?: string } => {
-    const sessionId = randomBytes(32).toString("base64url");
-    sessions.set(sessionId, { csrf: randomBytes(24).toString("base64url"), until: now() + (stay ? SESSION_MS : SHORT_SESSION_MS) });
+    const sessionId = sessions.start(stay ? SESSION_MS : SHORT_SESSION_MS, stay);
     if (!stay) return { sessionId };
     const deviceId = randomBytes(24).toString("base64url");
     stored!.devices = [...stored!.devices, deviceId].slice(-MAX_DEVICES);
@@ -177,23 +178,16 @@ export function createAuth({ file, now }: AuthDeps): Auth {
 
     session(sessionId) {
       noticeReset();
-      if (!sessionId) return undefined;
-      const found = sessions.get(sessionId);
-      if (!found) return undefined;
-      if (now() >= found.until) {
-        sessions.delete(sessionId);
-        return undefined;
-      }
-      return { csrf: found.csrf };
+      return sessionId ? sessions.find(sessionId) : undefined;
     },
 
     checkCsrf(sessionId, token) {
-      const found = sessionId ? sessions.get(sessionId) : undefined;
+      const found = sessionId ? sessions.find(sessionId) : undefined;
       if (!found || !token || token.length !== found.csrf.length) return false;
       return timingSafeEqual(Buffer.from(token), Buffer.from(found.csrf));
     },
 
-    logOut: (sessionId) => void sessions.delete(sessionId),
+    logOut: (sessionId) => sessions.end(sessionId),
 
     async changePassword(oldPassword, newPassword) {
       // Five wrong old passwords lock this form for a minute, like the login does, so a stolen session cannot guess the password here.
@@ -209,7 +203,7 @@ export function createAuth({ file, now }: AuthDeps): Auth {
       const invalid = problemWith(stored.name, newPassword);
       if (invalid) return { ok: false, problem: invalid.problem };
       if (!(await save(stored.name, newPassword, []))) return { ok: false, problem: "The login was reset. Create a new one." }; // known devices start again: a stolen device cookie must not outlive the old password
-      sessions.clear();
+      sessions.endAll();
       return { ok: true };
     },
   };

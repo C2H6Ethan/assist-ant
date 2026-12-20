@@ -226,3 +226,71 @@ describe("guessing the password", () => {
     expect(await again.logIn("ethan", GOOD, deviceId)).toEqual({ ok: false, problem: expect.stringContaining("wait a minute") });
   });
 });
+
+describe("staying logged in across a restart", () => {
+  const sessionsFile = (file: string) => join(file, "..", "sessions.json");
+  const loggedIn = async (stay = true) => {
+    const kit = fresh();
+    const made = await kit.auth.createLogin("ethan", GOOD);
+    if (!made.ok) throw new Error("create failed");
+    if (stay) return { ...kit, sessionId: made.sessionId };
+    const result = await kit.auth.logIn("ethan", GOOD, made.deviceId, false);
+    if (!result.ok) throw new Error(result.problem);
+    kit.auth.logOut(made.sessionId);
+    return { ...kit, sessionId: result.sessionId };
+  };
+
+  it("keeps a remembered session, and the forms already open still work", async () => {
+    const { auth, make, sessionId } = await loggedIn();
+    const csrf = auth.session(sessionId)!.csrf;
+    const after = make();
+    expect(after.session(sessionId)).toEqual({ csrf });
+    expect(after.checkCsrf(sessionId, csrf)).toBe(true);
+  });
+
+  it("does not keep one that was not to be remembered", async () => {
+    const { make, sessionId } = await loggedIn(false);
+    expect(make().session(sessionId)).toBeUndefined();
+  });
+
+  it("writes nothing to disk that could be used to log in", async () => {
+    const { auth, file, sessionId } = await loggedIn();
+    const saved = readFileSync(sessionsFile(file), "utf8");
+    expect(saved).not.toContain(sessionId);
+    expect(saved).not.toContain(auth.session(sessionId)!.csrf);
+    expect(statSync(sessionsFile(file)).mode & 0o777).toBe(0o600);
+  });
+
+  it("still ends after seven days", async () => {
+    const { make, sessionId, advance } = await loggedIn();
+    advance(7 * 24 * 60 * 60 * 1000);
+    expect(make().session(sessionId)).toBeUndefined();
+  });
+
+  it("stays ended after logging out", async () => {
+    const { auth, make, sessionId } = await loggedIn();
+    auth.logOut(sessionId);
+    expect(make().session(sessionId)).toBeUndefined();
+  });
+
+  it("stays ended after a password change", async () => {
+    const { auth, make, sessionId } = await loggedIn();
+    await auth.changePassword(GOOD, "a brand new password");
+    expect(make().session(sessionId)).toBeUndefined();
+  });
+
+  it("does not come back after the login was reset, also not under a new login", async () => {
+    const { make, file, sessionId } = await loggedIn();
+    renameSync(file, `${file}.old`); // reset while the program was stopped
+    const after = make();
+    expect(after.session(sessionId)).toBeUndefined();
+    await after.createLogin("someone", GOOD);
+    expect(make().session(sessionId)).toBeUndefined();
+  });
+
+  it("logs out, and still starts, when the saved sessions are damaged", async () => {
+    const { make, file, sessionId } = await loggedIn();
+    writeFileSync(sessionsFile(file), "{ not json");
+    expect(make().session(sessionId)).toBeUndefined();
+  });
+});
