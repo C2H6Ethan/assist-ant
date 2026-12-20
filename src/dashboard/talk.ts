@@ -13,7 +13,7 @@ export interface TalkMessage {
 export interface Talk {
   /** False when there was nothing to send or it was too long. The answer arrives later, through `receive`. */
   say(text: string): boolean;
-  /** Everything the assistant tells the owner: answers, confirmations, watch and digest messages. */
+  /** Everything the assistant tells the owner: answers, confirmations and watch messages. */
   receive(message: Outbound): void;
   messages(): readonly TalkMessage[];
   /** True while an answer is still on its way. */

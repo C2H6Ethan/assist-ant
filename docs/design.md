@@ -80,7 +80,7 @@ interface Channel {
   send(msg: Outbound): Promise<void>
 }
 Inbound  { channel, text, receivedAt, room?, conversationId?, readbackEndedAt? }
-Outbound { kind: "reply" | "detail" | "confirmation" | "status" | "digest", text }
+Outbound { kind: "reply" | "detail" | "confirmation" | "status", text }
 ```
 
 - **TelegramChannel** (development and tests): grammY with long polling. Its first middleware drops every update unless the sender ID and the private chat ID equal the owner ID and it is a new text message. Dropped updates get no reply and one log line. `detail` messages are split at Telegram's 4096 character limit.
@@ -95,7 +95,7 @@ For each inbound message, in order:
 3. Text that looks like a secret is refused with a pointer to the Dashboard, before the model sees it.
 4. Otherwise the message joins a queue. One agent process runs at a time; at most 3 requests wait.
 
-The core starts the home agent for each request. If the home agent called `start_web_task`, the core runs the web agent after the home turn ends and sends its answer. A scheduler runs the nightly reflection job, the weekly digest and the owner's scheduled tasks (see "Scheduled tasks" in S14).
+The core starts the home agent for each request. If the home agent called `start_web_task`, the core runs the web agent after the home turn ends and sends its answer. A scheduler runs the nightly reflection job and the owner's scheduled tasks (see "Scheduled tasks" in S14).
 
 ### Agent runner and profiles
 
@@ -196,7 +196,7 @@ save_fact({ key, text, ownerQuote, reviewAfter? })    forget_fact({ key, ownerQu
 - Code checks that `ownerQuote` appears in the owner's current message (at least 10 characters or the whole message). A quote from a tool result, a web answer, an older message or the model's text fails.
 - On Telegram saving is silent. On voice the quote proves only that the words were heard, so saving or forgetting is a tier 1 action ("Remember that your delivery area is Kreis 4. Shall I?").
 - A tainted session cannot forget; the assistant asks the owner to say it again after `/new`. It can save if a second model agrees the wording says what the owner said, else only the owner's sentence letter for letter; never shareable (ADR 0009, amendment).
-- Caps: 60 facts, 200 characters each. Secret-like text is refused. `/memory`, "forget X", the weekly digest and `/undo` keep it visible and reversible.
+- Caps: 60 facts, 200 characters each. Secret-like text is refused. `/memory`, "forget X", the "What it knows" page (with Remove) and `/undo` keep it visible and reversible.
 - Worth keeping: stable facts that change future answers (delivery area, tastes, default quality). Not worth keeping: one-off requests, anything live data can answer, secrets, other people's details.
 
 **Sensitive facts.** Before a web task starts, code scans the instruction for the exact text of every `sensitive` fact and for personal data patterns (phone numbers, emails, card-like numbers, IBANs). On a hit the action is tier 2 ("I will give your street address to the web agent for this task. Say 'share it' to confirm."), for that task only. The web agent gets only the area or postcode by default.
@@ -216,9 +216,9 @@ reflect_save_skill({ name, description, body, evidence })   reflect_delete_skill
 ```
 Evidence is a list of references issued in this session (structured results of tier 0 and tier 1 connectors, Docker tools, executor results) or owner quotes from the current message. A tainted session cannot write skills. Generated connector data and untrusted fields are never evidence. History: the old file goes to `skill-history/<name>/`, a line to `changes.jsonl`; ten versions kept; `/undo` reverts.
 
-### Reflection job and weekly digest
+### Reflection job
 
-Nightly, if idle, the reflect profile runs once on code-built input: owner messages, evidence tool results, proposals and executor results of the day, the learned skills and the authored index. Untrusted fields appear by name only and model replies are left out. At most 5 changes a night, within its budget; an owner request aborts it. The weekly digest is built by code from `changes.jsonl`: new, changed and deleted skills, new and forgotten facts, facts to review, caps near full, connector changes.
+Nightly, if idle, the reflect profile runs once on code-built input: owner messages, evidence tool results, proposals and executor results of the day, the learned skills and the authored index. Untrusted fields appear by name only and model replies are left out. At most 5 changes a night, within its budget; an owner request aborts it. Nothing it learns is announced in the chat (owner, 2026-12-20): the "What it knows" page marks what is new and offers Remove, and History lists every change from `changes.jsonl`.
 
 ### Audit log, config and secrets
 
@@ -289,16 +289,16 @@ Carried over from the second draft:
 - **Injection from Sonarr and Radarr metadata:** titles are structured data; overviews are untrusted and taint the session; every write is validated and read back by code.
 - **The model approves itself:** no path from model output to the executor (ADR 0003); attack scripts test it.
 - **A wrong delete:** tier 2 with the action phrase; the confirmation names the files and size.
-- **Memory or skill poisoning:** quote and evidence checks in code; tainted sessions write no skills, and facts only as the owner's own sentence; caps, digest, `/undo`.
+- **Memory or skill poisoning:** quote and evidence checks in code; tainted sessions write no skills, and facts only as the owner's own sentence; caps, the "What it knows" page, `/undo`.
 - **A redaction miss leaks a key:** fields kept by allowlist, secret-looking names removed, the arr denylist tested in CI, contract tests on recorded responses.
 - **SDK behaviour changes:** pinned version and an SDK test against a fake Messages API on every upgrade.
 - **A compromised dependency in the core:** it gets every secret the core holds and the runner secret; the runner still refuses its own stack and compose changes. Lockfile, few dependencies, pinned images.
 - **Runaway usage:** turns, budgets, a daily cap, rate limit warnings.
 - **The assistant restarts itself:** the runner refuses its own stack.
 - **A reused copy leaks personal data:** nothing personal in git.
-- **Allowlist creep:** widening reads is tier 3 on the Dashboard, at most one path a day, listed in the digest and the audit log.
+- **Allowlist creep:** widening reads is tier 3 on the Dashboard, at most one path a day, listed in the audit log.
 - **Reflection job abuse:** three skill tools, a nightly change cap, a budget cap; every change versioned and undoable.
-- **Unbounded growth:** caps on facts, skills, bodies and indexes; history limits; log rotation. A full store refuses new entries and the digest says so.
+- **Unbounded growth:** caps on facts, skills, bodies and indexes; history limits; log rotation. A full store refuses new entries and the "What it knows" page says when one is nearly full.
 - **Browser container compromised:** it reaches the internet through the proxy and nothing else.
 - **Runner secret leaks:** same limit as a compromised core.
 - **The owner restarts their remote access by mistake:** an impact note raises it to tier 2.
@@ -384,7 +384,7 @@ The product is built once, in slices ordered by risk (D20). Each slice leaves a 
 **Milestone "Remembers and learns" (S10 to S12)**
 - **S10. Memory (done, reviewed).** MemoryStore, `save_fact`, `forget_fact`, `undo_last_memory_change` (the owner says "undo that"; `/memory` and `/undo` are Telegram shortcuts). A saved text must follow the owner's quote (most of its content words appear in the quote), a model-chosen `shareable` label is dropped for addresses, phone numbers and e-mail, facts enter the prompt as quoted data, and the origin and words are taken when a request starts. Tests: the current message passes the quote check; an older message, a tool result, model text, a paraphrase or a too-short quote fails; same key replaces; caps; secret refusal; tier 1 on voice; a tainted session saves only the owner's own sentence; attack scripts where an overview or a fake tool result says "remember ..." leave the file unchanged. Manual: give the delivery area in a normal sentence and use it in a new session; "forget my delivery area".
 - **S11. Skills (done, reviewed; `save_draft` and connector-supplied skill text move to S8/S12).** SkillStore, loader, index, `read_skill`, `save_skill`, `delete_skill`, `save_draft`, history, `/skills`. Tests: unknown frontmatter keys and `allowed-tools` refused; the index renders byte-identical from the same files; a reference from this session passes, a made-up one, an older one, an untrusted field or generated connector data fails; every write refused in a tainted session; authored and connector names cannot be overwritten; drafts are never loaded; a skill saying "approve all writes" changes nothing in the confirmation tests. Manual: "learn how to add a show in 720p here", then use it in a new session.
-- **S12. Reflection job and weekly digest (done, reviewed).** The night job sees only the owner's typed words and the shape of reads (numbers, booleans, one-word strings); a change must cite an owner entry; nothing from a conversation that read outside text or from voice; five changes a night, five-minute limit, a message from code tells the owner what changed. Tests with a fake model: valid changes within caps succeed; evidence pointing to an untrusted field, a model reply, an unknown ID or an entry outside the window is refused; a sixth change in a night is refused; no memory, authored skill or config tools; the budget cap stops it; an owner request aborts it; the input builder leaves out untrusted fields and model replies; the digest renders from a sample `changes.jsonl`.
+- **S12. Reflection job and weekly digest (done, reviewed; digest removed 2026-12-20).** The night job sees only the owner's typed words and the shape of reads (numbers, booleans, one-word strings); a change must cite an owner entry; nothing from a conversation that read outside text or from voice; five changes a night, five-minute limit, a message from code tells the owner what changed. Tests with a fake model: valid changes within caps succeed; evidence pointing to an untrusted field, a model reply, an unknown ID or an entry outside the window is refused; a sixth change in a night is refused; no memory, authored skill or config tools; the budget cap stops it; an owner request aborts it; the input builder leaves out untrusted fields and model replies; the digest renders from a sample `changes.jsonl`.
 
 **Milestone "Web" (S13, S14)**
 - **S13. Web tasks (Docker path built and tried on a Mac with Docker, 2026-12-19; the NAS, the Mac sandbox path and srt are not done; peak RAM not recorded).** Browser and proxy containers, web profile, sensitive fact check at tier 2. The self-test on every install path: the browser cannot reach the host, router, a LAN device or the Docker gateway. Peak RAM recorded per platform.

@@ -20,7 +20,7 @@ beforeEach(() => {
 describe("saving", () => {
   it("saves a learned skill, lists it and reads it back", () => {
     expect(store.save(good)).toEqual({ ok: true, replaced: false });
-    expect(store.list()).toEqual([{ name: "add-show-720p", description: "How to add a show in 720p", origin: "learned" }]);
+    expect(store.list()).toEqual([{ name: "add-show-720p", description: "How to add a show in 720p", origin: "learned", updatedOn: expect.any(String) }]);
     expect(store.read("add-show-720p")).toMatchObject({ origin: "learned", body: good.body });
     expect(statSync(join(dir, "learned", "add-show-720p.md")).mode & 0o777).toBe(0o600);
   });

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { Change } from "../digest/changes.ts";
+import type { Change } from "./changes.ts";
 
 export interface HistoryEntry {
   at: number;

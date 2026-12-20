@@ -20,7 +20,7 @@ export interface ChangeLog {
   since(ms: number): Change[];
 }
 
-/** `changes.jsonl`: one line per change the assistant made to its own notes. The weekly digest is built from it (design: Reflection and digest). */
+/** `changes.jsonl`: one line per change the assistant made to its own notes. The History page is built from it. */
 export function createChangeLog(path: string, options: { now?: () => number } = {}): ChangeLog {
   const now = options.now ?? Date.now;
   return {

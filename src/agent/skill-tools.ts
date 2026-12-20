@@ -68,8 +68,6 @@ export function createSkillTools({ store, session, audit, origin }: SkillToolDep
       if (refused) return refused;
       const result = store.save({ name: String(args["name"] ?? ""), description: String(args["description"] ?? ""), body: String(args["body"] ?? ""), evidence });
       if (!result.ok) return refuse(result.error);
-      // Code, not the model, tells the owner. Nothing is learned silently.
-      session.notices.push(`Noted how to: ${String(args["description"] ?? "").replace(/\s+/g, " ").trim().slice(0, 120)} (say "undo that" to take it back)`);
       return ok();
     },
   };
@@ -84,7 +82,6 @@ export function createSkillTools({ store, session, audit, origin }: SkillToolDep
       if (refused) return refused;
       const result = store.delete(String(args["name"] ?? ""));
       if (!result.ok) return refuse(result.error);
-      session.notices.push(`Removed the skill ${String(args["name"] ?? "")} (say "undo that" to bring it back)`);
       return ok();
     },
   };

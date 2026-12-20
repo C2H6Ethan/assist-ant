@@ -39,6 +39,7 @@ const dashboardRequests = createDashboard({
   auth: createAuth({ file: join(config.paths.dataDir, "dashboard", "login.json"), now: Date.now }), // refuses to start when the login file is damaged
   claude,
   views: app.views,
+  forget: app.forget,
   backups: app.backups,
   autoBackup: app.autoBackup,
   webSearch: app.webSearch,

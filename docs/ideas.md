@@ -16,7 +16,7 @@ Add to this list whenever something good comes up. Nothing here is promised.
 - **Web answer to action, with the owner in between.** After a web task, offer "add this movie?" as a normal proposal built from the owner's own reply, never from page text.
 - **Skills for the web agent.** Authored how-tos for sites the owner uses often. Learned web skills stay out, since web text is never evidence.
 - **Remember past orders and what was watched.** Needs a clear source rule like owner facts have today.
-- **Usage report.** A weekly line with requests, plan usage and the slowest answers, added to the weekly digest.
+- **Usage report.** A weekly line with requests, plan usage and the slowest answers, shown on the History page.
 - **Self-update with a safe path.** Let the assistant update its own stack through a two-step restart that survives the core going down. Now a later milestone in the roadmap.
 - **Scheduled tasks (price watch).** "Tell me when this drops below 200 francs": a generic scheduler that runs a web task or a connector read on a schedule and notifies the owner when a condition is met. Not a connector. Caps on the number of jobs and on frequency; results go through the channel; no write without the normal confirmation. Planned for S14.
 - **OneDrive files.** Reach the owner's files for school projects without moving them to the NAS. The OneDrive is the owner's personal Microsoft account, not a school tenant, so the school consent block does not apply. Should work with a one-time personal app registration (a client ID) made by the owner, then the device-code flow or the rclone route. Untested. File content is untrusted text: read in its own restricted profile with no write tools.

@@ -375,3 +375,5 @@ details summary { cursor: pointer; }
   .decide .btn { width: 100%; justify-content: center; }
   .decide .actions { display: block; }
 }
+.row .a .form, .row .a .actions { margin: 0; }
+.badge { align-self: start; font-size: 0.75rem; line-height: 1.5; font-weight: 600; padding: 0 var(--s2); border: 1px solid var(--field); border-radius: 999px; }

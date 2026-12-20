@@ -40,6 +40,8 @@ export interface DashboardDeps {
   backups: BackupStore;
   autoBackup: AutoBackupSwitch;
   webSearch: Pick<WebSearch, "status" | "set">;
+  /** Removes one fact or learned skill the owner clicked away. False when there is no such thing. */
+  forget: (kind: "fact" | "skill", name: string) => boolean;
   /** The apps AssistAnt can use: what is added, how to check and change them, and whether a key is saved. */
   connectors: Pick<ConnectorsDeps, "store" | "setup" | "secrets" | "drafts" | "notes">;
   strict: StrictMode;
@@ -152,7 +154,14 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
       return redirect("/web-search");
     },
     "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), { now: deps.now(), timeZone: deps.timeZone }, ctx.chrome!)),
-    "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
+    "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!, queryValue(ctx.req, "result"))),
+    "POST /what-it-knows/remove": (ctx) => {
+      const kind = ctx.form["kind"] === "skill" ? "skill" : "fact";
+      const name = ctx.form["name"] ?? "";
+      const removed = deps.forget(kind, name);
+      record(`forget_${kind}`, removed ? "ok" : "failed", { name: name.slice(0, 80) });
+      return redirect(`/what-it-knows?result=${removed ? "removed" : "missing"}`);
+    },
     ...talkRoutes(deps.talk),
     ...approvalRoutes({ strict: deps.strict, propose: deps.actions.propose, actions: deps.actions, views: deps.views, now: deps.now, record, nameIfOn }),
     ...connectorRoutes({ ...deps.connectors, actions: deps.actions, record }),

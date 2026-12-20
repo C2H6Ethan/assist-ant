@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { ChangeRecorder } from "../digest/changes.ts";
+import type { ChangeRecorder } from "../audit/changes.ts";
 import { writeAtomic } from "../storage/atomic-file.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
 

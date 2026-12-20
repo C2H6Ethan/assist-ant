@@ -18,7 +18,7 @@ export interface NextStep {
 export interface Outbound {
   /** Shown as buttons where there is a screen. */
   steps?: NextStep[];
-  kind: "reply" | "detail" | "confirmationText" | "status" | "digest";
+  kind: "reply" | "detail" | "confirmationText" | "status";
   text: string;
 }
 

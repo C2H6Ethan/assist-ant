@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { ChangeRecorder } from "../digest/changes.ts";
+import type { ChangeRecorder } from "../audit/changes.ts";
 import { writeAtomic } from "../storage/atomic-file.ts";
 import { squash } from "../text/squash.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
@@ -11,6 +11,8 @@ export interface SkillMeta {
   name: string;
   description: string;
   origin: SkillOrigin;
+  /** The day a learned skill was last written, YYYY-MM-DD. */
+  updatedOn?: string;
 }
 export interface Skill extends SkillMeta {
   body: string;
@@ -85,7 +87,8 @@ function parseFile(text: string, fileName: string, origin: SkillOrigin): Parsed 
   if (!name || !description || name !== fileName.replace(/\.md$/, "") || !NAME.test(name)) return undefined;
   if (fields.get("origin") !== origin || description.length > MAX_DESCRIPTION) return undefined;
   if (body.length > (origin === "learned" ? MAX_LEARNED_BODY : MAX_AUTHORED_BODY)) return undefined;
-  return { name, description, origin, body, version: Number(fields.get("version") ?? 1) || 1 };
+  const updated = fields.get("updated");
+  return { name, description, origin, body, version: Number(fields.get("version") ?? 1) || 1, ...(updated ? { updatedOn: updated } : {}) };
 }
 
 /** Skills as plain files. Learned ones are written by our code only; authored ones are only read (ADR 0009). */
@@ -149,7 +152,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
   const taken = (name: string): boolean => authored().some((s) => s.name === name) || (options.reservedNames?.() ?? []).includes(name);
 
   return {
-    list: () => all().map(({ name, description, origin }) => ({ name, description, origin })),
+    list: () => all().map(({ name, description, origin, updatedOn }) => ({ name, description, origin, ...(updatedOn ? { updatedOn } : {}) })),
 
     read(name) {
       const found = all().find((s) => s.name === name);

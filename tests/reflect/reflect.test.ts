@@ -124,10 +124,9 @@ describe("running a reflection", () => {
     },
   });
 
-  it("tells the owner by code what changed, and refuses changes once stopped", async () => {
+  it("keeps what it learned before being stopped, and refuses changes after", async () => {
     const owner = day.record({ kind: "owner", text: "always add shows in 720p" })!;
-    const told: string[] = [];
-    const reflection = createReflection({ skills, day, audit: createAuditLog(join(dir, "a.jsonl")), now: () => now, maxChanges: 5, notify: async (t) => void told.push(t) });
+    const reflection = createReflection({ skills, day, audit: createAuditLog(join(dir, "a.jsonl")), now: () => now, maxChanges: 5 });
     const save = reflection.tools[0]!;
     const controller = new AbortController();
     const runner: AgentRunner = {
@@ -141,7 +140,6 @@ describe("running a reflection", () => {
       },
     };
     expect(await reflection.run(runner, controller.signal)).toBe("aborted");
-    expect(told).toEqual(['Overnight I learned add-show-720p. Say "undo that" to take the last one back; /skills lists them.']);
     expect(skills.list().map((s) => s.name)).toEqual(["add-show-720p"]);
   });
 

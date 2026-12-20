@@ -62,8 +62,6 @@
 
 **Reflection job**: a short nightly run that tidies and corrects learned skills from the day's record. It cannot change anything else.
 
-**Weekly digest**: a short weekly message to the owner with what the assistant learned or changed.
-
 **Audit log**: the record of every tool call, every pending action, every confirmation and every memory or skill change, kept so the owner can see what the assistant did and why.
 
 **Ideas**: the running list of future features, kept so they are not forgotten.
@@ -118,7 +116,7 @@
 
 **Speech engine**: what turns the owner's voice into text, because Claude only reads text. The browser's own, one on the machine, or an online service. A room speaker has no browser, so it uses one of the other two.
 
-**Change log**: a list of the names of what the assistant remembered or learned, used for the weekly digest. It never holds the text itself.
+**Change log**: a list of the names of what the assistant remembered or learned, used for the History page. It never holds the text itself.
 
 **Day log**: a short record of the last 48 hours of owner requests and read results, in a safe form, used only by the nightly reflection.
 

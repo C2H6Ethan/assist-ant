@@ -20,11 +20,10 @@ export interface Reflection {
 const WINDOW_MS = 24 * 3_600_000;
 const RUN_TIMEOUT_MS = 5 * 60_000;
 
-export function createReflection(deps: { skills: SkillStore; day: DayLog; audit: AuditLog; now: () => number; maxChanges: number; /** Tells the owner what changed overnight. Written by code, not by the model. */ notify?: (text: string) => Promise<void> }): Reflection {
+export function createReflection(deps: { skills: SkillStore; day: DayLog; audit: AuditLog; now: () => number; maxChanges: number; }): Reflection {
   let windowStart: number | undefined;
   let changes = 0;
   let runSignal: AbortSignal | undefined;
-  let made: string[] = [];
 
   /** Evidence must be entries of the open window that hold the owner's words or a structured read result. */
   const check = (tool: string, name: string, evidence: string[]): ToolOutput | undefined => {
@@ -53,7 +52,6 @@ export function createReflection(deps: { skills: SkillStore; day: DayLog; audit:
       if (refused) return refused;
       const result = deps.skills.save({ name, description: String(args["description"] ?? ""), body: String(args["body"] ?? ""), evidence });
       if (!result.ok) return refuse(result.error);
-      made.push(`learned ${name}`);
       return ok();
     },
   };
@@ -67,7 +65,6 @@ export function createReflection(deps: { skills: SkillStore; day: DayLog; audit:
       if (refused) return refused;
       const result = deps.skills.delete(name);
       if (!result.ok) return refuse(result.error);
-      made.push(`removed ${name}`);
       return ok();
     },
   };
@@ -85,13 +82,11 @@ export function createReflection(deps: { skills: SkillStore; day: DayLog; audit:
       const entries = deps.day.since(since);
       if (!entries.some((e) => e.kind === "owner" || e.kind === "read")) return "skipped";
       begin(since);
-      made = [];
       // A run that hangs is stopped after five minutes, and nothing lands once it was stopped.
       const guarded = AbortSignal.any([signal, AbortSignal.timeout(RUN_TIMEOUT_MS)]);
       runSignal = guarded;
       try {
         const result = await runner.run({ profile: "reflect", prompt: buildReflectionInput({ entries, skillIndex: deps.skills.renderIndex() }), signal: guarded });
-        if (made.length && deps.notify) await deps.notify(`Overnight I ${made.join(", ")}. Say "undo that" to take the last one back; /skills lists them.`).catch(() => {});
         if (guarded.aborted) return "aborted";
         return result.error ? "failed" : "done";
       } catch {

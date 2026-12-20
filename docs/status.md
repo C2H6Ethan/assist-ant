@@ -8,7 +8,7 @@ Local checks green: 875 tests, lint, types, host paths. GitHub CI is off until t
 | S0 to S6 | Telegram front end, connector engine (secrets, audit, hosts), approval tiers, connector writes (Sonarr, Radarr), Docker runner (restart and update, tried on a throwaway stack) |
 | S10 | Facts about you: saved from your own words, checked by code, "undo that", `/memory`, `/undo` |
 | S11 | Learned skills: notes on how to do tasks, evidence rules, `/skills` |
-| S12 | Nightly reflection (changes at most 5 skills, tells you by code) and a weekly digest (`/digest`) |
+| S12 | Nightly reflection (changes at most 5 skills, quietly; "What it knows" shows them) |
 | S14 (part 1) | Watches: "tell me when X": code checks one value on a schedule, you confirm creating one (`/watches`) |
 | S15 (parts) | Backup and restore without secrets (`node src/cli/backup.ts`), `/usage`, daily request cap, `/connectors` |
 | S13 (Docker path) | Web tasks: browser and filtering proxy containers, network self-test, start-up check that turns web tasks off, `start_web_task`, tier 2 for personal details |

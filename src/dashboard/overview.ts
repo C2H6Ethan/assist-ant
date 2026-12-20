@@ -12,9 +12,12 @@ export interface Overview {
 
 /** What the assistant knows and does on its own, for the read-only "What it knows" page. Newest first. */
 export interface Knowledge {
-  facts: { key: string; text: string; savedOn: string }[];
-  skills: { name: string; description: string; origin: "learned" | "authored" }[];
+  /** `due` means the day to check it is still true has come. */
+  facts: { key: string; text: string; savedOn: string; isNew?: boolean; due?: boolean }[];
+  skills: { name: string; description: string; origin: "learned" | "authored"; isNew?: boolean }[];
   watches: { name: string; state: "unknown" | "met" | "not_met" | "broken"; everyMinutes: number }[];
+  /** A line for each list that is close to its limit. */
+  nearlyFull?: { facts?: string; skills?: string };
 }
 
 /** What was changed and how many requests were made, for the read-only "History" page. */

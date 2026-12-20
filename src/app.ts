@@ -19,6 +19,7 @@ import { createConfirmation, type Confirmation } from "./confirm/confirmation.ts
 import type { Where } from "./confirm/proposer.ts";
 import { createCore } from "./core/core.ts";
 import { createTalk, type Talk } from "./dashboard/talk.ts";
+import type { DashboardDeps } from "./dashboard/server.ts";
 import { createExecutor } from "./executor/index.ts";
 import { forgetUnusedKey } from "./executor/connectors-executor.ts";
 import { createInstallStore, type InstallStore } from "./connectors/install-store.ts";
@@ -48,9 +49,7 @@ import { createWatchRunner } from "./watch/runner.ts";
 import { createWebValue } from "./watch/web-value.ts";
 import { createWatchStore, STATE_WORDS } from "./watch/store.ts";
 import { createUsageLog, describeUsage } from "./usage/usage.ts";
-import { createChangeLog } from "./digest/changes.ts";
-import { buildDigest } from "./digest/digest.ts";
-import { createDigestSender } from "./digest/sender.ts";
+import { createChangeLog } from "./audit/changes.ts";
 import { createFactStore } from "./memory/facts.ts";
 import { createUndoLast } from "./memory/undo.ts";
 import { createSkillStore } from "./skills/store.ts";
@@ -80,6 +79,8 @@ export interface AppOptions {
 export interface App {
   /** What the Dashboard shows: a fresh snapshot each time. */
   views: Views;
+  /** Removes one fact or learned skill, as clicked on "What it knows". */
+  forget: DashboardDeps["forget"];
   /** The typed conversation of the Dashboard. */
   talk: Talk;
   /** Approve or refuse the waiting change from the Dashboard. */
@@ -106,7 +107,7 @@ const WEB_CANARY = "https://example.com/";
 /** Addresses the browser must never reach: the host, cloud metadata, loopback, private and Tailscale ranges, local files. */
 const WEB_MUST_FAIL = ["http://host.docker.internal/", "http://169.254.169.254/", "http://127.0.0.1/", "http://[::1]/", "http://10.0.0.1/", "http://192.168.0.1/", "http://172.17.0.1/", "http://100.100.100.100/", "file:///etc/passwd"];
 const FIRST_CHECK_MS = 5_000;
-const JOB_TICK_MS = 15 * 60_000; // how often the digest and the night job check whether it is their time
+const JOB_TICK_MS = 15 * 60_000; // how often the night job and the backup check whether it is their time
 const WATCH_TICK_MS = 60_000; // a watch that tells once is due every minute; the others only when their own time has come
 
 export async function createApp(options: AppOptions): Promise<App> {
@@ -335,8 +336,8 @@ export async function createApp(options: AppOptions): Promise<App> {
     send: (msg: Parameters<TelegramChannel["send"]>[0]) => {
       talk.receive(msg);
       const sent = channel?.send(msg) ?? Promise.resolve();
-      // An answer is already on the Talk page, so Telegram being away must not fail the request. Watch and digest messages still fail, to be tried again.
-      return msg.kind === "status" || msg.kind === "digest" ? sent : sent.catch(() => log("telegram: could not send"));
+      // An answer is already on the Talk page, so Telegram being away must not fail the request. Watch messages still fail, to be tried again.
+      return msg.kind === "status" ? sent : sent.catch(() => log("telegram: could not send"));
     },
   };
   const core = createCore({
@@ -372,13 +373,12 @@ export async function createApp(options: AppOptions): Promise<App> {
         installs().map((i) => `- ${i.manifest.id}: ${i.manifest.title} (${i.manifest.reads.length} reads, ${i.manifest.writes.length} changes that need your OK)`).join("\n") || "No connectors are installed.",
       "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${STATE_WORDS[w.state]}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
       "/web": () => (config.web ? (webHealth.status().enabled ? "Web tasks are on." : `Web tasks are off.\n${webHealth.status().on ? webHealth.status().problems.join("\n") : "Turned off on the Dashboard."}`) : "Web tasks are not set up."),
-      "/digest": () => digest() || "Nothing changed this week.",
       "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",
       "/undo": () => ((result) => (result.ok ? `Undone: ${result.summary}.` : "There is nothing to undo."))(undoLast.undo()),
     },
   });
 
-  const reflection = createReflection({ skills, day: dayLog, audit, now: Date.now, maxChanges: MAX_NIGHT_CHANGES, notify: (text) => telegram.send({ kind: "digest", text }) });
+  const reflection = createReflection({ skills, day: dayLog, audit, now: Date.now, maxChanges: MAX_NIGHT_CHANGES });
   const reflectRunner = createClaudeAgentRunner({
     model: config.models.reflect,
     effort: config.effort.reflect,
@@ -402,15 +402,6 @@ export async function createApp(options: AppOptions): Promise<App> {
     },
   });
 
-  const DIGEST_LOOKBACK_MS = 7 * 86_400_000;
-  const digest = () =>
-    buildDigest({
-      changes: changes.since(Date.now() - DIGEST_LOOKBACK_MS),
-      today: new Date().toISOString().slice(0, 10),
-      facts: facts.list(),
-      skills: { used: skills.list().filter((s) => s.origin === "learned").length, limit: config.limits.maxLearnedSkills },
-      notes: { used: facts.list().length, limit: config.limits.maxFacts },
-    });
   const watchRunner = createWatchRunner({
     store: watches,
     now: Date.now,
@@ -418,14 +409,6 @@ export async function createApp(options: AppOptions): Promise<App> {
     ...(webRunner ? { web: { ready: () => webHealth.status().enabled && core.isIdle(), value: createWebValue(webRunner, () => (webCheck = new AbortController()).signal) } } : {}),
     notify: createAlerter({ ways, keep: (text) => talk.receive({ kind: "status", text }), isKept: (text) => talk.messages().at(-1)?.text === text }),
     maxReadsPerDay: MAX_WATCH_READS_PER_DAY,
-  });
-  const digestSender = createDigestSender({
-    day: config.schedule.digestDay,
-    time: config.schedule.digestTime,
-    statePath: join(dataDir, "digest.json"),
-    now: Date.now,
-    build: digest,
-    send: (text) => telegram.send({ kind: "digest", text }),
   });
   const autoBackup = createAutoBackup({
     store: backups,
@@ -435,7 +418,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     onSuccess: (name) => audit.record({ kind: "backup", op: "auto_backup", outcome: "ok", detail: { name } }),
     onFailure: (message) => audit.record({ kind: "backup", op: "auto_backup", outcome: "failed", detail: { reason: message } }),
   });
-  let digestTimer: NodeJS.Timeout | undefined;
+  let jobTimer: NodeJS.Timeout | undefined;
   let watchTimer: NodeJS.Timeout | undefined;
 
   return {
@@ -445,21 +428,20 @@ export async function createApp(options: AppOptions): Promise<App> {
         core.handle(msg).catch(() => log("core: could not handle a message"));
       });
       const tick = () => {
-        digestSender.tick().catch(() => log("digest: could not send"));
         nightly.tick().catch(() => log("reflection: could not run"));
         autoBackup.tick().catch(() => log("backup: could not run the weekly backup"));
         webHealth.tick().catch(() => log("web: could not run the browser test"));
       };
       void tick();
-      digestTimer = setInterval(tick, JOB_TICK_MS);
-      digestTimer.unref();
+      jobTimer = setInterval(tick, JOB_TICK_MS);
+      jobTimer.unref();
       const watch = () => void watchRunner.tick().catch(() => log("watches: could not run"));
       watch();
       watchTimer = setInterval(watch, WATCH_TICK_MS);
       watchTimer.unref();
     },
     stop() {
-      if (digestTimer) clearInterval(digestTimer);
+      if (jobTimer) clearInterval(jobTimer);
       if (watchTimer) clearInterval(watchTimer);
       return channel?.stop() ?? Promise.resolve();
     },
@@ -470,6 +452,11 @@ export async function createApp(options: AppOptions): Promise<App> {
     webSearch: webHealth,
     autoBackup: autoBackupSwitch,
     connectors: { store: installStore, drafts, notes: connectorNotes, setup: createConnectorSetup({ helperKey, store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
-    views: createViews({ installs, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, backups, confirmation, dataDir, now: Date.now }),
+    forget: (kind, name) => {
+      const removed = (kind === "fact" ? facts.forget(name) : skills.delete(name)).ok;
+      if (removed) prompt = buildPrompt(); // so it is gone from the next answer, not only the next conversation
+      return removed;
+    },
+    views: createViews({ installs, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, limits: config.limits, backups, confirmation, dataDir, now: Date.now }),
   };
 }

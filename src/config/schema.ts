@@ -53,8 +53,6 @@ export const configSchema = z.strictObject({
   schedule: z
     .strictObject({
       reflectionTime: hhmm.default("03:00"),
-      digestDay: z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]).default("sun"),
-      digestTime: hhmm.default("09:00"),
     })
     .prefault({}),
   /** Installed connectors: the manifest file, the one host it may call, and where that host is. */

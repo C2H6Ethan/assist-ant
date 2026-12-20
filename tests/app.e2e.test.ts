@@ -126,6 +126,7 @@ describe("whole app", () => {
     expect(overview.requestsToday).toEqual({ used: 0, limit: config().limits.dailyRequestCap });
     expect(overview.knows).toEqual({ facts: 0, skills: 0, watches: 0 });
     expect(app.views.knowledge()).toEqual({ facts: [], skills: [], watches: [] });
+    expect(app.forget("fact", "nothing-there")).toBe(false);
     expect(app.views.history()).toEqual({ requests: { today: 0, limit: config().limits.dailyRequestCap, lastSevenDays: 0 }, changes: [] });
     expect(overview.web.configured).toBe(config().web !== undefined);
     expect(overview.web.enabled).toBe(false); // web tasks stay off until the browser test passes

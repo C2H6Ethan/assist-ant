@@ -33,3 +33,7 @@ The owner wants the assistant to remember facts about them (location, tastes, de
 docs/research.md, D11, D15 and D18.
 
 **Amendment, 2026-12-19 (owner):** after the conversation has read outside text, `save_fact` still works. A second model with no tools, which sees the owner's message and the wording but never the outside text, must agree that the message says it (and that a fact of the same name is out of date). If it does not, code saves the owner's whole sentence letter for letter under a new name, so nothing is replaced. Either way the fact is never shareable and has no review date. Skills, forgetting and undo stay refused. This replaces "a tainted session cannot write owner facts" here and in ADR 0011 and design.md.
+
+## Amendment 2026-12-20: no weekly digest, no learning messages
+
+The owner asked for learning to be seamless. The weekly digest, the "I learned" messages in the chat and `/digest` are gone. The same visibility is on the Dashboard: "What it knows" marks what is new (seven days), flags facts due for a check and nearly full lists, and removes a fact or learned skill; History lists every change. This replaces every mention of the digest above.

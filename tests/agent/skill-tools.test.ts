@@ -112,11 +112,11 @@ describe("review fixes (S11)", () => {
     expect((await ref.save.handler(skill())).isError).toBe(false);
   });
 
-  it("tells the owner through a code-made notice, not through the model", async () => {
+  it("adds nothing to the chat: what was learned is shown on the Dashboard", async () => {
     const { save, del, session } = rig();
     await save.handler(skill({ description: "Add a show\nin 720p" }));
     await del.handler({ name: "add-show-720p", evidence: ["r1"] });
-    expect(session.notices).toEqual(['Noted how to: Add a show in 720p (say "undo that" to take it back)', 'Removed the skill add-show-720p (say "undo that" to bring it back)']);
+    expect(session.notices).toEqual([]);
   });
 
   it("allows only five skill changes in one conversation, so undo history cannot be pushed out", async () => {

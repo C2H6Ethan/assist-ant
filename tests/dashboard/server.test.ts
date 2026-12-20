@@ -118,7 +118,8 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const talkState = { busy: false };
   const talk = createTalk({ handle: async (msg) => void talked.push(msg.text), isIdle: () => !talkState.busy, now: () => NOW });
   const webSet: boolean[] = [];
-  const handler = createDashboard({ webSearch: { status: () => (over.overview ?? OVERVIEW).web, set: async (on) => void webSet.push(on) }, talk, auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const removed: string[] = [];
+  const handler = createDashboard({ forget: (kind, name) => (removed.push(`${kind} ${name}`), name !== "gone"), webSearch: { status: () => (over.overview ?? OVERVIEW).web, set: async (on) => void webSet.push(on) }, talk, auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -133,7 +134,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { webSet, connectorNotes, drafts, talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
+  return { removed, webSet, connectorNotes, drafts, talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -426,6 +427,47 @@ describe("dashboard: what it knows", () => {
     expect(short).not.toContain("text 10");
     expect(short).toContain("Show all 25");
     expect(await (await go("/what-it-knows?all=1", { cookie })).text()).toContain("text 24");
+  });
+
+  it("marks what is new or due, and says when a list is nearly full", async () => {
+    const facts = [
+      { key: "delivery_area", text: "Kreis 4", savedOn: "2026-12-18", isNew: true },
+      { key: "trial", text: "Trial ends in June", savedOn: "2026-06-01", due: true },
+    ];
+    const { go, signUp } = await start({ knowledge: { facts, skills: [{ name: "adding-shows", description: "d", origin: "learned", isNew: true }], watches: [], nearlyFull: { facts: "45 of 50 used." } } });
+    const html = await (await go("/what-it-knows", { cookie: await signUp() })).text();
+    expect(html.match(/>New</g)).toHaveLength(2);
+    expect(html).toContain("Is this still true?");
+    expect(html).toContain("45 of 50 used.");
+  });
+
+  it("removes a fact or a learned skill, and never offers it for one you added", async () => {
+    const { go, form, signUp, csrfOf, removed, audited } = await start();
+    const cookie = await signUp();
+    const html = await (await go("/what-it-knows", { cookie })).text();
+    expect(html.match(/>Remove</g)).toHaveLength(3); // two facts and one learned skill
+    expect(html).toContain('value="adding-shows"');
+    expect(html).not.toContain('value="restart-media"');
+    const csrf = await csrfOf(cookie, "/what-it-knows");
+    const init = form({ csrf, kind: "fact", name: "delivery_area" });
+    const done = await go("/what-it-knows/remove", { ...init, headers: { ...init.headers, cookie } });
+    expect(done.headers.get("location")).toBe("/what-it-knows?result=removed");
+    expect(removed).toEqual(["fact delivery_area"]);
+    expect(audited).toContainEqual(expect.objectContaining({ op: "forget_fact" }));
+    expect(await (await go("/what-it-knows?result=removed", { cookie })).text()).toContain("Removed.");
+  });
+
+  it("says so when the thing to remove is already gone, and refuses a form without the token", async () => {
+    const { go, form, signUp, csrfOf, removed } = await start();
+    const cookie = await signUp();
+    const post = async (fields: Record<string, string>) => {
+      const init = form(fields);
+      return go("/what-it-knows/remove", { ...init, headers: { ...init.headers, cookie } });
+    };
+    expect((await post({ kind: "skill", name: "adding-shows" })).status).toBe(403);
+    const missing = await post({ csrf: await csrfOf(cookie, "/what-it-knows"), kind: "skill", name: "gone" });
+    expect(missing.headers.get("location")).toBe("/what-it-knows?result=missing");
+    expect(removed).toEqual(["skill gone"]);
   });
 
   it("shows what the assistant saved as plain text, never as markup", async () => {
