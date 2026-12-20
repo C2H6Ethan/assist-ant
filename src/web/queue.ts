@@ -7,6 +7,8 @@ export interface WebTask {
   instruction: string;
   /** About an earlier web answer of this conversation, which the core then hands to the web agent. */
   followUp: boolean;
+  /** The way the owner asked to get the answer by, besides the chat. */
+  sendVia?: string;
 }
 
 export interface WebTaskQueue {

@@ -10,7 +10,7 @@ import { createFactStore } from "../../src/memory/facts.ts";
 import { createWebTaskQueue } from "../../src/web/queue.ts";
 import { createWebExecutor } from "../../src/executor/web-executor.ts";
 
-function rig(over: { enabled?: boolean; tainted?: boolean; waiting?: boolean } = {}) {
+function rig(over: { enabled?: boolean; tainted?: boolean; waiting?: boolean; ways?: string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "web-"));
   const facts = createFactStore(join(dir, "facts.md"));
   facts.save({ key: "home_address", text: "Langstrasse 12 in Zurich", label: "sensitive" });
@@ -29,6 +29,7 @@ function rig(over: { enabled?: boolean; tainted?: boolean; waiting?: boolean } =
     origin: () => ({ origin: "telegram" }),
     enabled: () => over.enabled ?? true,
     waiting: () => over.waiting ?? false,
+    ways: { list: () => (over.ways ?? ["telegram"]).map((id) => ({ id, name: id })), usual: () => undefined },
   });
   return { start: start!, queue, proposals, session };
 }
@@ -52,6 +53,26 @@ describe("start_web_task", () => {
     expect(asking.proposals[0]?.params).toEqual({ instruction: "Does it deliver to Langstrasse 12?", followUp: true });
     await createWebExecutor(asking.queue).run({ kind: "web:share", params: asking.proposals[0]!.params } as never);
     expect(asking.queue.take("confirmed")).toEqual({ instruction: "Does it deliver to Langstrasse 12?", followUp: true });
+  });
+
+  it("notes where to send the answer, also through the question about personal details", async () => {
+    const plain = rig();
+    await plain.start.handler({ instruction: "Find a gift, give only the link", send: true });
+    expect(plain.queue.take()).toMatchObject({ sendVia: "telegram" });
+
+    const asking = rig({ ways: ["telegram", "discord"] });
+    await asking.start.handler({ instruction: "Does it deliver to Langstrasse 12?", send: true, via: "discord" });
+    await createWebExecutor(asking.queue).run({ kind: "web:share", params: asking.proposals[0]!.params } as never);
+    expect(asking.queue.take("confirmed")).toMatchObject({ sendVia: "discord" });
+  });
+
+  it("starts nothing when it is not clear where to send the answer", async () => {
+    for (const ways of [[], ["telegram", "discord"]]) {
+      const { start, queue } = rig({ ways });
+      const out = await start.handler({ instruction: "Find a gift", send: true });
+      expect(out.isError).toBe(true);
+      expect(queue.take()).toBeUndefined();
+    }
   });
 
   it("asks at tier 2 before a saved sensitive fact goes into the instruction, and queues nothing yet", async () => {

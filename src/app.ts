@@ -293,7 +293,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       ...createWatchTools({ ways, isLocal: (id) => installStore.installs().some((i) => i.manifest.id === id && i.network === "lan"), store: watches, engine, session, audit, proposer, origin: () => context, ...(config.web ? { web: { enabled: () => webHealth.status().enabled, holdsPersonalData: (text: string) => holdsPersonalData(text, facts) } } : {}) }),
       ...createSkillTools({ store: skills, session, audit, origin: () => context }),
       // Without the browser there is no web task, so the assistant is not offered one.
-      ...(config.web ? createWebTools({ queue: webTasks, facts, session, audit, proposer, origin: () => context, enabled: () => webHealth.status().enabled, waiting: () => confirmation.current() !== undefined }) : []),
+      ...(config.web ? createWebTools({ queue: webTasks, ways, facts, session, audit, proposer, origin: () => context, enabled: () => webHealth.status().enabled, waiting: () => confirmation.current() !== undefined }) : []),
     ],
     audit,
     workDir: join(dataDir, "agent"),
@@ -366,6 +366,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     takeNotices: () => session.notices.splice(0),
     takeSteps: () => session.steps.take(),
     takeWebTask: (lane) => webTasks.take(lane),
+    sendToOwner: (text, options) => ways.send(text, options),
     dailyRequestCap: config.limits.dailyRequestCap,
     timeZone: config.timeZone,
     commands: {

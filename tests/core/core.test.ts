@@ -376,7 +376,8 @@ describe("core", () => {
     const withWeb = (web: WebRun, extra: { webTimeoutMs?: number; lanes?: { turn?: string | undefined; confirmed?: string | undefined }; homeProposes?: boolean; executorQueues?: string } = {}) => {
       const sent: Outbound[] = [];
       const followUps = new Set<string>();
-      const kit = { homeProposes: extra.homeProposes ?? false };
+      const delivered: { text: string; via?: string; outside?: boolean }[] = [];
+      const kit = { homeProposes: extra.homeProposes ?? false, sendVia: "", sendWorks: true, delivered };
       const lanes: { turn?: string | undefined; confirmed?: string | undefined } = { turn: "find sushi near Kreis 4", ...extra.lanes };
       const confirmation: Confirmations = createConfirmation({
         now: Date.now,
@@ -392,7 +393,11 @@ describe("core", () => {
         runner,
         send: async (m) => void sent.push(m),
         confirmation,
-        takeWebTask: (lane = "turn") => ((t) => ((lanes[lane] = undefined), t === undefined ? undefined : { instruction: t, followUp: followUps.has(t) }))(lanes[lane]),
+        sendToOwner: async (text, options) => {
+          delivered.push({ text, ...options });
+          return kit.sendWorks ? { ok: true, name: "Telegram" } : { ok: false, error: "sending did not work" };
+        },
+        takeWebTask: (lane = "turn") => ((t) => ((lanes[lane] = undefined), t === undefined ? undefined : { instruction: t, followUp: followUps.has(t), ...(kit.sendVia ? { sendVia: kit.sendVia } : {}) }))(lanes[lane]),
         ...(extra.webTimeoutMs ? { webTimeoutMs: extra.webTimeoutMs } : {}),
       });
       return Object.assign(kit, { core, runner, sent, confirmation, lanes, followUps });
@@ -487,6 +492,42 @@ describe("core", () => {
       const { core, sent } = withWeb(async () => ({ text: Array(40).fill(line).join("\n"), sessionId: "w1" }));
       await core.handle(msg("find me sushi"));
       expect(sent.at(-1)!.text.endsWith(`${line}\n...`)).toBe(true);
+    });
+
+    describe("an answer the owner wants sent to them", () => {
+      const answer = "https://www.toppreise.ch/price-comparison/JBL-Flip-6";
+
+      it("is sent with its link whole, and the chat says so", async () => {
+        const kit = withWeb(async () => ({ text: answer, sessionId: "w" }));
+        kit.sendVia = "telegram";
+        await kit.core.handle(msg("send me a gift link"));
+        expect(kit.delivered).toEqual([{ text: `From the web:\n${answer}`, via: "telegram", outside: false }]);
+        expect(kit.sent.at(-1)!.text).toContain("Sent with Telegram.");
+      });
+
+      it("says so when it could not be sent", async () => {
+        const kit = withWeb(async () => ({ text: answer, sessionId: "w" }));
+        Object.assign(kit, { sendVia: "telegram", sendWorks: false });
+        await kit.core.handle(msg("send me a gift link"));
+        expect(kit.sent.at(-1)!.text).toContain("Not sent: sending did not work.");
+      });
+
+      it("has its links broken up when the search carried approved personal details", async () => {
+        const kit = withWeb(async () => ({ text: answer, sessionId: "w" }), { lanes: { turn: undefined }, executorQueues: "gift to langstrasse 12" });
+        kit.sendVia = "telegram";
+        kit.confirmation.propose({ ...proposal, kind: "web:share", baseTier: 1 });
+        kit.confirmation.confirmationText("telegram");
+        await kit.core.handle(msg("yes"));
+        await new Promise((r) => setTimeout(r, 50));
+        expect(kit.delivered).toMatchObject([{ outside: true }]);
+      });
+
+      it("is not sent when the search failed", async () => {
+        const kit = withWeb(async () => ({ text: "", sessionId: "", error: "other" }));
+        kit.sendVia = "telegram";
+        await kit.core.handle(msg("send me a gift link"));
+        expect(kit.delivered).toEqual([]);
+      });
     });
 
     it("does not start the task while a change waits for the owner, and says so", async () => {

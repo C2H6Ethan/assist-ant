@@ -36,6 +36,10 @@ Send only: a "yes" cannot be answered in Discord. Checks run every 15 minutes at
 
 Rejected for now: Apprise as a dependency (Python, and a second way to connect services); its server could be connected like any service.
 
+## Web answers sent on request (2026-12-20)
+
+"Find a gift and send me the link" had no path: a web answer only reached the chat. `start_web_task` now takes `send`, and code sends the answer to the chosen way when it arrives; the model never sees it. Addresses stay whole, against rule 5 above, because a broken link is useless and the web agent of an ordinary task holds nothing private to leak through a preview (at most its own instruction). A task with approved personal details keeps them broken. Left over: a hostile page can choose which link lands on the phone, as it can in the chat.
+
 ## Sources
 
 1. https://www.home-assistant.io/integrations/notify/

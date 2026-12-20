@@ -26,6 +26,8 @@ export interface CoreDeps {
   timeZone?: string;
   /** The web task the home agent left for the core, if any. Taking it empties the queue. The core runs it after the reply. */
   takeWebTask?: (lane?: Lane) => WebTask | undefined;
+  /** Sends a text to the owner's own channel. `outside` breaks up its addresses, so nothing fetches them for a preview. */
+  sendToOwner?: (text: string, options: { via: string; outside: boolean }) => Promise<{ ok: true; name: string } | { ok: false; error: string }>;
   /** How long a web task may run. Default 120 seconds (design: timeouts). */
   webTimeoutMs?: number;
   /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
@@ -142,10 +144,20 @@ export function createCore(deps: CoreDeps): Core {
   };
 
   /**
+   * A web answer the owner asked to get on their phone or chat app; returns what to tell them in the chat. Its links stay
+   * whole, or it would be useless: the web agent knew nothing private to hide in one. A confirmed task did, so there they are broken.
+   */
+  const sendAnswer = async (answer: string, via: string, lane: Lane): Promise<string> => {
+    const sent = await deps.sendToOwner?.(`From the web:\n${answer}`, { via, outside: lane === "confirmed" });
+    if (!sent) return "Not sent: nothing is connected that can send a message.";
+    return sent.ok ? `Sent with ${sent.name}.` : `Not sent: ${sent.error}.`;
+  };
+
+  /**
    * Runs a web task in its own fresh conversation. Only the instruction goes in, for a follow-up with the earlier answers;
    * the answer goes straight to the owner (design: web tasks).
    */
-  const runWebTask = async ({ instruction, followUp }: WebTask, lane: Lane, scope: Scope): Promise<void> => {
+  const runWebTask = async ({ instruction, followUp, sendVia }: WebTask, lane: Lane, scope: Scope): Promise<void> => {
     const timeout = AbortSignal.timeout(deps.webTimeoutMs ?? 120_000);
     let message: string;
     let answer: string | undefined;
@@ -164,6 +176,7 @@ export function createCore(deps: CoreDeps): Core {
     if (scope.stale()) return;
     // A confirmed task carries personal details the owner approved for it alone. Its answer may repeat them, so nothing of it is kept.
     if (answer !== undefined && lane === "turn") webThread.add({ asked: instruction, answered: answer });
+    if (answer !== undefined && sendVia !== undefined) message = `${message}\n\n${await sendAnswer(answer, sendVia, lane)}`;
     // A page can say "reply yes". A yes would approve the waiting change, so the owner is told that.
     await reply(deps.confirmation.current() ? `${message}\n\n${WEB_WAITING_NOTE}` : message);
   };
