@@ -528,3 +528,7 @@ Owner, 2026-12-20: a set-up page must not show a form nobody can fill in. A conn
 Owner, 2026-12-20: "tell me when it is up again" must work. A watch may be set to tell once: it checks every minute on the owner's own network and every 15 minutes for a service on the internet, is then deleted, and gives up after two hours. It may also test whether a text contains some words, and pick a list item by a field instead of its position. Why not shorten every watch to one minute: recurring watches would use up the daily reads. Own judgement, no external source.
 
 The Docker helper also answers `GET /usage`: memory and CPU of each running container, worked out from Docker's stats endpoint the way `docker stats` does it, without the file cache [https://docs.docker.com/reference/cli/docker/container/stats/] [https://docs.docker.com/reference/api/engine/]. Read only.
+
+## Web search is built in
+
+See ADR 0006, amendment 2026-12-20. Why not off by default behind a command: the owner could not find or run it, and a feature nobody can turn on helps no one. Compose starts services without a profile on a plain `up` [https://docs.docker.com/compose/how-tos/profiles/].

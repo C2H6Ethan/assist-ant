@@ -27,6 +27,7 @@ services:
       DASHBOARD_BIND: 0.0.0.0 # inside the container; the published port above is what limits who can reach it
       CONFIG_PATH: /config/config.json
       TELEGRAM_TOKEN_FILE: /run/secrets/telegram_token
+      WEB_BROWSER_URL: http://browser:8931/mcp # web search is built in; the Dashboard turns it off
     volumes:
       - ${CONFIG_DIR:?set CONFIG_DIR to the folder with config.json}:/config:ro
       - ${DATA_DIR:?set DATA_DIR to the data folder}:/data
@@ -95,11 +96,10 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Web tasks (ADR 0006): a browser that can reach the internet only through a filtering proxy.
-  # Start with: docker compose --profile web up -d. Then run the network test (it must print ALL PASS):
+  # Web search (ADR 0006): a browser that can reach the internet only through a filtering proxy. Built in.
+  # The core tests it and keeps web search off while the test fails. The same test by hand:
   #   docker compose --profile selftest run --rm selftest
   browser:
-    profiles: ["web"]
     image: ${BROWSER_IMAGE:-mcr.microsoft.com/playwright/mcp@sha256:e2b408bd18452f9fcdbdda0d00c8377c430aaa6525cdc647e06557e4ec240fd3}
     restart: unless-stopped
     read_only: true
@@ -132,7 +132,6 @@ services:
         max-file: "3"
 
   proxy:
-    profiles: ["web"]
     image: ${PROXY_IMAGE:-ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8}
     restart: unless-stopped
     read_only: true

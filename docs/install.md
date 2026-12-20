@@ -48,12 +48,11 @@ Do not open the port on your network or the internet.
 
 Put the bot token in `local/secrets/telegram_token`, add `"ownerTelegramId"` (your numeric ID) to the config, and restart.
 
-## Web tasks (optional)
+## Web search
 
-Add `"web": { "browserUrl": "http://browser:8931/mcp" }` to the config, then:
+Built in: `docker compose up -d` also starts a browser and its filter (up to about 1 GB of memory while it browses). The Dashboard shows whether its safety test passed and turns it off. To run the test by hand:
 
 ```sh
-docker compose --profile web up -d --build --force-recreate   # recreates core so it reads the new setting
 docker compose --profile selftest run --rm selftest     # must end with ALL PASS
 ```
 
@@ -71,7 +70,7 @@ Then, on the Connectors page, add Docker. There is nothing to type. Set up Docke
 
 | To | Do |
 |---|---|
-| Update | `git pull && docker compose up -d --build`; with web tasks add `--profile web`, and with both that and Docker control `--profile web --profile docker-host` |
+| Update | `git pull && docker compose up -d --build` |
 | See what is wrong | `docker compose logs core` |
 | Back up | The Backup page, or `docker compose exec core node src/cli/backup.ts create` |
 | Reset the password | `docker compose exec core node src/cli/reset-login.ts`, then open the page and create a new login |

@@ -3,7 +3,7 @@ import type { ActionOrigin } from "../confirm/confirmation.ts";
 export interface Overview {
   connectors: { id: string; title: string; reads: number; changes: number }[];
   /** `configured` is false when no browser is set up at all. */
-  web: { configured: boolean; enabled: boolean; problems: string[] };
+  web: { configured: boolean; on: boolean; enabled: boolean; problems: string[] };
   requestsToday: { used: number; limit: number };
   knows: { facts: number; skills: number; watches: number };
   /** When the newest backup was made, if there is one (ms since the epoch). */

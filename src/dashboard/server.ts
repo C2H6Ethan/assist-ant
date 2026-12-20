@@ -1,4 +1,5 @@
-import { webSearchHelpPage } from "./pages/help.ts";
+import type { WebSearch } from "../web/search.ts";
+import { webSearchPage } from "./pages/web-search.ts";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { CredentialVerdict } from "../agent/check-credential.ts";
@@ -38,6 +39,7 @@ export interface DashboardDeps {
   claude: ClaudeConnection;
   backups: BackupStore;
   autoBackup: AutoBackupSwitch;
+  webSearch: Pick<WebSearch, "status" | "set">;
   /** The apps AssistAnt can use: what is added, how to check and change them, and whether a key is saved. */
   connectors: Pick<ConnectorsDeps, "store" | "setup" | "secrets" | "drafts" | "notes">;
   strict: StrictMode;
@@ -142,7 +144,13 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
 
   const owner: Record<string, Handler> = {
     "POST /logout": logOut,
-    "GET /help/web-search": (ctx) => page(200, webSearchHelpPage(ctx.chrome!)),
+    "GET /web-search": (ctx) => page(200, webSearchPage(deps.views.overview().web, ctx.chrome!)),
+    "POST /web-search": async (ctx) => {
+      const on = ctx.form["on"] === "yes";
+      await deps.webSearch.set(on);
+      record(on ? "web_search_on" : "web_search_off", "ok");
+      return redirect("/web-search");
+    },
     "GET /": (ctx) => page(200, homePage(deps.claude.status(), deps.views.overview(), { now: deps.now(), timeZone: deps.timeZone }, ctx.chrome!)),
     "GET /what-it-knows": (ctx) => page(200, whatItKnowsPage(deps.views.knowledge(), queryValue(ctx.req, "all") === "1", ctx.chrome!)),
     ...talkRoutes(deps.talk),

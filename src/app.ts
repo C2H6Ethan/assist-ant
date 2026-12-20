@@ -42,7 +42,7 @@ import { createAlerter } from "./notify/alerter.ts";
 import { createWays } from "./notify/ways.ts";
 import { createWebTools, holdsPersonalData } from "./agent/web-tools.ts";
 import { createWebTaskQueue } from "./web/queue.ts";
-import { createWebHealth } from "./web/health.ts";
+import { createWebSearch, type WebSearch } from "./web/search.ts";
 import { selfTestBrowser } from "./web/selftest.ts";
 import { createWatchRunner } from "./watch/runner.ts";
 import { createWebValue } from "./watch/web-value.ts";
@@ -88,6 +88,7 @@ export interface App {
   strict: StrictMode;
   /** What the Dashboard needs to add, check, change and remove apps. */
   connectors: { store: InstallStore; drafts: Pick<Drafts, "remove">; notes: Pick<ConnectorNotes, "read" | "clear">; setup: ConnectorSetup; secrets: Pick<SecretStore, "hint"> };
+  webSearch: WebSearch;
   autoBackup: AutoBackupSwitch;
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -153,7 +154,9 @@ export async function createApp(options: AppOptions): Promise<App> {
   const dayLog = createDayLog(join(dataDir, "daylog.jsonl"));
   const webTasks = createWebTaskQueue({ dailyCap: config.limits.dailyWebTasks });
   // Web tasks are on only while the browser self-test passes (design: browser and sandbox); without a configured browser they stay off.
-  const webHealth = createWebHealth({
+  const webHealth = createWebSearch({
+    path: join(dataDir, "web-search.json"),
+    configured: config.web !== undefined,
     check: () => (config.web ? selfTestBrowser({ browserUrl: config.web.browserUrl, canary: WEB_CANARY, mustFail: [...WEB_MUST_FAIL, ...(config.web.lanTargets ?? []).map((a) => `http://${a}/`)] }) : Promise.resolve({ ok: false, problems: ["No browser is set up."] })),
     onChange: () => {
       prompt = buildPrompt(); // the home agent hears about web tasks only while they work
@@ -365,7 +368,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       "/connectors": () =>
         installs().map((i) => `- ${i.manifest.id}: ${i.manifest.title} (${i.manifest.reads.length} reads, ${i.manifest.writes.length} changes that need your OK)`).join("\n") || "No connectors are installed.",
       "/watches": () => watches.list().map((w) => `${w.id}: ${w.name} (${STATE_WORDS[w.state]}, every ${w.everyMinutes} min)`).join("\n") || "There are no watches.",
-      "/web": () => (config.web ? (webHealth.status().enabled ? "Web tasks are on." : `Web tasks are off.\n${webHealth.status().problems.join("\n")}`) : "Web tasks are not set up."),
+      "/web": () => (config.web ? (webHealth.status().enabled ? "Web tasks are on." : `Web tasks are off.\n${webHealth.status().on ? webHealth.status().problems.join("\n") : "Turned off on the Dashboard."}`) : "Web tasks are not set up."),
       "/digest": () => digest() || "Nothing changed this week.",
       "/skills": () => skills.list().map((s) => `- ${s.name} (${s.origin}): ${s.description}`).join("\n") || "I have not learned any skills yet.",
       "/undo": () => ((result) => (result.ok ? `Undone: ${result.summary}.` : "There is nothing to undo."))(undoLast.undo()),
@@ -442,7 +445,7 @@ export async function createApp(options: AppOptions): Promise<App> {
         digestSender.tick().catch(() => log("digest: could not send"));
         nightly.tick().catch(() => log("reflection: could not run"));
         autoBackup.tick().catch(() => log("backup: could not run the weekly backup"));
-        if (config.web) webHealth.tick().catch(() => log("web: could not run the browser test"));
+        webHealth.tick().catch(() => log("web: could not run the browser test"));
       };
       void tick();
       digestTimer = setInterval(tick, JOB_TICK_MS);
@@ -461,8 +464,9 @@ export async function createApp(options: AppOptions): Promise<App> {
     talk,
     backups,
     strict,
+    webSearch: webHealth,
     autoBackup: autoBackupSwitch,
     connectors: { store: installStore, drafts, notes: connectorNotes, setup: createConnectorSetup({ helperKey, store: installStore, secrets, http: connectorDeps.http, resolve: connectorDeps.resolve }), secrets },
-    views: createViews({ installs, webConfigured: config.web !== undefined, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, backups, confirmation, dataDir, now: Date.now }),
+    views: createViews({ installs, webHealth, usage, dailyRequestCap: config.limits.dailyRequestCap, facts, skills, watches, changes, backups, confirmation, dataDir, now: Date.now }),
   };
 }

@@ -49,7 +49,7 @@ const OVERVIEW: Overview = {
     { id: "sonarr", title: "Sonarr", reads: 4, changes: 2 },
     { id: "homeassistant", title: "Home Assistant", reads: 2, changes: 2 },
   ],
-  web: { configured: true, enabled: true, problems: [] },
+  web: { configured: true, on: true, enabled: true, problems: [] },
   requestsToday: { used: 12, limit: 100 },
   knows: { facts: 34, skills: 6, watches: 2 },
   backup: { lastAt: NOW - 2 * 86_400_000 },
@@ -117,7 +117,8 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const talked: string[] = [];
   const talkState = { busy: false };
   const talk = createTalk({ handle: async (msg) => void talked.push(msg.text), isIdle: () => !talkState.busy, now: () => NOW });
-  const handler = createDashboard({ talk, auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const webSet: boolean[] = [];
+  const handler = createDashboard({ webSearch: { status: () => (over.overview ?? OVERVIEW).web, set: async (on) => void webSet.push(on) }, talk, auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -132,7 +133,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { connectorNotes, drafts, talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
+  return { webSet, connectorNotes, drafts, talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -365,7 +366,7 @@ describe("dashboard: home and connectors", () => {
   });
 
   it("puts what is wrong first: Claude not connected, web search off with the reason, daily limit reached", async () => {
-    const { go, signUp } = await start({ overview: { ...OVERVIEW, web: { configured: true, enabled: false, problems: ["Docker is not running."] }, requestsToday: { used: 100, limit: 100 } } });
+    const { go, signUp } = await start({ overview: { ...OVERVIEW, web: { configured: true, on: true, enabled: false, problems: ["Docker is not running."] }, requestsToday: { used: 100, limit: 100 } } });
     const html = await (await go("/", { cookie: await signUp() })).text();
     expect(html).toContain("Not connected");
     expect(html).toContain("Docker is not running.");
@@ -376,9 +377,9 @@ describe("dashboard: home and connectors", () => {
   });
 
   it("says when web search is not set up, without calling it a failure", async () => {
-    const { go, signUp } = await start({ overview: { ...OVERVIEW, web: { configured: false, enabled: false, problems: [] } } });
+    const { go, signUp } = await start({ overview: { ...OVERVIEW, web: { configured: false, on: true, enabled: false, problems: [] } } });
     const html = await (await go("/", { cookie: await signUp() })).text();
-    expect(html).toContain("Not set up");
+    expect(html).toContain("Not available");
   });
 
   it("says what an empty list of connectors means, and offers to add one", async () => {
@@ -1249,12 +1250,17 @@ describe("dashboard: help is on the page, not in a file somewhere else", () => {
     }
   });
 
-  it("shows how to turn web search on", async () => {
-    const { go, signUp } = await start({ overview: { ...OVERVIEW, web: { configured: false, enabled: false, problems: [] } } });
+  it("turns web search off and on with one press, with no command and no file to edit", async () => {
+    const { go, form, signUp, csrfOf, webSet } = await start();
     const cookie = await signUp();
-    expect(await (await go("/", { cookie })).text()).toContain('href="/help/web-search"');
-    const help = await (await go("/help/web-search", { cookie })).text();
-    for (const text of ['"web"', "http://browser:8931/mcp", "docker compose --profile web up -d --build"]) expect(help.replaceAll("&quot;", '"'), text).toContain(text);
+    expect(await (await go("/", { cookie })).text()).toContain('href="/web-search"');
+    const html = await (await go("/web-search", { cookie })).text();
+    expect(html).toContain("Turn off web search");
+    expect(html).not.toContain("Not working");
+    expect(html).not.toContain("config.json");
+    const csrf = await csrfOf(cookie, "/web-search");
+    await go("/web-search", { ...form({ csrf, on: "no" }), cookie });
+    expect(webSet).toEqual([false]);
   });
 });
 

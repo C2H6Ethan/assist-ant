@@ -7,7 +7,7 @@ import type { FactStore } from "../memory/facts.ts";
 import type { SkillStore } from "../skills/store.ts";
 import type { UsageLog } from "../usage/usage.ts";
 import type { WatchStore } from "../watch/store.ts";
-import type { WebHealth } from "../web/health.ts";
+import type { WebSearch } from "../web/search.ts";
 import type { BackupStore } from "../backup/store.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
 import type { History, Knowledge, Overview, Waiting } from "./overview.ts";
@@ -22,8 +22,7 @@ export interface Views {
 
 export interface ViewSources {
   installs: () => Install[];
-  webConfigured: boolean;
-  webHealth: WebHealth;
+  webHealth: Pick<WebSearch, "status">;
   usage: UsageLog;
   dailyRequestCap: number;
   facts: FactStore;
@@ -45,7 +44,7 @@ export function createViews(sources: ViewSources): Views {
       const web = webHealth.status();
       return {
         connectors: installs().map((i) => ({ id: i.manifest.id, title: i.manifest.title, reads: i.manifest.reads.length, changes: i.manifest.writes.length })),
-        web: { configured: sources.webConfigured, enabled: web.enabled, problems: web.problems },
+        web: { configured: web.configured, on: web.on, enabled: web.enabled, problems: web.problems },
         requestsToday: { used: usage.today()?.requests ?? 0, limit: sources.dailyRequestCap },
         backup: (() => {
           const newest = sources.backups.list()[0];

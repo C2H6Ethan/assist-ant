@@ -17,10 +17,12 @@ export function homePage(claude: ClaudeStatus, overview: Overview, clock: { now:
       ? { label: "Claude", state: "Key saved", hint: `Used ${STATE[claude.kind]}.`, href: "/claude" }
       : { label: "Claude", state: "Not connected", hint: "AssistAnt can't answer until Claude is connected. Add your key.", href: "/claude", problem: true },
     !web.configured
-      ? { label: "Web search", state: "Not set up", hint: "Show how to turn it on.", href: "/help/web-search" }
-      : web.enabled
-        ? { label: "Web search", state: "On", hint: "It can look things up online, such as a menu." }
-        : { label: "Web search", state: "Off", hint: `The safety check failed: ${web.problems.join(" ") || "the browser did not answer."}`, problem: true },
+      ? { label: "Web search", state: "Not available", hint: "It comes with the Docker install.", href: "/web-search" }
+      : !web.on
+        ? { label: "Web search", state: "Off", hint: "You turned it off.", href: "/web-search" }
+        : web.enabled
+          ? { label: "Web search", state: "On", hint: "It can look things up online, such as a menu.", href: "/web-search" }
+          : { label: "Web search", state: "Not working", hint: web.problems.join(" ") || "The browser did not answer.", href: "/web-search", problem: true },
     // Shown only when it is near: at other times it reads like a limit of the Claude account.
     ...(today.used >= today.limit
       ? [{ label: "Requests today", state: "Daily limit reached", hint: `${today.used} of ${today.limit}, AssistAnt’s own safety limit. It answers again after midnight.`, problem: true }]

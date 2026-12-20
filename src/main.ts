@@ -41,6 +41,7 @@ const dashboard = createServer(
     views: app.views,
     backups: app.backups,
     autoBackup: app.autoBackup,
+    webSearch: app.webSearch,
     strict: app.strict,
     connectors: app.connectors,
     actions: app.actions,

@@ -21,6 +21,10 @@ export function parseConfig(text: string, source: string): Config {
   return result.data;
 }
 
+/** A Docker install comes with the browser: it names it here, so web search needs no line in the config file. */
+export const withBrowser = (config: Config, env: NodeJS.ProcessEnv): Config =>
+  config.web || !env["WEB_BROWSER_URL"] ? config : { ...config, web: { browserUrl: env["WEB_BROWSER_URL"] } };
+
 /** Read the JSON file named by CONFIG_PATH and validate it. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const path = env["CONFIG_PATH"];
@@ -33,5 +37,5 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   } catch (e) {
     throw new ConfigError(`cannot read config file ${path}: ${(e as Error).message}`);
   }
-  return parseConfig(text, path);
+  return withBrowser(parseConfig(text, path), env);
 }
