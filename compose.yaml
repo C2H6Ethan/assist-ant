@@ -111,9 +111,12 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    mem_limit: 1g
+    mem_limit: 1536m # measured on an amd64 NAS: peaks near 900 MB over eight shop pages (research.md D6)
     environment:
       HOME: /tmp
+    # The browser draws a window on a screen that exists only in memory (xvfb-run): several shops refuse a headless one.
+    # tini -g stops the screen together with the server. Nothing about the browser is disguised.
+    entrypoint: ["/usr/bin/tini", "-s", "-g", "--", "/usr/bin/xvfb-run", "-a", "node", "/app/cli.js", "--browser", "chromium", "--no-sandbox"]
     # Profile in memory only, Chromium closes when idle, no images to the model, no service workers,
     # and only the browser's own name is accepted as the server address (no DNS tricks from a page).
     command: ["--port", "8931", "--host", "0.0.0.0", "--allowed-hosts", "browser:8931", "--isolated", "--image-responses", "omit", "--block-service-workers", "--idle-timeout", "120000", "--proxy-server", "http://proxy:4750"]

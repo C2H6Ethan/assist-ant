@@ -5,6 +5,21 @@ import { describe, expect, it } from "vitest";
 const compose = readFileSync(join(import.meta.dirname, "..", "..", "compose.yaml"), "utf8");
 const network = (name: string): string => new RegExp(`\\n  ${name}:\\n((?:    .*\\n)+)`).exec(compose.slice(compose.indexOf("\nnetworks:")))![1]!;
 
+const service = (name: string): string => new RegExp(`\\n  ${name}:\\n((?:(?:    .*)?\\n)+)`).exec(compose)![1]!;
+
+describe("the browser", () => {
+  // Several shops answer only a browser that draws a window (measured, research.md D6).
+  it("runs with a window on a virtual screen, not headless", () => {
+    expect(service("browser")).toMatch(/entrypoint: \[.*"\/usr\/bin\/xvfb-run".*"\/app\/cli\.js"/);
+    expect(service("browser")).not.toContain("--headless");
+  });
+
+  // Headed, the server never closes an idle browser unless told to.
+  it("closes when it has been idle", () => {
+    expect(service("browser")).toContain('"--idle-timeout", "120000"');
+  });
+});
+
 describe("the browser's networks", () => {
   it("have no way out, and no address of the computer on them to reach", () => {
     for (const name of ["browser-link", "egress-in"]) {

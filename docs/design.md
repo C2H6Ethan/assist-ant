@@ -13,7 +13,7 @@ Status: fourth draft, 2026-12-19. Terms follow `GLOSSARY.md`. Decisions and sour
 - The assistant remembers owner facts and learns know-how as skills, fed only by the owner's own words or structured data (ADR 0009).
 - Anyone can run their own instance on a NAS, Mac, Windows PC or Raspberry Pi with their own Claude credential, including a person without git or command-line knowledge (target, see `README.md` and ADR 0015). Every platform keeps the same five promises ("Platforms and what is promised").
 - Simple requests answer in a few seconds; web tasks in 20 to 60 seconds.
-- The whole assistant fits in about 1 GB of RAM at peak on the NAS, with the browser running only on demand. This is optimistic until S1 measures it (the Agent SDK hosting page calls 1 GiB per agent a reasonable starting point). Minimums for other platforms are published only after measuring.
+- The whole assistant fits in about 1.5 GB of RAM at peak on the NAS, with the browser running only on demand. This is optimistic until S1 measures it (the Agent SDK hosting page calls 1 GiB per agent a reasonable starting point). Minimums for other platforms are published only after measuring.
 - Every slice is tested automatically (fake model, fake APIs) and by hand on the real NAS.
 
 ## Not in scope for now
@@ -176,7 +176,7 @@ The old runner (ADR 0005, 0007) now sits behind the Docker host-control connecto
 
 ### Browser and sandbox
 
-Playwright MCP, headless Chromium, `--isolated`, `--idle-timeout`. The platform adapter picks the sandbox backend (ADR 0006, 0015): Docker (own container on an internal network, `--proxy-server` set to smokescreen, which refuses private and Docker ranges) or, on a Mac, our own Seatbelt profile with a filtering proxy (measured in S1, M5; srt's ready-made profile only gives a network fence there, M3), or Anthropic's `srt` elsewhere (beta; Windows alpha; on Linux Chromium needs `allowNestedUserNamespaces`, which weakens it; private LAN ranges added to `deniedResolvedAddresses`). A start-up self-test shows on the Dashboard that browser requests to the LAN, the router and the host fail. If no backend works, web tasks are OFF and the Dashboard says why.
+Playwright MCP, Chromium with a window on a virtual screen (not headless), `--isolated`, `--idle-timeout`. The platform adapter picks the sandbox backend (ADR 0006, 0015): Docker (own container on an internal network, `--proxy-server` set to smokescreen, which refuses private and Docker ranges) or, on a Mac, our own Seatbelt profile with a filtering proxy (measured in S1, M5; srt's ready-made profile only gives a network fence there, M3), or Anthropic's `srt` elsewhere (beta; Windows alpha; on Linux Chromium needs `allowNestedUserNamespaces`, which weakens it; private LAN ranges added to `deniedResolvedAddresses`). A start-up self-test shows on the Dashboard that browser requests to the LAN, the router and the host fail. If no backend works, web tasks are OFF and the Dashboard says why.
 
 ### Dashboard
 
@@ -354,7 +354,7 @@ Estimates, to be replaced by the S1 measurements.
 - Later, MCP containers (tier 3): started on demand with a memory cap, never more than one at a time.
 - Speech-to-text: browser or cloud costs no local RAM; local whisper.cpp base needs about 388 MB and small about 852 MB (its README), on top of the above. Per-platform minimums are published only after S1 measures them.
 
-Idle: about 300 MB. Peak during a web task: about 1 GB. If the agent process is much larger, the warm period goes first.
+Idle: about 300 MB. Peak during a web task: about 1.5 GB (the browser alone reached about 900 MB). If the agent process is much larger, the warm period goes first.
 
 ## Roadmap: one product in milestones
 

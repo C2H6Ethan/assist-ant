@@ -56,3 +56,7 @@ Owner: web search must work without a command. The browser and proxy start with 
 **Found on the NAS, 2026-12-20.** An `internal` network on Linux still lets a container connect to the computer at the bridge's gateway address, so a hijacked browser could have reached the NAS's own services around the proxy. The two browser networks now set `com.docker.network.bridge.inhibit_ipv4` [https://docs.docker.com/engine/network/drivers/bridge/], which leaves the bridge without an address. The core's self-test works through the browser, whose traffic goes through the proxy, so it cannot see this; `docker/web/selftest.sh` can. Run it after changing networks.
 
 The core shares `browser-link` with the browser, so it refuses every Dashboard request coming from the browser's container (`DASHBOARD_REFUSE_FROM`). IPv6 is off on these networks on Docker 26 and 29 (checked: `disable_ipv6` is 1); older engines were not checked.
+
+## Amendment 2026-12-20: the browser has a window
+
+Chromium runs with a window on a virtual screen (`xvfb-run`, part of the same image) instead of headless, because several shops answer only that (research.md D6). Nothing else changes: same image, same networks, same read-only container with no capabilities. The memory limit is 1.5 GB, and `--idle-timeout` must stay, as a windowed browser is otherwise never closed. The browser is not disguised: a site that still refuses it is reported as not opening.
