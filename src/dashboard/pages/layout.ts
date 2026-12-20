@@ -14,7 +14,7 @@ export interface Row {
 }
 
 export const rowHtml = (r: Row): string => {
-  const inner = `<span class="k">${esc(r.label)}</span><span class="v">${r.badge ? `<span class="badge">${esc(r.badge)}</span>` : ""}<span${r.problem ? ' class="s-warn"' : ""}>${esc(r.state)}</span>${r.hint ? `<span class="hint">${esc(r.hint)}</span>` : ""}</span>${r.action ? `<span class="a">${r.action}</span>` : ""}`;
+  const inner = `<span class="k">${esc(r.label)}${r.badge ? ` <span class="badge">${esc(r.badge)}</span>` : ""}</span><span class="v"><span${r.problem ? ' class="s-warn"' : ""}>${esc(r.state)}</span>${r.hint ? `<span class="hint">${esc(r.hint)}</span>` : ""}</span>${r.action ? `<span class="a">${r.action}</span>` : ""}`;
   return r.href ? `<a class="row" href="${esc(r.href)}">${inner}</a>` : `<div class="row">${inner}</div>`;
 };
 
