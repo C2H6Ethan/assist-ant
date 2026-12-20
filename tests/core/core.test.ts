@@ -482,6 +482,13 @@ describe("core", () => {
       expect(last.length).toBeLessThan(1700);
     });
 
+    it("cuts a long answer between lines, not in the middle of an address", async () => {
+      const line = `Source: https://example.org/${"a".repeat(60)}`;
+      const { core, sent } = withWeb(async () => ({ text: Array(40).fill(line).join("\n"), sessionId: "w1" }));
+      await core.handle(msg("find me sushi"));
+      expect(sent.at(-1)!.text.endsWith(`${line}\n...`)).toBe(true);
+    });
+
     it("does not start the task while a change waits for the owner, and says so", async () => {
       const { core, runner, sent } = withWeb(async () => ({ text: "never", sessionId: "w1" }), { homeProposes: true });
       await core.handle(msg("create a note and find sushi"));

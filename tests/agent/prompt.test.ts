@@ -49,3 +49,7 @@ describe("how answers are written", () => {
     expect(text).toContain("Never use tables");
   });
 });
+
+it("tells the web agent to look things up, since its answer is shown as coming from the web", () => {
+  expect(webSystemPrompt()).toContain("Never answer from memory");
+});

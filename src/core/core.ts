@@ -106,7 +106,13 @@ export function createCore(deps: CoreDeps): Core {
     return notices.length ? `${text}\n\n${notices.join("\n")}` : text;
   };
 
-  const cut = (text: string): string => (text.length > WEB_ANSWER_LIMIT ? `${text.slice(0, WEB_ANSWER_LIMIT).trimEnd()}...` : text);
+  /** Cut at the last whole line that fits, so an address is not left half. One very long line is cut where the limit falls. */
+  const cut = (text: string): string => {
+    if (text.length <= WEB_ANSWER_LIMIT) return text;
+    const fits = text.slice(0, WEB_ANSWER_LIMIT);
+    const lineEnd = fits.lastIndexOf("\n");
+    return lineEnd > WEB_ANSWER_LIMIT / 2 ? `${fits.slice(0, lineEnd).trimEnd()}\n...` : `${fits.trimEnd()}...`;
+  };
 
   /** One piece of work for the owner: its own abort handle, tied to the conversation it started in. It does nothing if /stop or /new came first. */
   interface Scope {
