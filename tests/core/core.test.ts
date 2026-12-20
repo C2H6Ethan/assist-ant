@@ -376,6 +376,7 @@ describe("core", () => {
     const withWeb = (web: WebRun, extra: { webTimeoutMs?: number; lanes?: { turn?: string | undefined; confirmed?: string | undefined }; homeProposes?: boolean; executorQueues?: string } = {}) => {
       const sent: Outbound[] = [];
       const followUps = new Set<string>();
+      const kit = { homeProposes: extra.homeProposes ?? false };
       const lanes: { turn?: string | undefined; confirmed?: string | undefined } = { turn: "find sushi near Kreis 4", ...extra.lanes };
       const confirmation: Confirmations = createConfirmation({
         now: Date.now,
@@ -384,7 +385,7 @@ describe("core", () => {
       });
       const runner = new ScriptedAgentRunner((req) => {
         if (req.profile === "web") return web(req, confirmation);
-        if (extra.homeProposes) confirmation.propose(proposal);
+        if (kit.homeProposes) confirmation.propose(proposal);
         return { text: "Looking it up.", sessionId: "home-1" };
       });
       const core = createCore({
@@ -394,7 +395,7 @@ describe("core", () => {
         takeWebTask: (lane = "turn") => ((t) => ((lanes[lane] = undefined), t === undefined ? undefined : { instruction: t, followUp: followUps.has(t) }))(lanes[lane]),
         ...(extra.webTimeoutMs ? { webTimeoutMs: extra.webTimeoutMs } : {}),
       });
-      return { core, runner, sent, confirmation, lanes, followUps };
+      return Object.assign(kit, { core, runner, sent, confirmation, lanes, followUps });
     };
 
     it("runs the queued task after the home reply, with only the instruction and no earlier conversation", async () => {
@@ -416,7 +417,7 @@ describe("core", () => {
           await kit.core.handle(msg("and now?"));
           return kit.runner.requests.filter((r) => r.profile === "web").at(-1)!.prompt;
         };
-        return { ...kit, ask };
+        return Object.assign(kit, { ask });
       };
 
       it("gives the web agent what was asked and answered before, which the home agent never sees", async () => {
@@ -442,6 +443,16 @@ describe("core", () => {
         expect(await ask("weather in Bern")).toBe("weather in Bern");
       });
 
+      it("does not fall back to an older topic when the new one was stopped", async () => {
+        const kit = chat(["Sushi Zen."]);
+        await kit.ask("find sushi");
+        kit.homeProposes = true; // a change now waits, so the pizza task is dropped
+        await kit.ask("find pizza");
+        kit.homeProposes = false;
+        kit.confirmation.cancel("done");
+        expect(await kit.ask("which is best?", true)).toBe("which is best?");
+      });
+
       it("has nothing to send after /new", async () => {
         const { ask, core } = chat(["Sushi Zen.", "What list?"]);
         await ask("find sushi");
@@ -449,8 +460,8 @@ describe("core", () => {
         expect(await ask("which is best?", true)).toBe("which is best?");
       });
 
-      it("does not repeat an instruction that held personal details the owner approved", async () => {
-        const answers = ["They deliver.", "Yes."];
+      it("keeps nothing of a task that held approved personal details, so they are not sent again", async () => {
+        const answers = ["Yes, they deliver to Langstrasse 12.", "Yes."];
         const kit = withWeb(async () => ({ text: answers.shift()!, sessionId: "w" }), { lanes: { turn: undefined }, executorQueues: "sushi delivering to langstrasse 12" });
         kit.confirmation.propose({ ...proposal, kind: "web:share", baseTier: 1 });
         kit.confirmation.confirmationText("telegram");
@@ -459,9 +470,7 @@ describe("core", () => {
         kit.lanes.turn = "is it open on Sunday?";
         kit.followUps.add("is it open on Sunday?");
         await kit.core.handle(msg("sunday?"));
-        const prompt = kit.runner.requests.at(-1)!.prompt;
-        expect(prompt).toContain("They deliver.");
-        expect(prompt).not.toContain("langstrasse 12");
+        expect(kit.runner.requests.at(-1)!.prompt).toBe("is it open on Sunday?");
       });
     });
 
@@ -518,6 +527,14 @@ describe("core", () => {
       await new Promise((r) => setTimeout(r, 50));
       expect(runner.requests.map((r) => r.prompt)).toEqual(["find sushi at langstrasse 12"]);
       expect(lanes.turn).toBeUndefined();
+    });
+
+    it("runs a task the owner approved on the Dashboard at once, not after some later yes", async () => {
+      const { core, runner, sent } = withWeb(async () => ({ text: "Found.", sessionId: "w1" }), { lanes: { turn: undefined, confirmed: "find sushi at langstrasse 12" } });
+      core.runApproved();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(runner.requests.map((r) => r.prompt)).toEqual(["find sushi at langstrasse 12"]);
+      expect(sent.at(-1)?.text).toContain("Found.");
     });
 
     it("counts a confirmed web task as busy, so the night job cannot start beside it", async () => {

@@ -33,6 +33,8 @@ export interface CoreDeps {
 }
 
 export interface Core {
+  /** Runs the web task an approved action left, if any. For approvals that do not come in as a message (the Dashboard). */
+  runApproved(): void;
   /** The next request starts a new conversation. Running work is left alone. */
   startFreshNext(): void;
   /** Handle one message from the owner. Resolves when it has been fully dealt with. */
@@ -126,6 +128,13 @@ export function createCore(deps: CoreDeps): Core {
 
   const explain = (result: AgentResult): string => failureMessage(result.error ?? "", { resetsAt: result.resetsAt, now: (deps.now ?? Date.now)(), timeZone: deps.timeZone ?? "UTC" });
 
+  /** A new topic ends the old one as soon as it is taken, whether or not it then runs: "those" must not mean something older. */
+  const takeTask = (lane: Lane): WebTask | undefined => {
+    const task = deps.takeWebTask?.(lane);
+    if (task && !task.followUp) webThread.clear();
+    return task;
+  };
+
   /**
    * Runs a web task in its own fresh conversation. Only the instruction goes in, for a follow-up with the earlier answers;
    * the answer goes straight to the owner (design: web tasks).
@@ -147,9 +156,8 @@ export function createCore(deps: CoreDeps): Core {
       message = timeout.aborted ? WEB_TOO_SLOW : WEB_FAILED;
     }
     if (scope.stale()) return;
-    // A confirmed task carries personal details the owner approved for it alone, so its words are not passed on again.
-    if (answer !== undefined) webThread.add({ ...(lane === "turn" ? { asked: instruction } : {}), answered: answer }, followUp);
-    else if (!followUp) webThread.clear(); // "those" must not mean an older topic
+    // A confirmed task carries personal details the owner approved for it alone. Its answer may repeat them, so nothing of it is kept.
+    if (answer !== undefined && lane === "turn") webThread.add({ asked: instruction, answered: answer });
     // A page can say "reply yes". A yes would approve the waiting change, so the owner is told that.
     await reply(deps.confirmation.current() ? `${message}\n\n${WEB_WAITING_NOTE}` : message);
   };
@@ -182,7 +190,7 @@ export function createCore(deps: CoreDeps): Core {
       }
       lastRequestEnded = (deps.now ?? Date.now)();
       // A web task this turn left runs only after a good answer. After a failure or a stop it is dropped, never kept for later.
-      const task = deps.takeWebTask?.("turn");
+      const task = takeTask("turn");
       if (answered && task) {
         // A change is waiting: its yes must not be answered by anything the web brings back.
         if (deps.confirmation.current()) await reply(WEB_NOT_STARTED);
@@ -190,7 +198,19 @@ export function createCore(deps: CoreDeps): Core {
       }
     });
 
+  /** A confirmed action can leave a web task (sharing a sensitive fact with it); it is run like any other. */
+  const runApproved = (): void => {
+    const task = takeTask("confirmed");
+    if (!task) return;
+    const epoch = generation;
+    pending += 1; // busy until it ends, so the night job cannot start beside it
+    tail = tail.then(() => inScope(epoch, (scope) => runWebTask(task, "confirmed", scope))).finally(() => {
+      pending -= 1;
+    });
+  };
+
   return {
+    runApproved,
     isIdle: () => pending === 0,
     startFreshNext: () => void (freshNext = true),
     signal: () => running?.signal,
@@ -209,15 +229,7 @@ export function createCore(deps: CoreDeps): Core {
           answeredChange = outcome.reply;
           await reply(outcome.reply);
         }
-        // A confirmed action can leave a web task (sharing a sensitive fact with it); run it like any other.
-        const task = deps.takeWebTask?.("confirmed");
-        if (task) {
-          const epoch = generation;
-          pending += 1; // busy until it ends, so the night job cannot start beside it
-          tail = tail.then(() => inScope(epoch, (scope) => runWebTask(task, "confirmed", scope))).finally(() => {
-            pending -= 1;
-          });
-        }
+        runApproved();
         return;
       }
       if (text === "/stop") {

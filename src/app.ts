@@ -447,7 +447,15 @@ export async function createApp(options: AppOptions): Promise<App> {
       if (watchTimer) clearInterval(watchTimer);
       return channel?.stop() ?? Promise.resolve();
     },
-    actions: confirmation,
+    actions: {
+      propose: (input) => confirmation.propose(input),
+      denyOnDashboard: (id) => confirmation.denyOnDashboard(id),
+      async approveOnDashboard(id) {
+        const outcome = await confirmation.approveOnDashboard(id);
+        core.runApproved();
+        return outcome;
+      },
+    },
     talk,
     backups,
     strict,

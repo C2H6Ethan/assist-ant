@@ -469,6 +469,10 @@ Own judgement, no external source.
 
 **2026-12-20, logins outlive a restart (owner: "like normal applications, but still secure").** Sonarr-style apps keep a remembered login across updates. Kept on disk: the SHA-256 of each session id, its end time and the login it belongs to, mode 600. OWASP: store a one-way verifier if reading the store is a threat; a fast hash is enough for random values; end sessions on the server at expiry and logout [https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html]. The form token is an HMAC of the session id, so it is not stored either. Why not: storing ids as they are (whoever reads the file is logged in); a signed cookie with no server record (logout and password change could not end it); a longer lifetime than 7 days (not asked for).
 
+## Follow-up questions about web answers (2026-12-20)
+
+Owner approved. The tool-less web agent gets this conversation's earlier answers when the home agent marks a task as a follow-up (ADR 0004). Own design, after the separation already chosen in D2 and D6. Why not: giving the answer to the home agent (web text would reach tools that read the owner's apps); keeping the web agent's session alive (the SDK conversation holds whole pages: more cost, and injected page text stays around); always attaching the last answer (leaks an unrelated topic into the next search).
+
 ## Web watches (2026-12-19)
 
 Own judgement, no external source.
