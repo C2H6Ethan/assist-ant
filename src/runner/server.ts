@@ -32,11 +32,16 @@ function authorised(header: string | undefined, secret: string): boolean {
   return given.length === wanted.length && timingSafeEqual(given, wanted);
 }
 
+/** Docker puts health only into its status sentence. As one word it can be compared. */
+export const healthOf = (status: string): "healthy" | "unhealthy" | "starting" | "none" =>
+  status.includes("(healthy)") ? "healthy" : status.includes("(unhealthy)") ? "unhealthy" : status.includes("(health: starting)") ? "starting" : "none";
+
 const containerView = (c: ContainerInfo, ownProject: string) => ({
   name: c.name,
   image: c.image,
   state: c.state,
   status: c.status,
+  health: healthOf(c.status),
   ...(c.project ? { stack: c.project } : {}),
   assistant: isOwnStack(c.project, ownProject),
 });

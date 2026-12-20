@@ -1,6 +1,6 @@
 import { squash } from "../text/squash.ts";
 import { evaluate, extractPath } from "./evaluate.ts";
-import type { ReadTarget, Watch, WatchStore } from "./store.ts";
+import { ONCE_FOR_MINUTES, type ReadTarget, type Watch, type WatchStore } from "./store.ts";
 import type { WebValue } from "./web-value.ts";
 
 type ReadAnswer = { ok: true; data: unknown; tainted: boolean } | { ok: false; error: string };
@@ -49,6 +49,11 @@ export function createWatchRunner(deps: {
 
   /** `at` is when this tick started: using it, not the time the read ended, keeps a 15-minute watch at 15 minutes. */
   const run = async (w: Watch, at: number): Promise<void> => {
+    if (w.once && at - Date.parse(w.createdAt) >= ONCE_FOR_MINUTES * MS_PER_MINUTE) {
+      await deps.notify(`Watch "${w.name}": I gave up after ${ONCE_FOR_MINUTES / 60} hours, because it did not happen. Ask me to look at it.`, w.via);
+      deps.store.delete(w.id);
+      return;
+    }
     deps.store.countRead();
     const target = w.target;
     let answer: ReadAnswer;
@@ -62,7 +67,8 @@ export function createWatchRunner(deps: {
     if (!stillThere(w.id)) return; // deleted while the read was running
     if (!answer.ok) {
       const failures = (w.failures ?? 0) + 1;
-      const broken = failures >= FAILURES_BEFORE_BROKEN && w.state !== "broken";
+      // What is waited for is often down meanwhile, so a watch that tells once just keeps trying until its time is up.
+      const broken = !w.once && failures >= FAILURES_BEFORE_BROKEN && w.state !== "broken";
       deps.store.update(w.id, { lastRunAt: at, failures });
       // Marked broken only once the owner was told, so a notice that could not be sent is sent later.
       if (!broken) return;
@@ -74,6 +80,7 @@ export function createWatchRunner(deps: {
     // For "exists", a missing value is the normal state until it appears.
     if ((value === undefined || value === null || value === "") && w.condition.kind === "exists") return deps.store.update(w.id, { lastRunAt: at, state: "not_met", failures: 0 });
     if (value === undefined) {
+      if (w.once) return deps.store.update(w.id, { lastRunAt: at, state: "not_met", failures: 0 });
       if (w.state !== "broken") await deps.notify(`Watch "${w.name}" no longer works: the answer has no ${w.path}. Tell me what to look at, or delete it.`, w.via);
       deps.store.update(w.id, { lastRunAt: at, state: "broken", failures: 0 });
       return;
@@ -86,6 +93,7 @@ export function createWatchRunner(deps: {
     if (met && (w.state !== "met" || w.condition.kind === "changed")) await deps.notify(metNotice(w.name, comparable), w.via);
     // A web watch cannot be tried before it is approved, so its first answer is shown: the owner sees it works.
     else if ("web" in target && w.lastValue === undefined) await deps.notify(`Watch "${w.name}": first check done, the web page says ${shown(value)}.`, w.via);
+    if (met && w.once) return void deps.store.delete(w.id);
     deps.store.update(w.id, { lastRunAt: at, state: met ? "met" : "not_met", lastValue: comparable, failures: 0 });
   };
 

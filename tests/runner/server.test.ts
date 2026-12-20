@@ -1,3 +1,4 @@
+import { healthOf } from "../../src/runner/server.ts";
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +9,7 @@ import type { ContainerInfo, DockerClient } from "../../src/runner/docker-client
 
 const SECRET = "runner-secret-0123456789";
 const containers: ContainerInfo[] = [
-  { id: "c1000000000", name: "sonarr", image: "lscr.io/linuxserver/sonarr:latest", state: "running", status: "Up 3 days", project: "media-center" },
+  { id: "c1000000000", name: "sonarr", image: "lscr.io/linuxserver/sonarr:latest", state: "running", status: "Up 3 days (healthy)", project: "media-center" },
   { id: "c2000000000", name: "radarr", image: "lscr.io/linuxserver/radarr:latest", state: "exited", status: "Exited (0) 2 hours ago", project: "media-center" },
   { id: "c3000000000", name: "assist-ant", image: "assist-ant:1", state: "running", status: "Up 1 hour", project: "assistant" },
   { id: "c4000000000", name: "loner", image: "alpine", state: "running", status: "Up 5 minutes" },
@@ -55,10 +56,10 @@ describe("GET /containers", () => {
     const { status, body } = await get("/containers");
     expect(status).toBe(200);
     expect(body).toEqual([
-      { name: "sonarr", image: "lscr.io/linuxserver/sonarr:latest", state: "running", status: "Up 3 days", stack: "media-center", assistant: false },
-      { name: "radarr", image: "lscr.io/linuxserver/radarr:latest", state: "exited", status: "Exited (0) 2 hours ago", stack: "media-center", assistant: false },
-      { name: "assist-ant", image: "assist-ant:1", state: "running", status: "Up 1 hour", stack: "assistant", assistant: true },
-      { name: "loner", image: "alpine", state: "running", status: "Up 5 minutes", assistant: false },
+      { name: "sonarr", image: "lscr.io/linuxserver/sonarr:latest", state: "running", status: "Up 3 days (healthy)", health: "healthy", stack: "media-center", assistant: false },
+      { name: "radarr", image: "lscr.io/linuxserver/radarr:latest", state: "exited", status: "Exited (0) 2 hours ago", health: "none", stack: "media-center", assistant: false },
+      { name: "assist-ant", image: "assist-ant:1", state: "running", status: "Up 1 hour", health: "none", stack: "assistant", assistant: true },
+      { name: "loner", image: "alpine", state: "running", status: "Up 5 minutes", health: "none", assistant: false },
     ]);
   });
 });
@@ -109,5 +110,11 @@ describe("everything else", () => {
     expect(res.status).toBe(502);
     expect(await res.text()).not.toContain("token");
     await new Promise<void>((r) => broken.close(() => r()));
+  });
+});
+
+describe("container health", () => {
+  it("is one plain word, so it can be compared", () => {
+    expect(["Up 3 days (healthy)", "Up 9 seconds (health: starting)", "Up 1 hour (unhealthy)", "Up 5 minutes"].map(healthOf)).toEqual(["healthy", "starting", "unhealthy", "none"]);
   });
 });

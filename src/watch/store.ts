@@ -19,6 +19,8 @@ export interface NewWatch {
   everyMinutes: number;
   /** The way to reach the owner with it. Left out: the usual one. */
   via?: string;
+  /** Tell once and be gone: checks every minute, and gives up after `ONCE_FOR_MINUTES`. */
+  once?: boolean;
 }
 export interface Watch extends NewWatch {
   id: string;
@@ -51,11 +53,14 @@ export const STATE_WORDS: Record<WatchState, string> = {
 
 export const MAX_WATCHES = 10;
 export const MIN_INTERVAL_MINUTES = 15;
+/** How long a watch that tells once keeps trying. */
+export const ONCE_FOR_MINUTES = 120;
 export const MAX_INTERVAL_MINUTES = 7 * 24 * 60;
 /** A web check costs a model run, so at most one a day. */
 export const MIN_WEB_INTERVAL_MINUTES = 24 * 60;
 export const MAX_WEB_INSTRUCTION = 500;
-const PATH = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
+const STEP = "[A-Za-z0-9_]+(=[A-Za-z0-9_-]+)?";
+const PATH = new RegExp(`^${STEP}(\\.${STEP})*$`);
 
 interface FileShape {
   watches: Watch[];
@@ -72,12 +77,14 @@ const dayOf = (ms: number): string => {
 export function checkWatch(w: NewWatch): string | undefined {
   if (squash(w.name) === "" || w.name.length > 60) return "the name must be 1 to 60 characters";
   if (!("web" in w.target) && (!PATH.test(w.path) || w.path.split(".").some((s) => FORBIDDEN_STEPS.has(s)) || w.path.length > 120)) return "the path must be keys and positions joined by dots, such as item.price";
-  if (!Number.isInteger(w.everyMinutes) || w.everyMinutes < MIN_INTERVAL_MINUTES) return `a watch checks at most every ${MIN_INTERVAL_MINUTES} minutes`;
+  if (!Number.isInteger(w.everyMinutes) || w.everyMinutes < (w.once ? 1 : MIN_INTERVAL_MINUTES)) return `a watch checks at most every ${MIN_INTERVAL_MINUTES} minutes`;
   if (w.everyMinutes > MAX_INTERVAL_MINUTES) return "a watch checks at least once a week";
   const c = w.condition;
   if ((c.kind === "lt" || c.kind === "lte" || c.kind === "gt" || c.kind === "gte") && typeof c.value !== "number") return "this condition needs a number";
   if ((c.kind === "eq" || c.kind === "neq") && !["string", "number", "boolean"].includes(typeof c.value)) return "this condition needs a value";
+  if (c.kind === "contains" && (typeof c.value !== "string" || c.value.trim() === "" || c.value.length > 60)) return "this condition needs a text of 1 to 60 characters";
   if ("web" in w.target) {
+    if (w.once || c.kind === "contains") return "a web watch cannot do that";
     if (w.target.web.trim() === "" || w.target.web.length > MAX_WEB_INSTRUCTION) return `say what to find out in 1 to ${MAX_WEB_INSTRUCTION} characters`;
     if (w.everyMinutes < MIN_WEB_INTERVAL_MINUTES) return "a web page is checked at most once a day";
     if (c.kind === "exists") return "a web watch needs a value to compare, or 'changed'";

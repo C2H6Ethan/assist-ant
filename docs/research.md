@@ -522,3 +522,7 @@ Owner, 2026-12-20: one-off questions are browsed; for something needed again and
 ## A helper is never set up by typing
 
 Owner, 2026-12-20: a set-up page must not show a form nobody can fill in. A connector that needs a helper installed with AssistAnt says so and gives one command; once installed it takes the address and password from the installation. Only shipped connectors may name a helper, so a drafted one cannot ask for a stored password. The password reaches the core as a mounted file that defaults to empty [compose volumes and variable defaults: https://docs.docker.com/reference/compose-file/interpolation/]. Why not a Compose secret on the core: a missing secret file stops the core from starting.
+
+## A watch that tells once
+
+Owner, 2026-12-20: "tell me when it is up again" must work. A watch may be set to tell once: it checks every minute, is then deleted, and gives up after two hours. It may also test whether a text contains some words, and pick a list item by a field instead of its position. Why not shorten every watch to one minute: recurring watches would use up the daily reads. Own judgement, no external source.

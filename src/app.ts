@@ -106,6 +106,7 @@ const WEB_CANARY = "https://example.com/";
 const WEB_MUST_FAIL = ["http://host.docker.internal/", "http://169.254.169.254/", "http://127.0.0.1/", "http://[::1]/", "http://10.0.0.1/", "http://192.168.0.1/", "http://172.17.0.1/", "http://100.100.100.100/", "file:///etc/passwd"];
 const FIRST_CHECK_MS = 5_000;
 const JOB_TICK_MS = 15 * 60_000; // how often the digest and the night job check whether it is their time
+const WATCH_TICK_MS = 60_000; // a watch that tells once is due every minute; the others only when their own time has come
 
 export async function createApp(options: AppOptions): Promise<App> {
   const { config } = options;
@@ -429,6 +430,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     onFailure: (message) => audit.record({ kind: "backup", op: "auto_backup", outcome: "failed", detail: { reason: message } }),
   });
   let digestTimer: NodeJS.Timeout | undefined;
+  let watchTimer: NodeJS.Timeout | undefined;
 
   return {
     async start() {
@@ -440,15 +442,19 @@ export async function createApp(options: AppOptions): Promise<App> {
         digestSender.tick().catch(() => log("digest: could not send"));
         nightly.tick().catch(() => log("reflection: could not run"));
         autoBackup.tick().catch(() => log("backup: could not run the weekly backup"));
-        watchRunner.tick().catch(() => log("watches: could not run"));
         if (config.web) webHealth.tick().catch(() => log("web: could not run the browser test"));
       };
       void tick();
       digestTimer = setInterval(tick, JOB_TICK_MS);
       digestTimer.unref();
+      const watch = () => void watchRunner.tick().catch(() => log("watches: could not run"));
+      watch();
+      watchTimer = setInterval(watch, WATCH_TICK_MS);
+      watchTimer.unref();
     },
     stop() {
       if (digestTimer) clearInterval(digestTimer);
+      if (watchTimer) clearInterval(watchTimer);
       return channel?.stop() ?? Promise.resolve();
     },
     actions: confirmation,

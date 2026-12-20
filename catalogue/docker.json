@@ -20,7 +20,7 @@
   "reads": [
     {
       "id": "list_containers",
-      "description": "Every container: name, image, state, status, the stack it belongs to, and whether it is the assistant itself",
+      "description": "Every container: name, image, state, status, health (healthy, starting, unhealthy or none), the stack it belongs to, and whether it is the assistant itself",
       "method": "GET",
       "path": "/containers",
       "params": {},
@@ -29,6 +29,7 @@
         "image",
         "state",
         "status",
+        "health",
         "stack",
         "assistant"
       ],
