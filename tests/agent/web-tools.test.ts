@@ -38,8 +38,20 @@ describe("start_web_task", () => {
     const { start, queue, proposals } = rig();
     const out = await start.handler({ instruction: "Find sushi places that deliver to Kreis 4 and list their menu prices" });
     expect(out.isError).toBe(false);
-    expect(queue.take()).toBe("Find sushi places that deliver to Kreis 4 and list their menu prices");
+    expect(queue.take()).toEqual({ instruction: "Find sushi places that deliver to Kreis 4 and list their menu prices", followUp: false });
     expect(proposals).toHaveLength(0);
+  });
+
+  it("marks a follow-up, also through the question about personal details", async () => {
+    const plain = rig();
+    await plain.start.handler({ instruction: "Which of those is best?", followUp: true });
+    expect(plain.queue.take()).toEqual({ instruction: "Which of those is best?", followUp: true });
+
+    const asking = rig();
+    await asking.start.handler({ instruction: "Does it deliver to Langstrasse 12?", followUp: true });
+    expect(asking.proposals[0]?.params).toEqual({ instruction: "Does it deliver to Langstrasse 12?", followUp: true });
+    await createWebExecutor(asking.queue).run({ kind: "web:share", params: asking.proposals[0]!.params } as never);
+    expect(asking.queue.take("confirmed")).toEqual({ instruction: "Does it deliver to Langstrasse 12?", followUp: true });
   });
 
   it("asks at tier 2 before a saved sensitive fact goes into the instruction, and queues nothing yet", async () => {
@@ -48,7 +60,7 @@ describe("start_web_task", () => {
     expect(out.isError).toBe(false);
     expect(queue.take()).toBeUndefined();
     expect(proposals).toHaveLength(1);
-    expect(proposals[0]).toMatchObject({ kind: "web:share", baseTier: 2, phraseKind: "share", params: { instruction: "Which sushi place delivers to langstrasse 12 in zurich?" } });
+    expect(proposals[0]).toMatchObject({ kind: "web:share", baseTier: 2, phraseKind: "share", params: { instruction: "Which sushi place delivers to langstrasse 12 in zurich?", followUp: false } });
     expect(proposals[0]?.summary).toContain("langstrasse 12 in zurich");
   });
 
@@ -130,7 +142,7 @@ describe("web executor", () => {
     const queue = createWebTaskQueue({ dailyCap: 5 });
     const result = await createWebExecutor(queue).run({ kind: "web:share", params: { instruction: "find sushi at langstrasse 12" } } as never);
     expect(result.ok).toBe(true);
-    expect(queue.take("confirmed")).toBe("find sushi at langstrasse 12");
+    expect(queue.take("confirmed")).toEqual({ instruction: "find sushi at langstrasse 12", followUp: false });
     expect(queue.take("turn")).toBeUndefined();
   });
 

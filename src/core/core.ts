@@ -4,6 +4,8 @@ import { failureMessage } from "../agent/failure.ts";
 import type { AgentResult, AgentRunner } from "./agent-runner.ts";
 import { originOf, type Inbound, type NextStep, type Outbound } from "./channel.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
+import type { Lane, WebTask } from "../web/queue.ts";
+import { createWebThread } from "../web/thread.ts";
 
 export interface CoreDeps {
   runner: AgentRunner;
@@ -23,7 +25,7 @@ export interface CoreDeps {
   /** The owner's time zone: the daily cap starts over at midnight there. */
   timeZone?: string;
   /** The web task the home agent left for the core, if any. Taking it empties the queue. The core runs it after the reply. */
-  takeWebTask?: (lane?: "turn" | "confirmed") => string | undefined;
+  takeWebTask?: (lane?: Lane) => WebTask | undefined;
   /** How long a web task may run. Default 120 seconds (design: timeouts). */
   webTimeoutMs?: number;
   /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
@@ -56,10 +58,12 @@ const IDLE_RESET_MS = 30 * 60_000;
 export function createCore(deps: CoreDeps): Core {
   let sessionId: string | undefined;
   let lastRequestEnded: number | undefined;
+  const webThread = createWebThread();
   /** The next request starts from nothing: no earlier messages, and the facts and skills are read again. */
   const forgetConversation = (): void => {
     sessionId = undefined;
     answeredChange = undefined;
+    webThread.clear();
     deps.onNewConversation?.();
   };
   let freshNext = false; // something was removed from its notes: the old conversation may still repeat it
@@ -122,20 +126,30 @@ export function createCore(deps: CoreDeps): Core {
 
   const explain = (result: AgentResult): string => failureMessage(result.error ?? "", { resetsAt: result.resetsAt, now: (deps.now ?? Date.now)(), timeZone: deps.timeZone ?? "UTC" });
 
-  /** Runs a web task in its own fresh conversation. Only the instruction goes in; the answer goes straight to the owner (design: web tasks). */
-  const runWebTask = async (instruction: string, scope: Scope): Promise<void> => {
+  /**
+   * Runs a web task in its own fresh conversation. Only the instruction goes in, for a follow-up with the earlier answers;
+   * the answer goes straight to the owner (design: web tasks).
+   */
+  const runWebTask = async ({ instruction, followUp }: WebTask, lane: Lane, scope: Scope): Promise<void> => {
     const timeout = AbortSignal.timeout(deps.webTimeoutMs ?? 120_000);
     let message: string;
+    let answer: string | undefined;
     try {
-      const result = await deps.runner.run({ profile: "web", prompt: instruction, signal: AbortSignal.any([scope.signal, timeout]) });
+      const result = await deps.runner.run({ profile: "web", prompt: webThread.prompt(instruction, followUp), signal: AbortSignal.any([scope.signal, timeout]) });
       if (timeout.aborted) message = WEB_TOO_SLOW;
       else if (result.error && result.error !== "other") message = explain(result);
       else if (result.error || result.text.trim() === "") message = WEB_FAILED;
-      else message = `${WEB_LABEL}\n${cut(result.text)}`;
+      else {
+        answer = cut(result.text);
+        message = `${WEB_LABEL}\n${answer}`;
+      }
     } catch {
       message = timeout.aborted ? WEB_TOO_SLOW : WEB_FAILED;
     }
     if (scope.stale()) return;
+    // A confirmed task carries personal details the owner approved for it alone, so its words are not passed on again.
+    if (answer !== undefined) webThread.add({ ...(lane === "turn" ? { asked: instruction } : {}), answered: answer }, followUp);
+    else if (!followUp) webThread.clear(); // "those" must not mean an older topic
     // A page can say "reply yes". A yes would approve the waiting change, so the owner is told that.
     await reply(deps.confirmation.current() ? `${message}\n\n${WEB_WAITING_NOTE}` : message);
   };
@@ -168,11 +182,11 @@ export function createCore(deps: CoreDeps): Core {
       }
       lastRequestEnded = (deps.now ?? Date.now)();
       // A web task this turn left runs only after a good answer. After a failure or a stop it is dropped, never kept for later.
-      const instruction = deps.takeWebTask?.("turn");
-      if (answered && instruction) {
+      const task = deps.takeWebTask?.("turn");
+      if (answered && task) {
         // A change is waiting: its yes must not be answered by anything the web brings back.
         if (deps.confirmation.current()) await reply(WEB_NOT_STARTED);
-        else await runWebTask(instruction, scope);
+        else await runWebTask(task, "turn", scope);
       }
     });
 
@@ -196,11 +210,11 @@ export function createCore(deps: CoreDeps): Core {
           await reply(outcome.reply);
         }
         // A confirmed action can leave a web task (sharing a sensitive fact with it); run it like any other.
-        const instruction = deps.takeWebTask?.("confirmed");
-        if (instruction) {
+        const task = deps.takeWebTask?.("confirmed");
+        if (task) {
           const epoch = generation;
           pending += 1; // busy until it ends, so the night job cannot start beside it
-          tail = tail.then(() => inScope(epoch, (scope) => runWebTask(instruction, scope))).finally(() => {
+          tail = tail.then(() => inScope(epoch, (scope) => runWebTask(task, "confirmed", scope))).finally(() => {
             pending -= 1;
           });
         }

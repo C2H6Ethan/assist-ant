@@ -375,6 +375,7 @@ describe("core", () => {
     type WebRun = (req: { prompt: string; sessionId?: string; signal: AbortSignal }, confirmation: Confirmations) => Promise<{ text: string; sessionId: string; error?: string }>;
     const withWeb = (web: WebRun, extra: { webTimeoutMs?: number; lanes?: { turn?: string | undefined; confirmed?: string | undefined }; homeProposes?: boolean; executorQueues?: string } = {}) => {
       const sent: Outbound[] = [];
+      const followUps = new Set<string>();
       const lanes: { turn?: string | undefined; confirmed?: string | undefined } = { turn: "find sushi near Kreis 4", ...extra.lanes };
       const confirmation: Confirmations = createConfirmation({
         now: Date.now,
@@ -390,10 +391,10 @@ describe("core", () => {
         runner,
         send: async (m) => void sent.push(m),
         confirmation,
-        takeWebTask: (lane = "turn") => ((t) => ((lanes[lane] = undefined), t))(lanes[lane]),
+        takeWebTask: (lane = "turn") => ((t) => ((lanes[lane] = undefined), t === undefined ? undefined : { instruction: t, followUp: followUps.has(t) }))(lanes[lane]),
         ...(extra.webTimeoutMs ? { webTimeoutMs: extra.webTimeoutMs } : {}),
       });
-      return { core, runner, sent, confirmation, lanes };
+      return { core, runner, sent, confirmation, lanes, followUps };
     };
 
     it("runs the queued task after the home reply, with only the instruction and no earlier conversation", async () => {
@@ -403,6 +404,65 @@ describe("core", () => {
       expect(runner.requests[1]).toMatchObject({ profile: "web", prompt: "find sushi near Kreis 4" });
       expect(runner.requests[1]?.sessionId).toBeUndefined();
       expect(sent.map((m) => m.text)).toEqual(["Looking it up.", "From the web (a summary of pages, not from me):\nSushi Zen, 4.8 stars."]);
+    });
+
+    describe("a follow-up question", () => {
+      /** Each call is one message from the owner, after which the home agent leaves `instruction` for the web agent. */
+      const chat = (answers: string[]) => {
+        const kit = withWeb(async () => ({ text: answers.shift() ?? "", sessionId: "w" }), { lanes: { turn: undefined } });
+        const ask = async (instruction: string, followUp = false) => {
+          kit.lanes.turn = instruction;
+          if (followUp) kit.followUps.add(instruction);
+          await kit.core.handle(msg("and now?"));
+          return kit.runner.requests.filter((r) => r.profile === "web").at(-1)!.prompt;
+        };
+        return { ...kit, ask };
+      };
+
+      it("gives the web agent what was asked and answered before, which the home agent never sees", async () => {
+        const { ask, runner } = chat(["Sushi Zen, 4.8. Maki Bar, 4.1.", "Sushi Zen."]);
+        await ask("find sushi near Kreis 4");
+        const prompt = await ask("which of those is best?", true);
+        for (const part of ["find sushi near Kreis 4", "Sushi Zen, 4.8. Maki Bar, 4.1.", "which of those is best?"]) expect(prompt).toContain(part);
+        expect(runner.requests.filter((r) => r.profile === "home").map((r) => r.prompt).join()).not.toContain("Maki Bar");
+      });
+
+      it("keeps the first list in reach through several follow-ups", async () => {
+        const { ask } = chat(["FIRST-LIST", "second", "third", "fourth", "fifth"]);
+        await ask("find sushi");
+        for (const n of ["b", "c", "d"]) await ask(n, true);
+        const prompt = await ask("e", true);
+        expect(prompt).toContain("FIRST-LIST");
+        expect(prompt).not.toContain("second"); // only the latest ones besides the first
+      });
+
+      it("sends nothing earlier with a new topic", async () => {
+        const { ask } = chat(["Sushi Zen.", "Sunny."]);
+        await ask("find sushi");
+        expect(await ask("weather in Bern")).toBe("weather in Bern");
+      });
+
+      it("has nothing to send after /new", async () => {
+        const { ask, core } = chat(["Sushi Zen.", "What list?"]);
+        await ask("find sushi");
+        await core.handle(msg("/new"));
+        expect(await ask("which is best?", true)).toBe("which is best?");
+      });
+
+      it("does not repeat an instruction that held personal details the owner approved", async () => {
+        const answers = ["They deliver.", "Yes."];
+        const kit = withWeb(async () => ({ text: answers.shift()!, sessionId: "w" }), { lanes: { turn: undefined }, executorQueues: "sushi delivering to langstrasse 12" });
+        kit.confirmation.propose({ ...proposal, kind: "web:share", baseTier: 1 });
+        kit.confirmation.confirmationText("telegram");
+        await kit.core.handle(msg("yes"));
+        await new Promise((r) => setTimeout(r, 50));
+        kit.lanes.turn = "is it open on Sunday?";
+        kit.followUps.add("is it open on Sunday?");
+        await kit.core.handle(msg("sunday?"));
+        const prompt = kit.runner.requests.at(-1)!.prompt;
+        expect(prompt).toContain("They deliver.");
+        expect(prompt).not.toContain("langstrasse 12");
+      });
     });
 
     it("cuts a long answer, so it always arrives as one message with its label", async () => {

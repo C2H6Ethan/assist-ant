@@ -266,7 +266,7 @@ What the model can do: call read tools, propose, use memory and skill tools with
 
 **"Delete Severance completely."** The agent proposes `remove-show` with `deleteFiles: true`. That value is destructive, so the action is tier 2: "I will delete Severance and its 24 episode files, 61 GB, from disk. Say 'delete it' to confirm." The owner says "delete it" within 30 seconds; a "yes" or anything else would cancel.
 
-**"Find a sushi place that delivers to me."** The agent finds `delivery-area` in the facts and calls `start_web_task`. The web agent browses through the proxy; the answer goes straight to the owner, summarised by voice. The home agent only learns that the task ran.
+**"Find a sushi place that delivers to me."** The agent finds `delivery-area` in the facts and calls `start_web_task`. The web agent browses through the proxy; the answer goes straight to the owner, summarised by voice. The home agent only learns that the task ran. For a follow-up ("which is best?") code hands the web agent its earlier answers (ADR 0004).
 
 **"Connect my Home Assistant."** (a connector, not the voice path) The agent calls `request_connector_change({ change: "install", connector: "home-assistant", ownerQuote })` and says "Open the Dashboard to finish." On the Dashboard the owner names the base URL, pastes the long-lived token into the write-only field, reads the permission summary and taps Approve. Write operations stay off until the owner turns each one on.
 

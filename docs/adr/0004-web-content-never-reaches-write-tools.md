@@ -24,3 +24,6 @@ Two later features touch this rule. A price watch is a use of scheduled tasks (d
 
 ## Sources
 docs/research.md, D2 and D6. Threat model in docs/design.md.
+
+## Amendment 2026-12-20: follow-up questions (owner)
+"Which of those is best?" could not be answered, because the home agent never sees a web answer. The rule stays. The home agent only marks a web task as a follow-up; code then puts the earlier answers of this conversation (the first and the latest two) before the question, **for the web agent**, which has no connectors, notes or write tools. A new topic or a new conversation drops them. An instruction that held approved personal details is not repeated. What a hostile page can now do: steer a later follow-up's answer, not only its own. Why not give the answer to the home agent: it can read the owner's apps and start web tasks, so a planted line could send data out without any confirmation, and taint would block every later web task.
