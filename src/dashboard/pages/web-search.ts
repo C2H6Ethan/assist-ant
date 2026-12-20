@@ -9,7 +9,7 @@ export function webSearchPage(web: Overview["web"], chrome: Chrome): string {
       ? { label: "Status", state: "Off" }
       : web.enabled
         ? { label: "Status", state: "On", hint: "The browser passed its safety test." }
-        : { label: "Status", state: "Not working", hint: `${web.problems.join(" ") || "The browser did not answer."} It is also tested again every few hours.`, problem: true };
+        : { label: "Status", state: "Not working", hint: `${web.problems.join(" ") || "The browser did not answer."} It is also tested again every 15 minutes.`, problem: true };
   const toggle = web.configured
     ? postForm("/web-search", chrome.csrf, `<input type="hidden" name="on" value="${web.on ? "no" : "yes"}">`, { label: web.on ? "Turn off web search" : "Turn on web search", primary: !web.on })
     : "";

@@ -34,7 +34,9 @@ export function createWebHealth(options: { check: () => Promise<SelfTestResult>;
     status: () => state,
     refresh,
     async tick() {
-      if (state.checkedAt === undefined || now() - state.checkedAt >= (options.everyMs ?? 6 * 3_600_000)) await refresh();
+      // While it fails, try again soon: often the browser was only still starting.
+      const wait = state.enabled ? (options.everyMs ?? 6 * 3_600_000) : 15 * 60_000;
+      if (state.checkedAt === undefined || now() - state.checkedAt >= wait) await refresh();
     },
   };
 }

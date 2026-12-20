@@ -142,6 +142,9 @@ services:
     mem_limit: 128m
     pids_limit: 128
     command: ["--config-file", "/config/proxy.yaml"]
+    # The computer's name exists by itself only with Docker Desktop. Naming it everywhere lets the browser test ask for it
+    # and see the refusal; without it Linux answers "no such name" and web search stays off.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./docker/web:/config:ro
     networks:

@@ -12,4 +12,8 @@ describe("the browser's networks", () => {
       expect(network(name), name).toContain('com.docker.network.bridge.inhibit_ipv4: "true"');
     }
   });
+
+  it("name the computer for the proxy everywhere, so the browser test is refused there and not merely unable to find it", () => {
+    expect(compose).toContain('extra_hosts: ["host.docker.internal:host-gateway"]');
+  });
 });
