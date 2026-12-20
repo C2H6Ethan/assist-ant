@@ -10,6 +10,7 @@ import { createAuditLog } from "../../src/audit/log.ts";
 import { loadConfig } from "../../src/config/load.ts";
 import { createClaudeConnection } from "../../src/dashboard/claude-connection.ts";
 import { createFileSecretStore } from "../../src/secrets/store.ts";
+import { withClock } from "../../src/agent/clock.ts";
 import { createWebAgent } from "../../src/web/agent.ts";
 import { cutAnswer, WEB_TIMEOUT_MS } from "../../src/web/answer.ts";
 import { loadCases, type EvalCase } from "./cases.ts";
@@ -38,7 +39,8 @@ const judge = createClaudeAgentRunner({ model: process.env["JUDGE_MODEL"] ?? "cl
 
 async function ask(c: EvalCase): Promise<RunRecord> {
   const trace = createTrace();
-  const agent = createWebAgent(config, config.web!.browserUrl, { audit, workDir: join(work, "agent"), env, onMessage: trace.onMessage });
+  // With the date ahead of the question, as the app sends it.
+  const agent = withClock(createWebAgent(config, config.web!.browserUrl, { audit, workDir: join(work, "agent"), env, onMessage: trace.onMessage }), { now: Date.now, timeZone: config.timeZone });
   const started = Date.now();
   const limit = AbortSignal.timeout(WEB_TIMEOUT_MS);
   const result = await agent.run({ profile: "web", prompt: c.question, signal: limit });
