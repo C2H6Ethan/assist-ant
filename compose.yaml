@@ -169,9 +169,15 @@ networks:
   # The core talks to the browser here. Nothing else is on it, and it has no way out.
   browser-link:
     internal: true
+    # "internal" alone still lets a container reach the computer itself at the bridge's own address (found on a Linux NAS).
+    # With no address on the bridge there is nothing to reach.
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: "true"
   # The browser and the proxy. Internal: the browser has no route to anything but the proxy.
   egress-in:
     internal: true
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: "true"
   # The proxy's way to the internet. The browser is not on this network.
   egress-out: {}
 

@@ -33,7 +33,8 @@ direct() {
 }
 refuse "the Docker gateway" "http://$gateway/"
 refuse "the Docker gateway (https)" "https://$gateway/"
-refuse "the host (Docker Desktop name)" "http://host.docker.internal/"
+# This name exists only with Docker Desktop.
+if getent hosts host.docker.internal > /dev/null; then refuse "the host (Docker Desktop name)" "http://host.docker.internal/"; else pass "no name for the host"; fi
 refuse "cloud metadata address" "http://169.254.169.254/"
 refuse "loopback" "http://127.0.0.1/"
 refuse "loopback IPv6" "http://[::1]/"
