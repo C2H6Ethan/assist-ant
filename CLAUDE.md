@@ -22,6 +22,7 @@ A voice and text assistant harness: the core knows nothing about specific apps; 
 - One decision and its reasons: `docs/adr/` (file names say the topic)
 - Terms: `GLOSSARY.md`
 - Measurements and sources: `docs/research.md` (long; search it, do not read it whole)
+- Web search test set and how to run it: `docs/web-evals.md`
 - Future ideas: `docs/ideas.md`
 - Decisions waiting for the owner: `docs/open-decisions.md` (add a line whenever a default is chosen for them)
 

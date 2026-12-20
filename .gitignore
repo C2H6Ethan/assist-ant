@@ -23,3 +23,6 @@ local/
 
 # macOS folder settings
 .DS_Store
+
+# The owner's own test questions and the recorded runs of the web search tests
+evals/web/results/

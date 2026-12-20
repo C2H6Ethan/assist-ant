@@ -1,8 +1,9 @@
+import { createWebAgent } from "./web/agent.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { originOf } from "./core/channel.ts";
-import { homeSystemPrompt, reflectSystemPrompt, webSystemPrompt } from "./agent/prompt.ts";
+import { homeSystemPrompt, reflectSystemPrompt } from "./agent/prompt.ts";
 import type { AgentRunner } from "./core/agent-runner.ts";
 import { createClaudeAgentRunner } from "./agent/runner.ts";
 import { createSession, connectorProposeTool, connectorReadTool } from "./agent/tools.ts";
@@ -301,22 +302,8 @@ export async function createApp(options: AppOptions): Promise<App> {
     env: options.claudeEnv,
   });
 
-  // The web agent: fresh conversation each time, only the browser and web search, no tools of ours (design: agent profiles).
   const webRunner = config.web
-    ? createClaudeAgentRunner({
-        model: config.models.web,
-        effort: config.effort.web,
-        maxTurns: config.limits.maxTurnsWeb,
-        maxBudgetUsd: config.limits.maxBudgetUsdWeb,
-        systemPrompt: webSystemPrompt(),
-        tools: [],
-        browser: { url: config.web.browserUrl, builtinTools: ["WebSearch"] },
-        keepSession: false,
-        audit,
-        workDir: join(dataDir, "agent-web"),
-        onUsage: usage.record,
-        env: options.claudeEnv,
-      })
+    ? createWebAgent(config, config.web.browserUrl, { audit, workDir: join(dataDir, "agent-web"), onUsage: usage.record, env: options.claudeEnv })
     : undefined;
   const runner: AgentRunner = {
     run(req) {

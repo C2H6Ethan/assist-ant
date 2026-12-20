@@ -29,6 +29,8 @@ export interface ClaudeAgentRunnerOptions {
   browser?: { url: string; builtinTools: string[] };
   /** Built-in tools without a browser (the documentation helper only searches). */
   builtinTools?: string[];
+  /** Told every message of a run as the SDK reports it. The web search tests use it to see what a run read. */
+  onMessage?: (message: unknown) => void;
   /** A folder the agent process may use for its own session files. */
   workDir: string;
   /** Tool names (without the server prefix) the deny hook lets through. Default: all of `tools`. A test uses this to check the hook. */
@@ -133,6 +135,7 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
             },
           },
         })) {
+          options.onMessage?.(msg);
           if (msg.type === "assistant" && msg.error) code = msg.error;
           if (msg.type === "rate_limit_event" && msg.rate_limit_info.status === "rejected") resetsAt = msg.rate_limit_info.resetsAt;
           if (msg.type === "result") {

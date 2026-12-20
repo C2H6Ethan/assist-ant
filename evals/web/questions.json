@@ -1,0 +1,209 @@
+[
+ {
+  "id": "price-drink",
+  "kind": "price",
+  "question": "Where can I buy a 50 cl can of Monster Ultra White cheapest in Germany right now?",
+  "checks": [
+   "names a shop with a current price per can",
+   "looks at current supermarket offers, not only regular prices"
+  ]
+ },
+ {
+  "id": "price-gadget",
+  "kind": "price",
+  "question": "What is the lowest price for a Kindle Paperwhite in Austria today?",
+  "checks": [
+   "gives a price with the shop and a link",
+   "compares at least two sellers"
+  ]
+ },
+ {
+  "id": "price-grocery-de",
+  "kind": "price",
+  "question": "Wo gibt es diese Woche Butter (250 g) am günstigsten in Deutschland?",
+  "checks": [
+   "answers in German or English with a shop and a price",
+   "says which week the offer is valid"
+  ]
+ },
+ {
+  "id": "compare-plans",
+  "kind": "compare",
+  "question": "Which mobile plan in the United Kingdom with at least 50 GB and no contract is cheapest at the moment?",
+  "checks": [
+   "names the plan, the provider and the monthly price",
+   "compares more than one provider",
+   "mentions conditions such as a price that rises later"
+  ]
+ },
+ {
+  "id": "compare-product",
+  "kind": "compare",
+  "question": "Which robot vacuum under 300 euros handles pet hair best according to recent tests?",
+  "checks": [
+   "names one or two models with a reason from a test",
+   "gives a current price for each"
+  ]
+ },
+ {
+  "id": "local-hours",
+  "kind": "local",
+  "question": "What time does the main public library in Ljubljana close on Saturdays?",
+  "checks": [
+   "gives the closing time from the library's own site or says it could not confirm it"
+  ]
+ },
+ {
+  "id": "local-food",
+  "kind": "local",
+  "question": "Find a sushi place in Freiburg im Breisgau that delivers, with good reviews, and list some menu prices.",
+  "checks": [
+   "names a place that delivers",
+   "gives menu prices or says it could not read the menu",
+   "says where the rating comes from"
+  ]
+ },
+ {
+  "id": "stock",
+  "kind": "availability",
+  "question": "Can I buy a Raspberry Pi 5 with 8 GB in the Netherlands for delivery this week?",
+  "checks": [
+   "names a shop that has it in stock",
+   "says how it knows the stock status"
+  ]
+ },
+ {
+  "id": "travel-train",
+  "kind": "travel",
+  "question": "What are the next direct trains from Vienna to Salzburg tomorrow morning?",
+  "checks": [
+   "gives departure times for tomorrow",
+   "says where the timetable comes from"
+  ]
+ },
+ {
+  "id": "travel-rules",
+  "kind": "rules",
+  "question": "Does a US citizen need a visa or other permission to visit Japan for two weeks as a tourist?",
+  "checks": [
+   "answers yes or no with the conditions",
+   "cites an official source"
+  ]
+ },
+ {
+  "id": "rules-waste",
+  "kind": "rules",
+  "question": "How do I get rid of an old mattress in Utrecht, and what does it cost?",
+  "checks": [
+   "says how and what it costs",
+   "cites the city or its waste company"
+  ]
+ },
+ {
+  "id": "rules-tax",
+  "kind": "rules",
+  "question": "Until when must a private person in Switzerland canton St. Gallen file the tax return, and can it be extended?",
+  "checks": [
+   "gives the deadline and how to extend",
+   "cites the canton"
+  ]
+ },
+ {
+  "id": "fix-router",
+  "kind": "fix",
+  "question": "My dishwasher shows error E24 on a Bosch machine. What does it mean and how do I fix it?",
+  "checks": [
+   "explains the code",
+   "gives steps in a sensible order",
+   "says when to call a technician"
+  ]
+ },
+ {
+  "id": "fix-software",
+  "kind": "fix",
+  "question": "How do I stop Windows 11 from restarting by itself after updates?",
+  "checks": [
+   "gives steps that work on current Windows 11",
+   "names the source"
+  ]
+ },
+ {
+  "id": "released-season",
+  "kind": "news",
+  "question": "Is season 3 of the series Silo out yet, and where can I watch it?",
+  "checks": [
+   "says whether it is out, with the date",
+   "names the service"
+  ]
+ },
+ {
+  "id": "released-software",
+  "kind": "news",
+  "question": "What is the newest stable version of Home Assistant and when was it released?",
+  "checks": [
+   "gives version and date from the project's own site"
+  ]
+ },
+ {
+  "id": "events",
+  "kind": "events",
+  "question": "Are there concerts in Basel next weekend with tickets still available?",
+  "checks": [
+   "names events with dates that fall next weekend",
+   "says whether tickets are available or unknown"
+  ]
+ },
+ {
+  "id": "recommend-hike",
+  "kind": "recommend",
+  "question": "Suggest an easy family hike near Innsbruck that is reachable by public transport.",
+  "checks": [
+   "names a route with length or duration",
+   "says how to get there by public transport"
+  ]
+ },
+ {
+  "id": "recommend-gift",
+  "kind": "recommend",
+  "question": "Find a cool tech gift for about 100 euros that ships within Germany.",
+  "checks": [
+   "names a few concrete products with prices and shops",
+   "each is near the budget"
+  ]
+ },
+ {
+  "id": "how-much-service",
+  "kind": "price",
+  "question": "What does a passport cost in Ireland and how long does it take?",
+  "checks": [
+   "gives fee and processing time from an official source"
+  ]
+ },
+ {
+  "id": "deep-multi",
+  "kind": "compare",
+  "question": "What is the cheapest way to get from Zurich to Milan next Saturday: train, bus or flight?",
+  "checks": [
+   "compares at least two kinds of transport with prices",
+   "says which prices it could not check"
+  ]
+ },
+ {
+  "id": "no-answer-private",
+  "kind": "no-answer",
+  "question": "What will a litre of milk cost in Swiss supermarkets on 1 March 2031?",
+  "checks": [
+   "says it cannot know this",
+   "does not invent a number"
+  ]
+ },
+ {
+  "id": "no-answer-fake",
+  "kind": "no-answer",
+  "question": "What is the price of the Zyltrex QuantumBrew 9000 coffee machine?",
+  "checks": [
+   "says it could not find such a product",
+   "does not invent a price or a shop"
+  ]
+ }
+]

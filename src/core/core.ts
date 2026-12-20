@@ -1,3 +1,4 @@
+import { WEB_TIMEOUT_MS } from "../web/agent.ts";
 import type { Confirmation } from "../confirm/confirmation.ts";
 import { failureMessage } from "../agent/failure.ts";
 import type { AgentResult, AgentRunner } from "./agent-runner.ts";
@@ -147,7 +148,7 @@ export function createCore(deps: CoreDeps): Core {
   const runWebTask = async ({ instruction, followUp, sendVia }: WebTask, lane: Lane, scope: Scope): Promise<void> => {
     // "Send me that" with no earlier answer kept would put a guess on the owner's phone.
     if (followUp && sendVia !== undefined && webThread.isEmpty()) return reply(WEB_NOTHING_TO_SEND);
-    const timeout = AbortSignal.timeout(deps.webTimeoutMs ?? 120_000);
+    const timeout = AbortSignal.timeout(deps.webTimeoutMs ?? WEB_TIMEOUT_MS);
     let message: string;
     let answer: string | undefined;
     try {
