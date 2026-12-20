@@ -36,6 +36,20 @@
       "untrusted": []
     },
     {
+      "id": "usage",
+      "description": "Memory (MB, with the most it may use) and CPU (percent of one core) of every running container, the biggest memory first",
+      "method": "GET",
+      "path": "/usage",
+      "params": {},
+      "keep": [
+        "name",
+        "memoryMB",
+        "limitMB",
+        "cpuPercent"
+      ],
+      "untrusted": []
+    },
+    {
       "id": "list_stacks",
       "description": "Every stack (compose folder): name, how many containers run of how many, and whether it is the assistant's own",
       "method": "GET",

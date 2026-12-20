@@ -18,6 +18,37 @@ export interface ContainerInfo {
 
 export interface DockerClient {
   listContainers(): Promise<ContainerInfo[]>;
+  /** What a running container uses. Undefined when Docker reports nothing for it. */
+  usage(id: string): Promise<ContainerUsage | undefined>;
+}
+
+/** What one running container uses right now. */
+export interface ContainerUsage {
+  memoryMB: number;
+  limitMB: number;
+  /** 100 is one whole core. */
+  cpuPercent: number;
+}
+
+const cpuSchema = z.object({ cpu_usage: z.object({ total_usage: z.number() }).optional(), system_cpu_usage: z.number().optional(), online_cpus: z.number().optional() });
+const statsSchema = z.object({
+  memory_stats: z.object({ usage: z.number().optional(), limit: z.number().optional(), stats: z.record(z.string(), z.number()).optional() }),
+  cpu_stats: cpuSchema,
+  precpu_stats: cpuSchema,
+});
+
+/** Docker's counters as the numbers `docker stats` shows. Undefined when the kernel reports none. */
+export function usageOf(input: unknown): ContainerUsage | undefined {
+  const parsed = statsSchema.safeParse(input);
+  if (!parsed.success) return undefined;
+  const { memory_stats: memory, cpu_stats: now, precpu_stats: before } = parsed.data;
+  if (memory.usage === undefined || memory.limit === undefined) return undefined;
+  const mb = (bytes: number): number => Math.round(bytes / 1048576);
+  const spent = (now.cpu_usage?.total_usage ?? 0) - (before.cpu_usage?.total_usage ?? 0);
+  const passed = (now.system_cpu_usage ?? 0) - (before.system_cpu_usage ?? 0);
+  const cpu = passed > 0 && spent > 0 ? (spent / passed) * (now.online_cpus ?? 1) * 100 : 0;
+  // The file cache the kernel can drop at once is not counted as used.
+  return { memoryMB: mb(memory.usage - (memory.stats?.["inactive_file"] ?? memory.stats?.["cache"] ?? 0)), limitMB: mb(memory.limit), cpuPercent: Math.round(cpu * 10) / 10 };
 }
 
 export interface DockerSocketClient extends DockerClient {
@@ -40,7 +71,7 @@ const listSchema = z.array(
 );
 const inspectSchema = z.object({ Config: z.object({ Labels: z.record(z.string(), z.string()).nullish() }) });
 
-/** Talks to the Docker Engine API over its unix socket. Only two read-only calls are made. */
+/** Talks to the Docker Engine API over its unix socket. Only three read-only calls are made. */
 export function createDockerClient(socketPath: string): DockerSocketClient {
   const getJson = (path: string): Promise<unknown> =>
     new Promise((resolve, reject) => {
@@ -79,6 +110,10 @@ export function createDockerClient(socketPath: string): DockerSocketClient {
           ...(service ? { service } : {}),
         };
       });
+    },
+    async usage(id) {
+      if (!isSafeName(id, 128)) throw new Error("not a container reference");
+      return usageOf(await getJson(`/containers/${id}/stats?stream=false`));
     },
     async projectOf(idOrName) {
       if (!isSafeName(idOrName, 128)) throw new Error("not a container reference");

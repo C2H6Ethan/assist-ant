@@ -99,6 +99,12 @@ export function createRunnerServer(deps: RunnerDeps): Server {
       if (req.method === "POST") return await act(res, path);
       if (req.method !== "GET") return send(res, 405, { error: "method not allowed" });
       if (path === "/containers") return send(res, 200, (await deps.docker.listContainers()).map((c) => containerView(c, deps.ownProject)));
+      if (path === "/usage") {
+        const running = (await deps.docker.listContainers()).filter((c) => c.state === "running");
+        // Docker takes about a second for each, so they are asked at the same time. One that fails is left out.
+        const used = await Promise.all(running.map(async (c) => ({ name: c.name, ...(await deps.docker.usage(c.id).catch(() => undefined)) })));
+        return send(res, 200, used.filter((u) => u.memoryMB !== undefined).sort((a, b) => b.memoryMB! - a.memoryMB!));
+      }
       if (path === "/stacks") return send(res, 200, listStacks(deps.stacksDir, await deps.docker.listContainers(), deps.ownProject));
       return send(res, 404, { error: "not found" });
     } catch {

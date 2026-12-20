@@ -1,3 +1,4 @@
+import { usageOf } from "../../src/runner/docker-client.ts";
 import { healthOf } from "../../src/runner/server.ts";
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,7 +33,10 @@ beforeEach(async () => {
   writeFileSync(join(stacksDir, "a-file.txt"), "not a stack");
   mkdirSync(join(stacksDir, "bad name!"));
   writeFileSync(join(stacksDir, "bad name!", "compose.yaml"), "services: {}");
-  const docker: DockerClient = { listContainers: async () => containers };
+  const docker: DockerClient = {
+    listContainers: async () => containers,
+    usage: async (id) => (id === "c4000000000" ? undefined : { memoryMB: id === "c1000000000" ? 100 : 300, limitMB: 7686, cpuPercent: 1.5 }),
+  };
   server = createRunnerServer({ secret: SECRET, docker, stacksDir, ownProject: "assistant" });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -101,7 +105,7 @@ describe("everything else", () => {
   it("reports a Docker failure without its text", async () => {
     const broken = createRunnerServer({
       secret: SECRET,
-      docker: { listContainers: async () => { throw new Error("connect ECONNREFUSED /var/run/docker.sock token=abc"); } },
+      docker: { usage: async () => undefined, listContainers: async () => { throw new Error("connect ECONNREFUSED /var/run/docker.sock token=abc"); } },
       stacksDir,
       ownProject: "assistant",
     });
@@ -116,5 +120,28 @@ describe("everything else", () => {
 describe("container health", () => {
   it("is one plain word, so it can be compared", () => {
     expect(["Up 3 days (healthy)", "Up 9 seconds (health: starting)", "Up 1 hour (unhealthy)", "Up 5 minutes"].map(healthOf)).toEqual(["healthy", "starting", "unhealthy", "none"]);
+  });
+});
+
+describe("GET /usage", () => {
+  it("says what each running container uses, the biggest first, and leaves out the stopped and the unknown", async () => {
+    const { status, body } = await get("/usage");
+    expect(status).toBe(200);
+    expect(body).toEqual([
+      { name: "assist-ant", memoryMB: 300, limitMB: 7686, cpuPercent: 1.5 },
+      { name: "sonarr", memoryMB: 100, limitMB: 7686, cpuPercent: 1.5 },
+    ]);
+  });
+});
+
+describe("Docker's own numbers", () => {
+  it("become memory without the file cache, and CPU as a share of one core, like `docker stats`", () => {
+    const stats = {
+      memory_stats: { usage: 300 * 1048576, limit: 1000 * 1048576, stats: { inactive_file: 100 * 1048576 } },
+      cpu_stats: { cpu_usage: { total_usage: 3000 }, system_cpu_usage: 20000, online_cpus: 4 },
+      precpu_stats: { cpu_usage: { total_usage: 1000 }, system_cpu_usage: 10000 },
+    };
+    expect(usageOf(stats)).toEqual({ memoryMB: 200, limitMB: 1000, cpuPercent: 80 });
+    expect(usageOf({ memory_stats: {}, cpu_stats: {}, precpu_stats: {} })).toBeUndefined();
   });
 });

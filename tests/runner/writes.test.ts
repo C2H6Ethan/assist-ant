@@ -51,7 +51,7 @@ beforeEach(async () => {
     mkdirSync(join(stacksDir, name));
     writeFileSync(join(stacksDir, name, "compose.yaml"), "services: {}");
   }
-  server = createRunnerServer({ secret: SECRET, docker: { listContainers: async () => containers }, stacksDir, ownProject: "assistant", executor });
+  server = createRunnerServer({ secret: SECRET, docker: { usage: async () => undefined, listContainers: async () => containers }, stacksDir, ownProject: "assistant", executor });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
