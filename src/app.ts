@@ -412,9 +412,9 @@ export async function createApp(options: AppOptions): Promise<App> {
   const watchRunner = createWatchRunner({
     store: watches,
     now: Date.now,
-    read: (call) => engine.read(call),
+    read: (call) => engine.read({ ...call, whole: true }),
     ...(webRunner ? { web: { ready: () => webHealth.status().enabled && core.isIdle(), value: createWebValue(webRunner, () => (webCheck = new AbortController()).signal) } } : {}),
-    notify: createAlerter({ ways, keep: (text) => talk.receive({ kind: "status", text }), isKept: (text) => talk.messages().some((m) => m.text === text) }),
+    notify: createAlerter({ ways, keep: (text) => talk.receive({ kind: "status", text }), isKept: (text) => talk.messages().at(-1)?.text === text }),
     maxReadsPerDay: MAX_WATCH_READS_PER_DAY,
   });
   const digestSender = createDigestSender({

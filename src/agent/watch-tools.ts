@@ -83,7 +83,7 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
       const refused = recordOrRefuse(audit, { kind: "tool_call", tool: "watch_create", connector: watch.target.connector, op: watch.target.op }, "The audit log cannot be written, so nothing was done.");
       if (refused) return refused;
       // One real read now proves the operation, the parameters and the path work, before the owner is asked.
-      const first = await engine.read(watch.target);
+      const first = await engine.read({ ...watch.target, whole: true });
       if (!first.ok) return refuse(`That read did not work: ${first.error}`);
       if (first.tainted) session.tainted = true;
       const current = extractPath(first.data, watch.path);

@@ -111,7 +111,7 @@ a.brand:hover { text-decoration: none; }
 
 @media (min-width: 900px) {
   .app { display: grid; grid-template-columns: 240px minmax(0, 1fr); }
-  .topbar { display: none; }
+  .topbar, .menu-toggle { display: none; }
   .side {
     display: block; grid-column: 1; grid-row: 1;
     border-bottom: 0; border-right: 1px solid var(--line);

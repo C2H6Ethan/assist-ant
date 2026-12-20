@@ -11,6 +11,8 @@ export interface ReadCall {
   connector: string;
   op: string;
   params: Record<string, unknown>;
+  /** For code that looks up one value, such as a watch: the answer is not cut to the size a model is given. */
+  whole?: boolean;
 }
 export type ReadResult =
   | { ok: true; data: unknown; tainted: boolean; evidence: string }
@@ -107,7 +109,7 @@ export function createConnectorEngine(deps: ConnectorEngineDeps): ConnectorEngin
     }
 
     const text = JSON.stringify(clean);
-    const data = Buffer.byteLength(text) > RESULT_LIMIT_BYTES ? capResult(text, RESULT_LIMIT_BYTES) : clean;
+    const data = !call.whole && Buffer.byteLength(text) > RESULT_LIMIT_BYTES ? capResult(text, RESULT_LIMIT_BYTES) : clean;
     evidenceCounter += 1;
     return { ok: true, data, tainted, evidence: `r${evidenceCounter}` };
   };

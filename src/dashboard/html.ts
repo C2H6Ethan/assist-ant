@@ -71,7 +71,7 @@ export function appPage(title: string, current: string, chrome: Chrome, inner: s
   return shell(
     title,
     `<div class="app">
-<input type="checkbox" id="menu" class="menu-toggle">
+<input type="checkbox" id="menu" class="menu-toggle" aria-label="Menu">
 <header class="topbar"><a class="brand" href="/">${MARK}AssistAnt</a><label for="menu" class="menu-btn">Menu</label></header>
 <nav class="side" aria-label="Dashboard">
 <a class="brand" href="/">${MARK}AssistAnt</a>
