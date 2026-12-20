@@ -10,8 +10,11 @@ const SUBJECT = new Set(["owner", "user"]);
  * which stops a model that was steered by pasted text from saving its own idea next to an innocent quote.
  */
 export function textFollowsQuote(text: string, quote: string): boolean {
-  const words = contentWords(text).filter((w) => !SUBJECT.has(w));
-  if (words.length === 0) return true;
+  const all = contentWords(text);
+  if (all.length === 0) return true;
+  // A text whose only long word is its subject has nothing left to compare, so it is refused.
+  const words = all.filter((w) => !SUBJECT.has(w));
+  if (words.length === 0) return false;
   const stems = new Set(contentWords(quote).map((w) => w.slice(0, 4)));
   const matching = words.filter((w) => stems.has(w.slice(0, 4))).length;
   return matching / words.length >= 0.7;

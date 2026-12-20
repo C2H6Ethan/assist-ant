@@ -163,9 +163,6 @@ export async function createApp(options: AppOptions): Promise<App> {
     path: join(dataDir, "web-search.json"),
     configured: config.web !== undefined,
     check: () => (config.web ? selfTestBrowser({ browserUrl: config.web.browserUrl, canary: WEB_CANARY, mustFail: [...WEB_MUST_FAIL, ...(config.web.lanTargets ?? []).map((a) => `http://${a}/`)] }) : Promise.resolve({ ok: false, problems: ["No browser is set up."] })),
-    onChange: () => {
-      prompt = buildPrompt(); // the home agent hears about web tasks only while they work
-    },
   });
   const autoBackupSwitch = createAutoBackupSwitch(join(dataDir, "auto-backup.json"));
   const strict = createStrictMode(join(dataDir, "settings.json"));
@@ -186,7 +183,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       audit.record({ kind: "action", op: action.kind, outcome: how, detail: actionDetail(action) });
       forgetUnusedKey(action, { store: installStore, secrets });
     },
-    executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches: { ...watches, add: (watch) => checkSoon(watches.add(watch)) }, webTasks, backups, strict, installs: { store: installStore, drafts, onChange: () => void (prompt = buildPrompt()) } }), audit),
+    executor: auditedExecutor(createExecutor({ connectors: createConnectorWriter(connectorDeps), facts, undoLast, watches: { ...watches, add: (watch) => checkSoon(watches.add(watch)) }, webTasks, backups, strict, installs: { store: installStore, drafts } }), audit),
   });
   confirmation.setStrictMode(strict.isOn());
   strict.onChange((on) => confirmation.setStrictMode(on));
@@ -214,10 +211,12 @@ export async function createApp(options: AppOptions): Promise<App> {
     perDay: MAX_MESSAGES_PER_DAY,
     audit,
   });
-  // The prompt, with the facts, is fixed for a whole conversation and rebuilt on /new, so the cached start of every request stays the same (ADR 0009).
+  // What it remembers is read once for a conversation (ADR 0009). What it can use is read for every request, so a connector
+  // or web search that changed is there at once. Unchanged, the text is the same, so it stays cached.
+  const readNotes = () => ({ facts: facts.renderForPrompt(), skills: skills.renderIndex() });
+  let notes = readNotes();
   const readyConnectors = () => installStore.catalogue().filter((c) => !c.draft && !installStore.records().some((r) => r.id === c.id && r.enabled));
-  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled, ways: wayNames(ways), ready: readyConnectors().map((c) => `${c.name}: ${c.summary}`) });
-  let prompt = buildPrompt();
+  const homePrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), ...notes, web: webHealth.status().enabled, ways: wayNames(ways), ready: readyConnectors().map((c) => `${c.name}: ${c.summary}`) });
   // Models with no tools at all, so a planted line has nothing to act with: they write and check connector tips and check facts.
   const asker = (systemPrompt: string) => {
     const runner = createClaudeAgentRunner({
@@ -246,7 +245,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     effort: config.effort.home,
     maxTurns: config.limits.maxTurnsHome,
     maxBudgetUsd: config.limits.maxBudgetUsdPerRequest,
-    systemPrompt: () => prompt,
+    systemPrompt: homePrompt,
     tools: [
       connectorReadTool({ engine, session, audit, dayLog, repairable: (id) => installOf(id)?.showRequest === true, notes: connectorNotes }),
       createShowConnectorTool({ drafts }),
@@ -280,7 +279,6 @@ export async function createApp(options: AppOptions): Promise<App> {
             const install = installOf(id);
             return install ? failures(install) : [];
           },
-          onChange: () => void (prompt = buildPrompt()),
           proposer,
           origin: () => context,
         },
@@ -363,7 +361,7 @@ export async function createApp(options: AppOptions): Promise<App> {
       session.evidence.clear();
       session.skillChanges = 0;
       session.notices.length = 0;
-      prompt = buildPrompt();
+      notes = readNotes();
     },
     takeNotices: () => session.notices.splice(0),
     takeSteps: () => session.steps.take(),

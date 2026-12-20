@@ -18,16 +18,15 @@ export interface WebSearch {
 }
 
 /** Web search: built in, on unless the owner turned it off, and only ever while the browser's safety test passes. */
-export function createWebSearch(options: { path: string; configured: boolean; check: () => Promise<SelfTestResult>; onChange: () => void; now?: () => number }): WebSearch {
+export function createWebSearch(options: { path: string; configured: boolean; check: () => Promise<SelfTestResult>; now?: () => number }): WebSearch {
   let on = readField(options.path, "on", isBoolean) ?? true;
-  const health = createWebHealth({ check: options.check, onChange: options.onChange, ...(options.now ? { now: options.now } : {}) });
+  const health = createWebHealth({ check: options.check, ...(options.now ? { now: options.now } : {}) });
   return {
     status: () => ({ ...health.status(), configured: options.configured, on, ...(on ? {} : { enabled: false, problems: [] }) }),
     async set(next) {
       writeAtomic(options.path, JSON.stringify({ on: next }));
       on = next;
       if (on && options.configured) await health.refresh();
-      options.onChange();
     },
     async tick() {
       if (on && options.configured) await health.tick();

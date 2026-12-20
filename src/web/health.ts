@@ -16,7 +16,7 @@ export interface WebHealth {
 }
 
 /** Web tasks are on only while the latest browser self-test passed. Until the first test they are off. */
-export function createWebHealth(options: { check: () => Promise<SelfTestResult>; now?: () => number; everyMs?: number; onChange?: (status: WebStatus) => void }): WebHealth {
+export function createWebHealth(options: { check: () => Promise<SelfTestResult>; now?: () => number; everyMs?: number }): WebHealth {
   const now = options.now ?? Date.now;
   let state: WebStatus = { enabled: false, problems: ["The browser has not been checked yet."] };
   const refresh = async (): Promise<void> => {
@@ -26,9 +26,7 @@ export function createWebHealth(options: { check: () => Promise<SelfTestResult>;
     } catch {
       result = { ok: false, problems: ["The browser test could not run."] };
     }
-    const before = state.enabled;
     state = { enabled: result.ok, problems: result.problems, checkedAt: now() };
-    if (before !== state.enabled) options.onChange?.(state);
   };
   return {
     status: () => state,

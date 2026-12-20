@@ -38,12 +38,4 @@ describe("web health", () => {
     await health.tick();
     expect(runs).toBe(2);
   });
-
-  it("tells the listener when the state changes, and only then", async () => {
-    const changes: boolean[] = [];
-    const health = createWebHealth({ check: async () => ({ ok: true, problems: [] }), onChange: (s) => changes.push(s.enabled) });
-    await health.refresh();
-    await health.refresh();
-    expect(changes).toEqual([true]);
-  });
 });

@@ -29,8 +29,6 @@ export interface DraftToolDeps {
     /** Tries the look-ups with the saved key; returns what failed. */
     tryOut: (id: string) => Promise<string[]>;
     proposer: Proposer;
-    /** The list of operations changed. */
-    onChange?: () => void;
     origin: () => Where;
   };
 }
@@ -103,7 +101,6 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
       if (waiting.ok) session.steps.add(REVIEW_STEP);
       return waiting.ok ? ok("This needs the owner's approval on the Needs your OK page of the Dashboard. Say so, then stop.") : refuse(waiting.error);
     }
-    how.onChange?.();
     await keep(result.id, tips);
     session.notices.push(`I repaired how I look things up in ${name}.`);
     const failed = await how.tryOut(result.id);

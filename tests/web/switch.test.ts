@@ -8,9 +8,8 @@ import { createWebSearch } from "../../src/web/search.ts";
 const file = () => join(mkdtempSync(join(tmpdir(), "web-")), "web.json");
 const rig = (path = file(), configured = true) => {
   let checks = 0;
-  let changes = 0;
-  const web = createWebSearch({ path, configured, check: async () => (checks++, { ok: true, problems: [] }), onChange: () => void changes++ });
-  return { web, checks: () => checks, changes: () => changes, path };
+  const web = createWebSearch({ path, configured, check: async () => (checks++, { ok: true, problems: [] }) });
+  return { web, checks: () => checks, path };
 };
 
 describe("web search", () => {
@@ -26,7 +25,6 @@ describe("web search", () => {
     await first.web.tick();
     await first.web.set(false);
     expect(first.web.status()).toMatchObject({ on: false, enabled: false });
-    expect(first.changes()).toBe(2);
     const again = rig(first.path);
     await again.web.tick();
     expect(again.checks()).toBe(0);

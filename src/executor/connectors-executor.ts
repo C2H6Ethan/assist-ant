@@ -16,12 +16,11 @@ function readParams(action: PendingAction): { id: string; baseUrl: string; netwo
 }
 
 /** Runs a confirmed turn-on, address change or new version of a connector. Only the confirmation machinery calls this. */
-export function createConnectorsExecutor(parts: { store: Pick<InstallStore, "add" | "update">; drafts: Pick<Drafts, "replace">; onChange: () => void }): Executor {
+export function createConnectorsExecutor(parts: { store: Pick<InstallStore, "add" | "update">; drafts: Pick<Drafts, "replace"> }): Executor {
   return {
     async run(action) {
       if (action.kind === NEW_VERSION_KIND) {
         if (action.tier !== 3 || !parts.drafts.replace(action.params["manifest"], String(action.params["base"]))) return FAILED;
-        parts.onChange();
         return { ok: true, message: `Done: ${action.summary}.` };
       }
       if (!startedOnDashboard(action)) return FAILED;
@@ -32,7 +31,6 @@ export function createConnectorsExecutor(parts: { store: Pick<InstallStore, "add
       else if (action.kind === CHANGE_ADDRESS_KIND) done = parts.store.update(params.id, { baseUrl: params.baseUrl, network: params.network, allowedAddresses: params.allowedAddresses });
       else return FAILED;
       if (!done.ok) return FAILED;
-      parts.onChange();
       return { ok: true, message: `Done: ${action.summary}.` };
     },
   };
