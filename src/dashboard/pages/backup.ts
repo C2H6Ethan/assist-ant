@@ -38,7 +38,7 @@ export function backupPage(view: BackupView, chrome: Chrome): string {
     ? `<div class="group">\n${backups
         .map(
           (b) =>
-            `<div class="row"><span class="k">${esc(dayText(b.at, timeZone))}</span><span class="v"><span>${esc(sizeLabel(b.bytes))}</span><span class="hint">${esc(b.name)}${b.auto ? " · Made automatically" : ""}</span></span><span class="a"><a href="/backup/download?name=${encodeURIComponent(b.name)}">Download</a> <a href="/backup/restore?name=${encodeURIComponent(b.name)}">Restore</a></span></div>`,
+            `<div class="row"><span class="k">${esc(dayText(b.at, timeZone))}</span><span class="v"><span>${esc(sizeLabel(b.bytes))}</span>${b.auto ? `<span class="hint">Made automatically</span>` : ""}</span><span class="a"><a href="/backup/download?name=${encodeURIComponent(b.name)}">Download</a> <a href="/backup/restore?name=${encodeURIComponent(b.name)}">Restore</a></span></div>`,
         )
         .join("\n")}\n</div>`
     : "";

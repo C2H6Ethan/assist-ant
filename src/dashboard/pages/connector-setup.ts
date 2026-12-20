@@ -66,8 +66,7 @@ function helperPage(entry: CatalogueEntry, helper: NonNullable<CatalogueEntry["m
     `${back}
 ${pageHead(`Set up ${entry.name}`, ready ? "The helper is installed. There is nothing to type." : helper.explain)}
 ${problem}
-${body}
-<p class="after"><a href="/connectors/add">Cancel</a></p>`,
+${body}`,
   );
 }
 

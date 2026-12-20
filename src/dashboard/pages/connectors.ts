@@ -34,7 +34,7 @@ export function addConnectorPage(catalogue: CatalogueEntry[], added: Set<string>
     .map((c) =>
       added.has(c.id)
         ? rowHtml({ label: c.name, state: "Already added", hint: c.summary, href: `/connectors/detail?app=${encodeURIComponent(c.id)}` })
-        : `<a class="row" href="/connectors/setup?app=${encodeURIComponent(c.id)}"><span class="k">${esc(c.name)}</span><span class="v"><span class="hint">${c.draft ? "Written by AssistAnt, not yet checked. " : ""}${esc(c.summary)}</span></span></a>`,
+        : `<a class="row" href="/connectors/setup?app=${encodeURIComponent(c.id)}"><span class="k">${esc(c.name)}</span><span class="v">${c.draft ? `<span class="s-warn">Not yet checked</span>` : ""}<span class="hint">${c.draft ? "Written by AssistAnt. " : ""}${esc(c.summary)}</span></span></a>`,
     )
     .join("\n");
   return appPage(
@@ -42,7 +42,7 @@ export function addConnectorPage(catalogue: CatalogueEntry[], added: Set<string>
     "/connectors",
     chrome,
     `<a class="back" href="/connectors">Connectors</a>
-${pageHead("Add a connector", "Pick the app. Next you enter its address and, for most apps, its key.")}
+${pageHead("Add a connector", "Pick the app. The next page says what it needs.")}
 <div class="group">\n${rows}\n</div>`,
   );
 }
