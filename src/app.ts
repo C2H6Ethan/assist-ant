@@ -36,6 +36,7 @@ import { createConnectorNotes, type ConnectorNotes } from "./connectors/notes.ts
 import { createNightlyJob } from "./reflect/nightly.ts";
 import { createReflection } from "./reflect/reflection.ts";
 import { createWatchTools } from "./agent/watch-tools.ts";
+import { createSetupButtonTool } from "./agent/setup-button-tool.ts";
 import { createWayTools, wayNames } from "./agent/way-tools.ts";
 import { createAlerter } from "./notify/alerter.ts";
 import { createWays } from "./notify/ways.ts";
@@ -205,7 +206,8 @@ export async function createApp(options: AppOptions): Promise<App> {
     audit,
   });
   // The prompt, with the facts, is fixed for a whole conversation and rebuilt on /new, so the cached start of every request stays the same (ADR 0009).
-  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled, ways: wayNames(ways), ready: installStore.catalogue().filter((c) => !c.draft && !installStore.records().some((r) => r.id === c.id && r.enabled)).map((c) => `${c.name}: ${c.summary}`) });
+  const readyConnectors = () => installStore.catalogue().filter((c) => !c.draft && !installStore.records().some((r) => r.id === c.id && r.enabled));
+  const buildPrompt = () => homeSystemPrompt({ operationIndex: engine.index(), writeIndex: engine.writeIndex(), facts: facts.renderForPrompt(), skills: skills.renderIndex(), web: webHealth.status().enabled, ways: wayNames(ways), ready: readyConnectors().map((c) => `${c.name}: ${c.summary}`) });
   let prompt = buildPrompt();
   // Models with no tools at all, so a planted line has nothing to act with: they write and check connector tips and check facts.
   const asker = (systemPrompt: string) => {
@@ -276,6 +278,7 @@ export async function createApp(options: AppOptions): Promise<App> {
         // Example values the model picked are not sent anywhere unseen if they hold something personal.
         tryOut: async (manifest, baseUrl) => (holdsPersonalData(JSON.stringify(manifest.reads.map((r) => r.example ?? {})), facts) ? [] : failures({ manifest, baseUrl, network: "internet" })),
       }),
+      createSetupButtonTool({ session, ready: readyConnectors }),
       connectorProposeTool({ engine, session, audit, proposer, origin: () => context }),
       ...createMemoryTools({ store: facts, session, audit, proposer, origin: () => context, undoLast, check: checkFact }),
       ...createWayTools({ ways, session, audit, repairable: (id) => drafts.list().some((d) => d.manifest.id === id) }),
