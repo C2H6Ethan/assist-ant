@@ -3,8 +3,9 @@ import { appPage, esc, type Chrome } from "../html.ts";
 import { pageHead, rowHtml, type Row } from "./layout.ts";
 
 /** The list of apps that are added, and the way to add another. */
-export function connectorsPage(rows: InstallRow[], summaries: Map<string, string>, canAddMore: boolean, chrome: Chrome): string {
-  const list = rows.length
+export function connectorsPage(rows: InstallRow[], summaries: Map<string, string>, canAddMore: boolean, chrome: Chrome, drafts: CatalogueEntry[] = []): string {
+  const waiting = drafts.map((d) => rowHtml({ label: d.name, state: "Not set up", hint: d.summary, href: `/connectors/setup?app=${encodeURIComponent(d.id)}` }));
+  const list = rows.length + waiting.length
     ? `<div class="group">\n${rows
         .map((r): string =>
           rowHtml({
@@ -14,6 +15,7 @@ export function connectorsPage(rows: InstallRow[], summaries: Map<string, string
             href: `/connectors/detail?app=${encodeURIComponent(r.id)}`,
           } satisfies Row),
         )
+        .concat(waiting)
         .join("\n")}\n</div>`
     : `<div class="group"><div class="row"><span class="k">No connectors yet</span><span class="v"><span class="hint">A connector lets AssistAnt use an app you run, for example Sonarr to add shows.</span></span></div></div>`;
   return appPage(
@@ -31,7 +33,7 @@ export function addConnectorPage(catalogue: CatalogueEntry[], added: Set<string>
   const rows = catalogue
     .map((c) =>
       added.has(c.id)
-        ? rowHtml({ label: c.name, state: "Already added", hint: c.summary })
+        ? rowHtml({ label: c.name, state: "Already added", hint: c.summary, href: `/connectors/detail?app=${encodeURIComponent(c.id)}` })
         : `<a class="row" href="/connectors/setup?app=${encodeURIComponent(c.id)}"><span class="k">${esc(c.name)}</span><span class="v"><span class="hint">${c.draft ? "Written by AssistAnt, not yet checked. " : ""}${esc(c.summary)}</span></span></a>`,
     )
     .join("\n");

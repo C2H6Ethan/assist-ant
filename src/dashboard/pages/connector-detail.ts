@@ -4,7 +4,7 @@ import type { CatalogueEntry, InstallRow } from "../../connectors/install-store.
 import { appPage, esc, field, postForm, type Chrome } from "../html.ts";
 import { notice, pageHead, rowList, section, type Row } from "./layout.ts";
 
-const RESULT_TEXT: Record<string, string> = { key_saved: "Key saved. The app is working again.", on: "It is on. Ask AssistAnt to use it.", address_changed: "Address changed." };
+const RESULT_TEXT: Record<string, string> = { key_saved: "Key saved. The app is working again.", on: "It is on. Ask AssistAnt to use it.", off: "It is off.", address_changed: "Address changed." };
 const link = (path: string, entry: CatalogueEntry): string => `${path}?app=${encodeURIComponent(entry.id)}`;
 const back = (entry: CatalogueEntry): string => `<a class="back" href="/connectors/detail?app=${encodeURIComponent(entry.id)}">${esc(entry.name)}</a>`;
 const hidden = (entry: CatalogueEntry): string => `<input type="hidden" name="app" value="${esc(entry.id)}">`;
@@ -12,7 +12,7 @@ const hidden = (entry: CatalogueEntry): string => `<input type="hidden" name="ap
 function statusRow(row: InstallRow, status: CheckResult | undefined, name: string): Row {
   if (!row.enabled) return { label: "Status", state: "Off", hint: "Not in use. What you entered stays saved." };
   if (!status) return { label: "Status", state: "On" };
-  if (status.ok) return { label: "Status", state: "Working", hint: "Checked just now." };
+  if (status.ok) return { label: "Status", state: "On", hint: "Working. Checked just now." };
   switch (status.reason) {
     case "key_refused":
       return { label: "Status", state: "Key refused", hint: `${name} stopped accepting the saved key, usually because it was changed in ${name}. Until you enter the new one, AssistAnt can’t use ${name}.`, problem: true };
@@ -46,12 +46,12 @@ export function connectorDetailPage(entry: CatalogueEntry, row: InstallRow, stat
     : `<div class="decide">
 ${
   row.enabled
-    ? `<a class="btn" href="${esc(link("/connectors/address", entry))}">Change address</a>
-${entry.manifest.auth.type === "none" ? "" : `<a class="btn" href="${esc(link("/connectors/key", entry))}">${keySaved ? "Replace key" : "Enter key"}</a>`}
-<a class="btn" href="${esc(link("/connectors/turn-off", entry))}">Turn off</a>`
+    ? `<a class="btn" href="${esc(link("/connectors/turn-off", entry))}">Turn off</a>
+<a class="btn" href="${esc(link("/connectors/address", entry))}">Change address</a>
+${entry.manifest.auth.type === "none" ? "" : `<a class="btn" href="${esc(link("/connectors/key", entry))}">${keySaved ? "Replace key" : "Enter key"}</a>`}`
     : offActions(entry, row, chrome.csrf)
 }
-<a class="btn" href="${esc(link("/connectors/remove", entry))}">Remove</a>
+<a class="btn btn-danger" href="${esc(link("/connectors/remove", entry))}">Remove</a>
 </div>`;
   return appPage(
     entry.name,
@@ -63,7 +63,7 @@ ${done}
 ${rowList(rows)}
 ${actions}
 ${section("What it can do", "", abilitiesHtml(entry))}
-${notes ? section("Notes", "How to call this service: learned when it was set up and from later use. AssistAnt reads this before using it.", `<p class="notes">${esc(notes)}</p>${postForm("/connectors/delete-notes", chrome.csrf, `<input type="hidden" name="app" value="${esc(entry.id)}">`, { label: "Delete notes", primary: false })}`) : ""}`,
+${notes ? section("Notes", "How to call this service: learned when it was set up and from later use. AssistAnt reads this before using it.", `<details><summary>Show notes</summary><p class="notes">${esc(notes)}</p></details>${postForm("/connectors/delete-notes", chrome.csrf, `<input type="hidden" name="app" value="${esc(entry.id)}">`, { label: "Delete notes", danger: true })}`) : ""}`,
   );
 }
 
@@ -73,7 +73,7 @@ export function turnOffPage(entry: CatalogueEntry, chrome: Chrome): string {
     "/connectors",
     chrome,
     `${back(entry)}
-${pageHead(`Turn off ${entry.name}?`, `AssistAnt stops using ${entry.name}. The address and key stay saved, so you can turn it on again later.`)}
+${pageHead(`Turn off ${entry.name}?`, `AssistAnt stops using ${entry.name}. ${entry.manifest.auth.type === "none" ? "The address stays" : "The address and key stay"} saved, so you can turn it on again later.`)}
 ${postForm("/connectors/turn-off", chrome.csrf, hidden(entry), { label: `Turn off ${entry.name}` })}
 <p class="after"><a href="/connectors/detail?app=${encodeURIComponent(entry.id)}">Cancel</a></p>`,
   );
@@ -85,8 +85,8 @@ export function removePage(entry: CatalogueEntry, chrome: Chrome): string {
     "/connectors",
     chrome,
     `${back(entry)}
-${pageHead(`Remove ${entry.name}?`, `AssistAnt deletes the saved address and key. Your data in ${entry.name} stays as it is. To use it again, add it again.`)}
-${postForm("/connectors/remove", chrome.csrf, hidden(entry), { label: `Remove ${entry.name}` })}
+${pageHead(`Remove ${entry.name}?`, `AssistAnt deletes the saved ${entry.manifest.auth.type === "none" ? "address" : "address and key"}. Your data in ${entry.name} stays as it is. To use it again, add it again.`)}
+${postForm("/connectors/remove", chrome.csrf, hidden(entry), { label: `Remove ${entry.name}`, danger: true })}
 <p class="after"><a href="/connectors/detail?app=${encodeURIComponent(entry.id)}">Cancel</a></p>`,
   );
 }

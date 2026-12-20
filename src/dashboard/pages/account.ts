@@ -6,7 +6,7 @@ export function accountPage(passwordProblem: string | undefined, chrome: Chrome)
     "/account/password",
     chrome.csrf,
     [
-      field({ name: "old", label: "Old password", type: "password", autocomplete: "current-password" }, "old"),
+      field({ name: "old", label: "Current password", type: "password", autocomplete: "current-password" }, "old"),
       field({ name: "new", label: "New password", hint: "At least 12 characters.", type: "password", autocomplete: "new-password", ...(passwordProblem ? { error: passwordProblem } : {}) }, "new"),
       field({ name: "again", label: "Repeat new password", type: "password", autocomplete: "new-password" }, "again"),
     ].join("\n"),

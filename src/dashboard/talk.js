@@ -31,15 +31,30 @@
     if (!form.action.includes("/talk")) return;
     event.preventDefault();
     const body = new URLSearchParams(new FormData(form));
-    const box = form.querySelector("input[name=text]");
+    const box = form.querySelector("[name=text]");
     clearTimeout(timer);
     // What was typed is cleared only once it arrived; if not, it stays in the box to send again.
     fetch(form.action, { method: "POST", body }).then(async (r) => {
       if (!r.ok) return wait();
-      if (box && box.value === body.get("text")) box.value = "";
+      if (box && box.value.replace(/\r?\n/g, "\n") === body.get("text").replace(/\r?\n/g, "\n")) {
+        box.value = "";
+        grow(box);
+      }
       show(await r.text(), true);
-      document.querySelector("input[name=text]")?.focus();
+      document.querySelector("[name=text]")?.focus();
     }).catch(wait);
+  });
+
+  // The box grows with what is typed. Enter sends; Shift and Enter make a new line.
+  const grow = (box) => {
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight + 2}px`;
+  };
+  document.addEventListener("input", (event) => event.target.name === "text" && grow(event.target));
+  document.addEventListener("keydown", (event) => {
+    if (event.target.name !== "text" || event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    event.target.form.requestSubmit();
   });
 
   history.scrollRestoration = "manual";

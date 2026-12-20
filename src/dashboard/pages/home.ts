@@ -29,13 +29,13 @@ export function homePage(claude: ClaudeStatus, overview: Overview, clock: { now:
         : []),
     connectors.length === 0
       ? { label: "Connectors", state: "None yet", href: "/connectors" }
-      : { label: "Connectors", state: plural(connectors.length, "connector"), hint: connectors.map((c) => c.title).join(", "), href: "/connectors" },
+      : { label: "Connectors", state: `${connectors.length} on`, hint: connectors.map((c) => c.title).join(", "), href: "/connectors" },
     overview.backup.lastAt === undefined
       ? { label: "Backup", state: "No backup yet", hint: "Back up now, so you can go back after a mistake.", href: "/backup", problem: true }
       : clock.now - overview.backup.lastAt > OLD_BACKUP_DAYS * 86_400_000
         ? { label: "Backup", state: daysAgo(overview.backup.lastAt, clock.now, clock.timeZone), hint: "Back up now, so you can go back after a mistake.", href: "/backup", problem: true }
         : { label: "Backup", state: daysAgo(overview.backup.lastAt, clock.now, clock.timeZone), href: "/backup" },
-    { label: "What it knows", state: `${plural(knows.facts, "fact")}, ${plural(knows.skills, "skill")}, ${plural(knows.watches, "watch", "watches")}` },
+    { label: "What it knows", state: `${plural(knows.facts, "fact")}, ${plural(knows.skills, "skill")}, ${plural(knows.watches, "watch", "watches")}`, href: "/what-it-knows" },
   ];
   const ordered = [...rows.filter((r) => r.problem), ...rows.filter((r) => !r.problem)];
   return appPage(

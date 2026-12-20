@@ -9,7 +9,7 @@ export function renderReply(text: string): string {
   const inline = (line: string): string =>
     esc(line)
       .split(/`([^`]+)`/)
-      .map((part, i) => (i % 2 ? `<code>${part}</code>` : part.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<strong>$1</strong>").replace(/(?<![\w*])\*(?=[^\s*])([^*]+?)(?<=[^\s*])\*(?![\w*])/g, "<em>$1</em>")))
+      .map((part, i) => (i % 2 ? `<code>${part}</code>` : part.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1 <span class="url">($2)</span>').replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<strong>$1</strong>").replace(/(?<![\w*])\*(?=[^\s*])([^*]+?)(?<=[^\s*])\*(?![\w*])/g, "<em>$1</em>")))
       .join("");
   const blocks: { tag: "p" | "ul" | "ol"; items: string[]; start?: number }[] = [];
   let open = false;

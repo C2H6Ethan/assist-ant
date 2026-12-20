@@ -33,7 +33,7 @@ export function backupPage(view: BackupView, chrome: Chrome): string {
     { label: "Automatic backup", state: view.autoBackup ? "Every week" : "Off", hint: view.autoBackup ? "The newest 8 automatic backups are kept; the ones you make yourself are never removed." : "AssistAnt only backs up when you press Back up now." },
     { label: "Saved in", state: view.folder, hint: "A folder on the AssistAnt computer. Download a copy to keep one somewhere else too." },
   ];
-  const auto = postForm(view.autoBackup ? "/backup/auto-off" : "/backup/auto-on", chrome.csrf, "", { label: view.autoBackup ? "Turn off" : "Turn on", primary: false });
+  const auto = postForm(view.autoBackup ? "/backup/auto-off" : "/backup/auto-on", chrome.csrf, "", { label: view.autoBackup ? "Turn off automatic backup" : "Turn on automatic backup", primary: false });
   const list = backups.length
     ? `<div class="group">\n${backups
         .map(
@@ -49,8 +49,10 @@ export function backupPage(view: BackupView, chrome: Chrome): string {
     `${pageHead("Backup", "A backup is a copy of what AssistAnt remembers and has learned, so you can go back after a mistake.")}
 ${banner}
 ${rowList(summary)}
-${auto}
+<div class="decide">
 ${postForm("/backup/create", chrome.csrf, "", { label: "Back up now" })}
+${auto}
+</div>
 ${section("Your backups", backups.length ? "The newest first. Restore puts one back after you approve it on the Needs your OK page." : "None yet.", list)}`,
   );
 }

@@ -45,10 +45,11 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
   const list: Handler = (ctx) => {
     const summaries = new Map(store.catalogue().map((c) => [c.id, c.summary]));
     const added = new Set(store.records().map((r) => r.id));
-    return page(200, connectorsPage(store.records(), summaries, store.catalogue().some((c) => !added.has(c.id)), ctx.chrome!));
+    const drafts = store.catalogue().filter((c) => c.draft && !added.has(c.id));
+    return page(200, connectorsPage(store.records(), summaries, store.catalogue().some((c) => !added.has(c.id)), ctx.chrome!, drafts));
   };
 
-  const add: Handler = (ctx) => page(200, addConnectorPage(store.catalogue(), new Set(store.records().filter((r) => r.enabled).map((r) => r.id)), ctx.chrome!));
+  const add: Handler = (ctx) => page(200, addConnectorPage(store.catalogue(), new Set(store.records().map((r) => r.id)), ctx.chrome!));
 
   const showSetup: Handler = (ctx) => {
     const entry = fromQuery(ctx);
@@ -109,7 +110,7 @@ export function connectorRoutes(deps: ConnectorsDeps): Routes {
     const done = setup.turnOff(entry.id);
     if (!done.ok) return plain(409, done.error);
     record("turn_off_connector", "ok", { app: entry.id });
-    return redirect(detailLink(entry));
+    return redirect(detailLink(entry, "off"));
   };
 
   const askRemove: Handler = (ctx) => {

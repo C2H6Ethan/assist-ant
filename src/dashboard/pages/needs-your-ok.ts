@@ -28,7 +28,7 @@ const strictSection = ({ strictMode, strictProblem }: NeedsYourOkView, csrf: str
   section(
     "Strict mode",
     "Normally you confirm changes by voice or in chat. With strict mode on, a change that asks for a phrase is confirmed with a click on this page instead, so a guest or the TV cannot confirm it.",
-    `${strictProblem ? notice("error", strictProblem) : ""}${rowList([{ label: "Strict mode", state: strictMode ? "On" : "Off", hint: strictMode ? "Turning it off needs your approval here." : "Turning it on takes effect at once." }])}
+    `${strictProblem ? notice("error", strictProblem) : ""}${rowList([{ label: "Now", state: strictMode ? "On" : "Off", hint: strictMode ? "Turning it off needs your approval here." : "Turning it on takes effect at once." }])}
 ${strictMode ? postForm("/needs-your-ok/strict-off", csrf, "", { label: "Turn strict mode off", primary: false }) : postForm("/needs-your-ok/strict-on", csrf, "", { label: "Turn strict mode on", primary: false })}`,
   );
 
@@ -50,7 +50,7 @@ ${postForm("/needs-your-ok/deny", chrome.csrf, `<input type="hidden" name="id" v
     "Needs your OK",
     "/needs-your-ok",
     chrome,
-    `${pageHead("Needs your OK", "What AssistAnt asks to do and may not do on your voice alone, because a guest or the TV could say “yes”.")}
+    `${pageHead("Needs your OK", "Things AssistAnt wants to do that wait for your OK here.")}
 ${done}
 ${section("Waiting", waiting ? "This change is waiting for you." : "", body)}
 <p><a href="/history">See everything AssistAnt did in History</a></p>

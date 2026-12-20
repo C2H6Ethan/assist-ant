@@ -361,7 +361,7 @@ describe("dashboard: home and connectors", () => {
   it("opens on Home after logging in, and Home says where Claude, connectors, web search, requests and memory stand", async () => {
     const { go, signUp } = await start({ connected: true });
     const html = await (await go("/", { cookie: await signUp() })).text();
-    for (const text of ["Home", "Key saved", "2 connectors", "Sonarr", "On", "34 facts, 6 skills, 2 watches"]) expect(html, text).toContain(text);
+    for (const text of ["Home", "Key saved", "2 on", "Sonarr", "On", "34 facts, 6 skills, 2 watches"]) expect(html, text).toContain(text);
   });
 
   it("puts what is wrong first: Claude not connected, web search off with the reason, daily limit reached", async () => {
@@ -732,7 +732,7 @@ describe("dashboard: connectors", () => {
 
   it("turns off at once, keeping the key, and audits it", async () => {
     const { r, installStore, appSecrets, audited } = await post("/connectors/turn-off", { app: "sonarr" }, { sonarrOn: true });
-    expect(r.headers.get("location")).toBe("/connectors/detail?app=sonarr");
+    expect(r.headers.get("location")).toBe("/connectors/detail?app=sonarr&result=off");
     expect(installStore.installs()).toEqual([]);
     expect(appSecrets.get("sonarr", "apiKey")).toBe(SONARR_KEY);
     expect(audited.map((e) => (e as { op: string }).op)).toContain("turn_off_connector");

@@ -35,7 +35,7 @@ export function setupConnectorPage(entry: CatalogueEntry, values: SetupValues, c
     "/connectors",
     chrome,
     `${back}
-${pageHead(`Set up ${entry.name}`, entry.manifest.auth.type === "none" ? "AssistAnt checks it before anything is turned on." : "AssistAnt checks both before anything is turned on.")}
+${pageHead(`Set up ${entry.name}`, entry.manifest.auth.type === "none" ? "AssistAnt tests it before anything is turned on." : "AssistAnt tests these before anything is turned on.")}
 ${other}
 ${entry.draft ? draftWarning : ""}
 ${postForm("/connectors/setup", chrome.csrf, fields, { label: "Check and continue" })}
@@ -53,7 +53,7 @@ export function turnOnPage(entry: CatalogueEntry, address: string, allowedAddres
     "/connectors",
     chrome,
     `${back}
-${pageHead(`Turn on ${entry.name}?`, `It works. Turned on, AssistAnt can use ${entry.name} like this.`)}
+${pageHead(`Turn on ${entry.name}?`, `Test passed. Turned on, AssistAnt can use ${entry.name} like this.`)}
 ${failed.length ? `<p class="notice error" role="alert">These did not work when tried: ${esc(failed.map((f) => `${f.description} (${f.problem})`).join("; "))}. You can still turn it on, or ask AssistAnt to fix the connector first.</p>` : ""}
 ${abilitiesHtml(entry)}
 ${rowList([

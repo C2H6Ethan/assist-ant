@@ -32,9 +32,9 @@ export const NAV: NavItem[][] = [
 ];
 
 /** A form that posts to `action`. Every form of a logged-in page carries the form token, so it cannot be forgotten. */
-export function postForm(action: string, csrf: string | undefined, inner: string, submit: { label: string; primary?: boolean }): string {
+export function postForm(action: string, csrf: string | undefined, inner: string, submit: { label: string; primary?: boolean; danger?: boolean }): string {
   const token = csrf === undefined ? "" : `<input type="hidden" name="csrf" value="${esc(csrf)}">`;
-  return `<form class="form" method="post" action="${esc(action)}">${token}\n${inner}\n<div class="actions"><button class="btn${submit.primary === false ? "" : " btn-primary"}" type="submit">${esc(submit.label)}</button></div>\n</form>`;
+  return `<form class="form" method="post" action="${esc(action)}">${token}\n${inner}\n<div class="actions"><button class="btn${submit.danger ? " btn-danger" : submit.primary === false ? "" : " btn-primary"}" type="submit">${esc(submit.label)}</button></div>\n</form>`;
 }
 
 const shell = (title: string, body: string, refreshSeconds?: number): string => `<!DOCTYPE html>
