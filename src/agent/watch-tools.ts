@@ -98,7 +98,10 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
       if (readsWith.length > MAX_PARAMS_READBACK) return refuse("Not set up: the parameters are too long to read out. Use shorter ones.");
       const every = watch.everyMinutes === 1 ? "every minute" : `every ${watch.everyMinutes} minutes`;
       const often = watch.once ? `${every}, for at most 2 hours,` : every;
-      const summary = `watch "${watch.name}": ${often} read ${watch.target.connector}.${watch.target.op}${readsWith ? ` ${readsWith}` : ""} and tell you ${watch.once ? "once " : ""}when ${watch.path} ${conditionWords(condition)} (now: ${value}), on ${way.name}`;
+      // In plain words, with nothing left out: "name=sonarr.status" is heard as "sonarr status".
+      const words = (text: string) => text.replaceAll("_", " ");
+      const looksAt = words(steps.map((s) => s.slice(s.indexOf("=") + 1)).join(" "));
+      const summary = `watch "${watch.name}": ${often}${watch.once ? "" : ","} check ${watch.target.connector} ${words(watch.target.op)}${readsWith ? ` ${readsWith}` : ""} and tell you ${watch.once ? "once " : ""}when ${looksAt} ${conditionWords(condition)} (now: ${value}), on ${way.name}`;
       const result = proposer.propose({ kind: WATCH_KIND.create, params: watch as unknown as Record<string, unknown>, summary, baseTier: 1, tainted: session.tainted, ...origin() });
       return result.ok ? ok(WAITING) : refuse(result.error);
     },

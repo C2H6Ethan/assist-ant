@@ -50,7 +50,7 @@ describe("watch_create", () => {
     expect(reads).toHaveLength(1);
     expect(proposals).toHaveLength(1);
     expect(proposals[0]?.kind).toBe("watch:create");
-    expect(proposals[0]?.summary).toBe('watch "price of Foo": every 60 minutes read shop.get_item {"id":7} and tell you when item.price is below 20 (now: 19.5), on Chat');
+    expect(proposals[0]?.summary).toBe('watch "price of Foo": every 60 minutes, check shop get item {"id":7} and tell you when item price is below 20 (now: 19.5), on Chat');
     expect(store.list()).toEqual([]);
   });
 
