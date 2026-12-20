@@ -265,6 +265,7 @@ export async function createApp(options: AppOptions): Promise<App> {
             onUsage: usage.record,
             env: options.claudeEnv,
           }),
+          () => core.signal(),
         ),
         holdsPersonalData: (text) => holdsPersonalData(text, facts),
         learned: (id, tips) => keepTips(id, `${tips}\n${connectorNotes.read(id) ?? ""}`, { notes: connectorNotes, check: checkNote }),

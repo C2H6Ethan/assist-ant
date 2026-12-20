@@ -35,6 +35,8 @@ export interface Core {
   handle(msg: Inbound): Promise<void>;
   /** True when no request is running or waiting. */
   isIdle(): boolean;
+  /** Ends when the work being done now is stopped, for helpers that a tool starts. */
+  signal(): AbortSignal | undefined;
 }
 
 const MAX_WAITING = 3;
@@ -172,6 +174,7 @@ export function createCore(deps: CoreDeps): Core {
 
   return {
     isIdle: () => pending === 0,
+    signal: () => running?.signal,
     async handle(msg) {
       const text = msg.text.trim();
       // A waiting action comes first: the owner's reply may be the confirmation (ADR 0003).

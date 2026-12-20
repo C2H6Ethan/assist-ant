@@ -22,10 +22,11 @@ ${MANIFEST_FORMAT}
 Add one more key to the object, "tips": up to 8 short lines on how to call this service well that the manifest does not already say (value formats, names it expects, what commonly fails). Only about calling it.
 Answer with that JSON object and nothing else.`;
 
-export function createManifestWriter(runner: AgentRunner): ManifestWriter {
+/** `stop` is the signal of the request being worked on, so Stop on the Talk page ends this helper too. */
+export function createManifestWriter(runner: AgentRunner, stop: () => AbortSignal | undefined = () => undefined): ManifestWriter {
   return async ({ service, need, current, problem }) => {
     const repair = current === undefined ? "" : `\nThis manifest is there now; correct it and keep its id and secrets:\n${JSON.stringify(current)}\nWhat went wrong: ${problem ?? "it does not work"}`;
-    const result = await runner.run({ profile: "web", prompt: `Service: ${service}\nTask: ${need}${repair}`, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const result = await runner.run({ profile: "web", prompt: `Service: ${service}\nTask: ${need}${repair}`, signal: AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), stop() ?? new AbortController().signal]) });
     if (result.error) return undefined;
     try {
       return JSON.parse(result.text.slice(result.text.indexOf("{"), result.text.lastIndexOf("}") + 1)) as unknown;

@@ -24,3 +24,15 @@ describe("writing a connector from documentation", () => {
     expect(await writer("I could not find it.").write({ service: "x", need: "y" })).toBeUndefined();
   });
 });
+
+describe("Stop", () => {
+  it("also stops the helper that reads the documentation", async () => {
+    const stop = new AbortController();
+    let seen: AbortSignal | undefined;
+    const write = createManifestWriter({ run: async (req) => ((seen = req.signal), { text: "{}", sessionId: "s" }) }, () => stop.signal);
+    await write({ service: "x", need: "y" });
+    expect(seen!.aborted).toBe(false);
+    stop.abort();
+    expect(seen!.aborted).toBe(true);
+  });
+});
