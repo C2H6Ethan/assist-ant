@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createAuditLog } from "./audit/log.ts";
 import { createAuth } from "./dashboard/auth.ts";
 import { createClaudeConnection } from "./dashboard/claude-connection.ts";
+import { createRefusal } from "./dashboard/refuse.ts";
 import { createDashboard } from "./dashboard/server.ts";
 import { createFileSecretStore } from "./secrets/store.ts";
 import { createApp } from "./app.ts";
@@ -34,25 +35,29 @@ const telegramToken = secretFromFile("TELEGRAM_TOKEN_FILE");
 if (!telegramToken) console.error("TELEGRAM_TOKEN_FILE is not set: no chat channel is started");
 const app = await createApp({ config, telegramToken, claudeEnv: () => claude.env() });
 
-const dashboard = createServer(
-  createDashboard({
-    auth: createAuth({ file: join(config.paths.dataDir, "dashboard", "login.json"), now: Date.now }), // refuses to start when the login file is damaged
-    claude,
-    views: app.views,
-    backups: app.backups,
-    autoBackup: app.autoBackup,
-    webSearch: app.webSearch,
-    strict: app.strict,
-    connectors: app.connectors,
-    actions: app.actions,
-    talk: app.talk,
-    now: Date.now,
-    timeZone: config.timeZone,
-    audit: createAuditLog(join(config.paths.dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() }),
-    allowedHosts: config.dashboard.allowedHosts,
-    ...(config.dashboard.ownerTailscaleLogin ? { ownerTailscaleLogin: config.dashboard.ownerTailscaleLogin } : {}),
-  }),
-);
+const dashboardRequests = createDashboard({
+  auth: createAuth({ file: join(config.paths.dataDir, "dashboard", "login.json"), now: Date.now }), // refuses to start when the login file is damaged
+  claude,
+  views: app.views,
+  backups: app.backups,
+  autoBackup: app.autoBackup,
+  webSearch: app.webSearch,
+  strict: app.strict,
+  connectors: app.connectors,
+  actions: app.actions,
+  talk: app.talk,
+  now: Date.now,
+  timeZone: config.timeZone,
+  audit: createAuditLog(join(config.paths.dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() }),
+  allowedHosts: config.dashboard.allowedHosts,
+  ...(config.dashboard.ownerTailscaleLogin ? { ownerTailscaleLogin: config.dashboard.ownerTailscaleLogin } : {}),
+});
+// In the Docker install the browser shares a network with the core; it is never answered (see dashboard/refuse.ts).
+const refused = process.env["DASHBOARD_REFUSE_FROM"] ? createRefusal(process.env["DASHBOARD_REFUSE_FROM"]) : undefined;
+const dashboard = createServer((req, res) => {
+  if (!refused) return dashboardRequests(req, res);
+  void refused(req.socket.remoteAddress ?? "").then((no) => (no ? req.socket.destroy() : dashboardRequests(req, res)));
+});
 // Slow or stuck connections must not pile up.
 dashboard.headersTimeout = 10_000;
 dashboard.requestTimeout = 30_000;

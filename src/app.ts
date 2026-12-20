@@ -319,6 +319,8 @@ export async function createApp(options: AppOptions): Promise<App> {
     run(req) {
       if (req.profile !== "web") return homeRunner.run(req);
       if (!webRunner) throw new Error("web tasks are not set up");
+      // Asked again here: a task may have been queued or approved before web search was switched off or failed its test.
+      if (!webHealth.status().enabled) return Promise.resolve({ text: "", sessionId: "", error: "web search is off" });
       return webRunner.run(req);
     },
   };

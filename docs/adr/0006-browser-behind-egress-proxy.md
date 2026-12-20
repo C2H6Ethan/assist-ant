@@ -1,5 +1,0 @@
-
-## Amendment 2026-12-20: built in, on by default
-Owner: web search must work without a command. The browser and proxy start with the core; `WEB_BROWSER_URL` names them, so no config line is needed. It is on by default and the Dashboard switches it off. On by default is acceptable because the browser can only look, has no route to anything private, and web search stays off whenever the self-test fails. Cost: up to 1 GB of memory while browsing, and disk for the browser image. Native installs have no bundled browser.
-
-**Found on the NAS, 2026-12-20.** An `internal` network on Linux still lets a container connect to the computer at the bridge's gateway address, so a hijacked browser could have reached the NAS's own services around the proxy. The two browser networks now set `com.docker.network.bridge.inhibit_ipv4` [https://docs.docker.com/engine/network/drivers/bridge/], which leaves the bridge without an address. The core's self-test works through the browser, whose traffic goes through the proxy, so it cannot see this; `docker/web/selftest.sh` can. Run it after changing networks.

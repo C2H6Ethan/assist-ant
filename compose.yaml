@@ -28,6 +28,7 @@ services:
       CONFIG_PATH: /config/config.json
       TELEGRAM_TOKEN_FILE: /run/secrets/telegram_token
       WEB_BROWSER_URL: http://browser:8931/mcp # web search is built in; the Dashboard turns it off
+      DASHBOARD_REFUSE_FROM: browser # it shares a network with the core and must never reach the Dashboard
     volumes:
       - ${CONFIG_DIR:?set CONFIG_DIR to the folder with config.json}:/config:ro
       - ${DATA_DIR:?set DATA_DIR to the data folder}:/data
