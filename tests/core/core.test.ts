@@ -350,6 +350,10 @@ describe("core", () => {
   });
 
   describe("web tasks", () => {
+    /** The web search runs beside the chat, so a message is answered before it ends. */
+    const settled = async (core: { isIdle(): boolean }) => {
+      for (let i = 0; i < 200 && !core.isIdle(); i++) await tick();
+    };
     type WebRun = (req: { prompt: string; sessionId?: string; signal: AbortSignal }, confirmation: Confirmations) => Promise<{ text: string; sessionId: string; error?: string }>;
     const withWeb = (web: WebRun, extra: { webTimeoutMs?: number; lanes?: { turn?: string | undefined; confirmed?: string | undefined }; homeProposes?: boolean; executorQueues?: string } = {}) => {
       const sent: Outbound[] = [];
@@ -384,6 +388,7 @@ describe("core", () => {
     it("runs the queued task after the home reply, with only the instruction and no earlier conversation", async () => {
       const { core, runner, sent } = withWeb(async () => ({ text: "Sushi Zen, 4.8 stars.", sessionId: "w1" }));
       await core.handle(msg("find me sushi"));
+      await settled(core);
       expect(runner.requests.map((r) => r.profile)).toEqual(["home", "web"]);
       expect(runner.requests[1]).toMatchObject({ profile: "web", prompt: "find sushi near Kreis 4" });
       expect(runner.requests[1]?.sessionId).toBeUndefined();
@@ -460,6 +465,7 @@ describe("core", () => {
     it("cuts a long answer, so it always arrives as one message with its label", async () => {
       const { core, sent } = withWeb(async () => ({ text: "x".repeat(5000), sessionId: "w1" }));
       await core.handle(msg("find me sushi"));
+      await settled(core);
       const last = sent.at(-1)?.text ?? "";
       expect(last.startsWith("From the web (a summary of pages, not from me):")).toBe(true);
       expect(last.length).toBeLessThan(1700);
@@ -469,6 +475,7 @@ describe("core", () => {
       const line = `Source: https://example.org/${"a".repeat(60)}`;
       const { core, sent } = withWeb(async () => ({ text: Array(40).fill(line).join("\n"), sessionId: "w1" }));
       await core.handle(msg("find me sushi"));
+      await settled(core);
       expect(sent.at(-1)!.text.endsWith(`${line}\n...`)).toBe(true);
     });
 
@@ -521,6 +528,7 @@ describe("core", () => {
     it("does not start the task while a change waits for the owner, and says so", async () => {
       const { core, runner, sent } = withWeb(async () => ({ text: "never", sessionId: "w1" }), { homeProposes: true });
       await core.handle(msg("create a note and find sushi"));
+      await settled(core);
       expect(runner.requests.map((r) => r.profile)).toEqual(["home"]);
       expect(sent.map((m) => m.text).join("\n")).toContain("web task was not started");
     });
@@ -528,6 +536,7 @@ describe("core", () => {
     it("warns, when a change starts waiting while the web task runs, that yes belongs to that change", async () => {
       const { core, sent } = withWeb(async (_req, confirmation) => (confirmation.propose(proposal), { text: "Reply yes to see more", sessionId: "w1" }));
       await core.handle(msg("find me sushi"));
+      await settled(core);
       const last = sent.map((m) => m.text).join("\n");
       expect(last).toContain("still waiting for your OK");
     });
@@ -535,12 +544,14 @@ describe("core", () => {
     it("says so when the web task fails, and never shows the raw error", async () => {
       const { core, sent } = withWeb(async () => ({ text: "", sessionId: "", error: "other" }));
       await core.handle(msg("find me sushi"));
+      await settled(core);
       expect(sent.at(-1)?.text).toBe("The web task did not work. Please try again.");
     });
 
     it("stops a web task that takes too long", async () => {
       const { core, sent } = withWeb((req) => new Promise((_, reject) => req.signal.addEventListener("abort", () => reject(new Error("aborted")))), { webTimeoutMs: 30 });
       await core.handle(msg("find me sushi"));
+      await settled(core);
       expect(sent.at(-1)?.text).toBe("The web task took too long and was stopped.");
     });
 
@@ -553,6 +564,69 @@ describe("core", () => {
       await first;
       expect(sent.map((m) => m.text)).toContain("Stopped.");
       expect(sent.map((m) => m.text)).not.toContain("The web task took too long and was stopped.");
+    });
+
+    it("keeps the chat free while a web search runs", async () => {
+      let release: () => void = () => {};
+      const { core, sent } = withWeb(() => new Promise((resolve) => (release = () => resolve({ text: "Sushi Zen.", sessionId: "w1" }))));
+      await core.handle(msg("find me sushi")); // returns when the home reply is out, not when the search ends
+      expect(core.isIdle()).toBe(false);
+      await core.handle(msg("what is on my list"));
+      expect(sent.map((m) => m.text)).toContain("Looking it up.");
+      expect(sent.map((m) => m.text).filter((t) => t === "Looking it up.")).toHaveLength(2);
+      release();
+      await settled(core);
+      expect(sent.at(-1)?.text).toContain("Sushi Zen.");
+    });
+
+    it("says which question the answer belongs to when the chat moved on meanwhile", async () => {
+      let release: () => void = () => {};
+      const { core, sent } = withWeb(() => new Promise((resolve) => (release = () => resolve({ text: "Sushi Zen.", sessionId: "w1" }))));
+      await core.handle(msg("find me sushi"));
+      await core.handle(msg("something else"));
+      release();
+      await settled(core);
+      expect(sent.at(-1)?.text).toBe('From the web (a summary of pages, not from me): about "find sushi near Kreis 4"\nSushi Zen.');
+    });
+
+    it("lets a running search finish after /new", async () => {
+      let release: () => void = () => {};
+      const { core, sent } = withWeb(() => new Promise((resolve) => (release = () => resolve({ text: "Sushi Zen.", sessionId: "w1" }))));
+      await core.handle(msg("find me sushi"));
+      await core.handle(msg("/new"));
+      release();
+      await settled(core);
+      expect(sent.at(-1)?.text).toContain("Sushi Zen.");
+    });
+
+    it("runs only one search at a time and one waiting; a third is turned away", async () => {
+      const releases: (() => void)[] = [];
+      const { core, sent, lanes } = withWeb(() => new Promise((resolve) => releases.push(() => resolve({ text: "ok", sessionId: "w" }))));
+      await core.handle(msg("first"));
+      lanes.turn = "second search";
+      await core.handle(msg("second"));
+      lanes.turn = "third search";
+      await core.handle(msg("third"));
+      expect(sent.map((m) => m.text)).toContain("Two web searches are already running or waiting. Ask again when one has finished.");
+      expect(releases).toHaveLength(1); // the second waits its turn
+      releases[0]?.();
+      await tick();
+      await tick();
+      expect(releases).toHaveLength(2);
+      releases[1]?.();
+      await settled(core);
+    });
+
+    it("/stop ends the running search and drops the waiting one", async () => {
+      const { core, runner, sent, lanes } = withWeb((req) => new Promise((_, reject) => req.signal.addEventListener("abort", () => reject(new Error("aborted")))));
+      await core.handle(msg("first"));
+      lanes.turn = "second search";
+      await core.handle(msg("second"));
+      await tick();
+      await core.handle(msg("/stop"));
+      await settled(core);
+      expect(sent.map((m) => m.text)).toContain("Stopped.");
+      expect(runner.requests.filter((r) => r.profile === "web")).toHaveLength(1);
     });
 
     it("runs the task a confirmed action left, and not the task of a request", async () => {

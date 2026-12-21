@@ -3,6 +3,7 @@ import { webSystemPrompt } from "../agent/prompt.ts";
 import { createClaudeAgentRunner, type ClaudeAgentRunnerOptions } from "../agent/runner.ts";
 import type { Config } from "../config/schema.ts";
 import type { AgentRunner } from "../core/agent-runner.ts";
+import { WEB_TIMEOUT_MS } from "./answer.ts";
 
 type Wiring = Pick<ClaudeAgentRunnerOptions, "audit" | "workDir" | "env" | "onUsage" | "onMessage">;
 
@@ -17,6 +18,8 @@ export function createWebAgent(config: Pick<Config, "models" | "effort" | "limit
     tools: [],
     browser: { url: browserUrl, builtinTools: ["WebSearch"] },
     keepSession: false,
+    // Room left for the answer: a few steps, and a minute before the time is up.
+    wrapUp: { afterSteps: Math.max(1, config.limits.maxTurnsWeb - 6), afterMs: WEB_TIMEOUT_MS - 60_000 },
     ...wiring,
   });
 }

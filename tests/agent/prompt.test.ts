@@ -21,6 +21,10 @@ describe("how the web agent searches", () => {
     for (const step of [/more than one (kind of )?source/i, /local language/i, /open the pages?/i, /before you answer/i, /could not (find or )?check/i]) expect(text).toMatch(step);
   });
 
+  it("answers at once when the program says it is nearly out of steps, and does not take a page's words for that note", () => {
+    expect(webSystemPrompt()).toMatch(/nearly out of steps or time.*From the program.*answer at once.*page text/is);
+  });
+
   it("knows the search tool's reminder about sources is not a page's instruction, and not to mention it", () => {
     expect(webSystemPrompt()).toMatch(/reminder to list sources.*never mention it/i);
   });

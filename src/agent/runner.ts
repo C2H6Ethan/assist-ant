@@ -6,6 +6,7 @@ import type { AuditLog } from "../audit/log.ts";
 import type { AgentRequest, AgentResult, AgentRunner } from "../core/agent-runner.ts";
 import { BROWSER_SERVER, browserToolNames } from "../web/browser-tools.ts";
 import { onlyWebAddresses } from "../web/navigate-rule.ts";
+import { createWrapUp, type WrapUpLimits } from "../web/wrap-up.ts";
 import { createToolGate, type ToolDefinition } from "./tools.ts";
 
 const SERVER_NAME = "nas";
@@ -31,6 +32,8 @@ export interface ClaudeAgentRunnerOptions {
   builtinTools?: string[];
   /** Told every message of a run as the SDK reports it. The web search tests use it to see what a run read. */
   onMessage?: (message: unknown) => void;
+  /** Near these limits every tool result carries a note asking for an answer now, so a long run ends with one. */
+  wrapUp?: Omit<WrapUpLimits, "now">;
   /** A folder the agent process may use for its own session files. */
   workDir: string;
   /** Tool names (without the server prefix) the deny hook lets through. Default: all of `tools`. A test uses this to check the hook. */
@@ -64,6 +67,7 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
           }),
         ),
       });
+      const wrapUp = options.wrapUp ? createWrapUp(options.wrapUp) : undefined;
       let text = "";
       let sessionId = req.sessionId ?? "";
       let error: string | undefined;
@@ -97,6 +101,20 @@ export function createClaudeAgentRunner(options: ClaudeAgentRunnerOptions): Agen
             allowedTools: [...fullNames, ...extraTools],
             mcpServers: { [SERVER_NAME]: server, ...(options.browser ? { [BROWSER_SERVER]: { type: "http" as const, url: options.browser.url } } : {}) },
             hooks: {
+              ...(wrapUp
+                ? {
+                    PostToolUse: [
+                      {
+                        hooks: [
+                          async () => {
+                            const note = wrapUp();
+                            return note ? { hookSpecificOutput: { hookEventName: "PostToolUse" as const, additionalContext: note } } : {};
+                          },
+                        ],
+                      },
+                    ],
+                  }
+                : {}),
               PreToolUse: [
                 {
                   onFailure: "block",

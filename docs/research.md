@@ -554,3 +554,10 @@ The limits of 100 requests and 20 web searches a day are gone: the owner does no
 - **Why not the alternatives:** fixed expected answers (as in BrowseComp [3]) go stale within days for prices and timetables. Grading by hand does not repeat cheaply.
 - **Limits:** one run per question varies from run to run; the judge sees long pages cut and has no web access of its own, so it checks support, not truth.
 - **Sources:** [1] https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents [2] https://www.anthropic.com/engineering/multi-agent-research-system [3] https://arxiv.org/html/2504.12516
+
+## Deep web search: what was tried and what stays (2026-12-21)
+- **Choice:** keep one web agent with the built-in search and browser. It gets a search method in its prompt, up to 5 minutes and 60 steps, and a note near the limit asking it to answer with what it has. The search runs beside the chat. Parallel helpers and a higher effort level are not built.
+- **Why:** on 25 test questions the method gave 8 good answers, same as before, and a blind judge preferred it on 15 questions against 10. The agent mostly stopped early by choice (2 to 6 steps), not at a limit. Anthropic's multi-agent research costs about 15 times a normal chat [1], and Claude's own research feature already covers hard questions. Anthropic advises scaling effort to the question and keeping the first searches short and broad [1], which the prompt now asks for.
+- **Limits:** a run that hits the step or time limit returns no text, so the program cannot ask it for a summary afterwards; the note near the limit asks while there is still room. A web search blocks the chat for its whole length if it runs in the same queue, so it is run in its own lane.
+- **Not tested:** high effort (the plan usage limit ended the run), a second self-check pass, parallel helpers.
+- **Sources:** [1] https://www.anthropic.com/engineering/multi-agent-research-system

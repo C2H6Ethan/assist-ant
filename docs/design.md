@@ -340,7 +340,7 @@ New with connectors, voice and the Dashboard:
 - **A speech engine or a voice device down:** voice on that room stops; the Talk page, Telegram and other rooms still work.
 - **Browser or proxy down, or the sandbox self-test fails:** the web task fails fast or web tasks are OFF with the reason on the Dashboard; Docker restarts the container.
 - **Broken skill, facts or connector state file:** skipped with a warning; the last good version stays in history.
-- **Timeouts:** 45 s for a home request, 120 s for a web task, 5 minutes for the reflection job.
+- **Timeouts:** 45 s for a home request, 5 minutes for a web task (it runs beside the chat; one at a time, one waiting; a minute before the end, or 6 steps before the limit, it is asked to answer with what it has and say what it could not check), 5 minutes for the reflection job.
 - **Core crash:** Docker restarts it; pending actions are gone, which is safe; "I restarted" is sent if the shutdown was not clean.
 
 ## RAM budget

@@ -26,7 +26,7 @@ export interface CoreDeps {
   takeWebTask?: (lane?: Lane) => WebTask | undefined;
   /** Sends a text to the owner's own channel. `outside` breaks up its addresses, so nothing fetches them for a preview. */
   sendToOwner?: (text: string, options: { via: string; outside: boolean }) => Promise<{ ok: true; name: string } | { ok: false; error: string }>;
-  /** How long a web task may run. Default 120 seconds (design: timeouts). */
+  /** How long a web task may run. Default 5 minutes (design: timeouts). */
   webTimeoutMs?: number;
   /** Called when the conversation is reset, so per-conversation state (such as taint) is cleared too. */
   onNewConversation?: () => void;
@@ -52,6 +52,7 @@ const WEB_NOT_STARTED = "The web task was not started because a change is waitin
 const WEB_WAITING_NOTE = "(A change is still waiting for your OK. A yes would approve that change, nothing in the text above.)";
 const WEB_NOTHING_TO_SEND = "I no longer have that web answer, so nothing was sent. Ask me to look it up again.";
 const WEB_TOO_SLOW = "The web task took too long and was stopped.";
+const WEB_BUSY = "Two web searches are already running or waiting. Ask again when one has finished.";
 /** After this long without a request the next one starts a new conversation (design.md, Sessions). */
 const IDLE_RESET_MS = 30 * 60_000;
 
@@ -73,6 +74,13 @@ export function createCore(deps: CoreDeps): Core {
   let tail: Promise<void> = Promise.resolve();
   // Bumped by /new and /stop. A request that started before a bump must not touch the conversation afterwards.
   let generation = 0;
+  // Web searches run beside the chat, one at a time with one waiting, so a long search never holds up a message.
+  // Only /stop ends them (stopped); /new leaves a running search to finish.
+  let webRunning: AbortController | undefined;
+  let webPending = 0;
+  let webTail: Promise<void> = Promise.resolve();
+  let stopped = 0;
+  let requests = 0;
 
   const reply = (text: string, steps: NextStep[] = []) => deps.send({ kind: "reply", text, ...(steps.length ? { steps } : {}) });
   let confirmationTextFor: string | undefined; // the action whose confirmationText was already sent
@@ -136,6 +144,7 @@ export function createCore(deps: CoreDeps): Core {
    * the answer goes straight to the owner (design: web tasks).
    */
   const runWebTask = async ({ instruction, followUp, sendVia }: WebTask, lane: Lane, scope: Scope): Promise<void> => {
+    const startedIn = { conversation: generation, requests };
     // "Send me that" with no earlier answer kept would put a guess on the owner's phone.
     if (followUp && sendVia !== undefined && webThread.isEmpty()) return reply(WEB_NOTHING_TO_SEND);
     const timeout = AbortSignal.timeout(deps.webTimeoutMs ?? WEB_TIMEOUT_MS);
@@ -148,22 +157,51 @@ export function createCore(deps: CoreDeps): Core {
       else if (result.error || result.text.trim() === "") message = WEB_FAILED;
       else {
         answer = cutAnswer(result.text);
-        message = `${WEB_LABEL}\n${answer}`;
+        // The chat moved on while this ran: say which question it answers.
+        const moved = requests !== startedIn.requests;
+        message = `${WEB_LABEL}${moved ? ` about "${instruction}"` : ""}\n${answer}`;
       }
     } catch {
       message = timeout.aborted ? WEB_TOO_SLOW : WEB_FAILED;
     }
     if (scope.stale()) return;
     // A confirmed task carries personal details the owner approved for it alone. Its answer may repeat them, so nothing of it is kept.
-    if (answer !== undefined && lane === "turn") webThread.add({ asked: instruction, answered: answer });
+    if (answer !== undefined && lane === "turn" && generation === startedIn.conversation) webThread.add({ asked: instruction, answered: answer });
     if (answer !== undefined && sendVia !== undefined) message = `${message}\n\n${await sendAnswer(answer, sendVia, lane)}`;
     // A page can say "reply yes". A yes would approve the waiting change, so the owner is told that.
     await reply(deps.confirmation.current() ? `${message}\n\n${WEB_WAITING_NOTE}` : message);
   };
 
+  /** Runs a web task beside the chat. It ends with /stop, with its time, or with its answer. */
+  const startWeb = (task: WebTask, lane: Lane): void => {
+    if (webPending >= 2) {
+      void reply(WEB_BUSY);
+      return;
+    }
+    webPending += 1;
+    const epoch = stopped;
+    webTail = webTail
+      .then(async () => {
+        if (epoch !== stopped) return;
+        const controller = new AbortController();
+        webRunning = controller;
+        const scope: Scope = { signal: controller.signal, stale: () => controller.signal.aborted || epoch !== stopped };
+        try {
+          await runWebTask(task, lane, scope);
+        } finally {
+          webRunning = undefined;
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        webPending -= 1;
+      });
+  };
+
   const runOne = (msg: Inbound, text: string, epoch: number): Promise<void> =>
     inScope(epoch, async (scope) => {
       const channel = msg.channel;
+      requests += 1;
       if (freshNext || (lastRequestEnded !== undefined && (deps.now ?? Date.now)() - lastRequestEnded >= IDLE_RESET_MS)) forgetConversation();
       freshNext = false;
       deps.takeSteps?.(); // none left over from a request that failed
@@ -193,7 +231,7 @@ export function createCore(deps: CoreDeps): Core {
       if (answered && task) {
         // A change is waiting: its yes must not be answered by anything the web brings back.
         if (deps.confirmation.current()) await reply(WEB_NOT_STARTED);
-        else await runWebTask(task, "turn", scope);
+        else startWeb(task, "turn");
       }
     });
 
@@ -201,16 +239,12 @@ export function createCore(deps: CoreDeps): Core {
   const runApproved = (): void => {
     const task = takeTask("confirmed");
     if (!task) return;
-    const epoch = generation;
-    pending += 1; // busy until it ends, so the night job cannot start beside it
-    tail = tail.then(() => inScope(epoch, (scope) => runWebTask(task, "confirmed", scope))).finally(() => {
-      pending -= 1;
-    });
+    startWeb(task, "confirmed");
   };
 
   return {
     runApproved,
-    isIdle: () => pending === 0,
+    isIdle: () => pending === 0 && webPending === 0,
     startFreshNext: () => void (freshNext = true),
     signal: () => running?.signal,
     async handle(msg) {
@@ -233,8 +267,10 @@ export function createCore(deps: CoreDeps): Core {
       }
       if (text === "/stop") {
         generation += 1;
-        if (running) {
-          running.abort();
+        stopped += 1;
+        if (running || webRunning) {
+          running?.abort();
+          webRunning?.abort();
           await reply("Stopped.");
         } else {
           await reply("Nothing is running.");
