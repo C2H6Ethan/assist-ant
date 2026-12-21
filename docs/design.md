@@ -110,7 +110,7 @@ AgentResult { text, sessionId, toolCalls, usage, costEstimate, error? }
 ClaudeAgentRunner uses the Agent SDK `query()`; ScriptedAgentRunner is the test double. Shared options: `tools: []`, `settingSources: []`, auto memory off, `permissionMode: "dontAsk"`, our tools by full name in `allowedTools`, a `PreToolUse` deny hook with `onFailure: "block"` that also writes the audit log, a `PostToolUse` hook, explicit `env`, `maxTurns`, `maxBudgetUsd`. The SDK's skills feature stays off (D2, D11).
 
 - **Home profile:** default `claude-haiku-5-5`, effort `low`, 10 turns. Tools: connector tools (including any enabled host-control connector), `start_web_task`, memory and skill tools, `request_connector_change`, `save_draft`. System prompt: role, rules, the connector operation index, the skill index, the owner facts.
-- **Web profile:** default `claude-sonnet-5-5`, effort `medium`, 25 turns. Playwright MCP and `WebSearch` only. It sees only the instruction from the home agent.
+- **Web profile:** default `claude-sonnet-5-5`, effort `medium`, 60 turns, 5 minutes. Playwright MCP and `WebSearch` only. It sees only the instruction from the home agent.
 - **Reflect profile:** default `claude-haiku-5-5`, effort `low`, 15 turns, own budget. Three skill tools only.
 
 Sessions: one per profile, resumed for follow-ups, new after 30 minutes idle or `/new`. The indexes and facts are read once at session start so the cached prompt prefix stays stable.
@@ -340,7 +340,7 @@ New with connectors, voice and the Dashboard:
 - **A speech engine or a voice device down:** voice on that room stops; the Talk page, Telegram and other rooms still work.
 - **Browser or proxy down, or the sandbox self-test fails:** the web task fails fast or web tasks are OFF with the reason on the Dashboard; Docker restarts the container.
 - **Broken skill, facts or connector state file:** skipped with a warning; the last good version stays in history.
-- **Timeouts:** 45 s for a home request, 5 minutes for a web task (it runs beside the chat; one at a time, one waiting; a minute before the end, or 6 steps before the limit, it is asked to answer with what it has and say what it could not check), 5 minutes for the reflection job.
+- **Timeouts:** 45 s for a home request, 5 minutes for a web task, 5 minutes for the reflection job. A web task runs beside the chat and is asked to answer before its limits (research.md, deep web search).
 - **Core crash:** Docker restarts it; pending actions are gone, which is safe; "I restarted" is sent if the shutdown was not clean.
 
 ## RAM budget

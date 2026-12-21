@@ -15,7 +15,7 @@ Two agent profiles in separate sessions. The home agent has NAS read tools, writ
 
 ## Consequences
 - A request like "add the movie that article mentions" takes two steps: the owner reads the web answer, then asks for the add. This is on purpose.
-- Only one agent process runs at a time, which also keeps memory down.
+- One request runs at a time, which keeps memory down. A web search (own container, no tools of ours) may run beside it, one at a time with one waiting (2026-12-21).
 - Since ADR 0009 the web agent also has no memory or skill tools, so a page cannot plant an owner fact or a skill. It sees only the instruction the home agent wrote.
 - Sonarr and Radarr metadata (titles, overviews from TVDB and TMDB) is also outside text, and it does reach the home agent. The tools pass only titles, years and IDs, and confirmation covers the rest.
 

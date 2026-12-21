@@ -617,6 +617,48 @@ describe("core", () => {
       await settled(core);
     });
 
+    it("names the question for a search that waited its turn, since the chat moved on during the wait", async () => {
+      const releases: (() => void)[] = [];
+      const { core, sent, lanes } = withWeb(() => new Promise((resolve) => releases.push(() => resolve({ text: "Second answer.", sessionId: "w" }))));
+      await core.handle(msg("first"));
+      lanes.turn = "second search";
+      await core.handle(msg("second"));
+      lanes.turn = undefined;
+      await core.handle(msg("and another thing"));
+      releases[0]?.();
+      await tick();
+      await tick();
+      releases[1]?.();
+      await settled(core);
+      expect(sent.at(-1)?.text).toBe('From the web (a summary of pages, not from me): about "second search"\nSecond answer.');
+    });
+
+    it("does not repeat the words of an approved search when naming it", async () => {
+      let release: () => void = () => {};
+      const { core, sent, confirmation, lanes } = withWeb(() => new Promise((resolve) => (release = () => resolve({ text: "Found.", sessionId: "w" }))), { lanes: { turn: undefined }, executorQueues: "find sushi at langstrasse 12" });
+      confirmation.propose({ ...proposal, kind: "web:share", baseTier: 1 });
+      confirmation.confirmationText("telegram");
+      await core.handle(msg("yes"));
+      lanes.turn = undefined;
+      await core.handle(msg("something else"));
+      release();
+      await settled(core);
+      expect(sent.at(-1)?.text).toBe("From the web (a summary of pages, not from me): about the search you approved\nFound.");
+    });
+
+    it("tells the owner an approved search was not started when two are already busy", async () => {
+      const { core, sent, lanes } = withWeb(() => new Promise(() => {}), { lanes: { turn: undefined } });
+      lanes.confirmed = "one";
+      core.runApproved();
+      lanes.confirmed = "two";
+      core.runApproved();
+      lanes.confirmed = "three";
+      core.runApproved();
+      expect(sent.at(-1)?.text).toContain("the one you approved was not started");
+      await core.handle(msg("/stop"));
+      await settled(core);
+    });
+
     it("/stop ends the running search and drops the waiting one", async () => {
       const { core, runner, sent, lanes } = withWeb((req) => new Promise((_, reject) => req.signal.addEventListener("abort", () => reject(new Error("aborted")))));
       await core.handle(msg("first"));

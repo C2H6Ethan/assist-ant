@@ -52,7 +52,10 @@ const WEB_NOT_STARTED = "The web task was not started because a change is waitin
 const WEB_WAITING_NOTE = "(A change is still waiting for your OK. A yes would approve that change, nothing in the text above.)";
 const WEB_NOTHING_TO_SEND = "I no longer have that web answer, so nothing was sent. Ask me to look it up again.";
 const WEB_TOO_SLOW = "The web task took too long and was stopped.";
+/** One search runs and one waits; a third is turned away. */
+const MAX_WEB = 2;
 const WEB_BUSY = "Two web searches are already running or waiting. Ask again when one has finished.";
+const WEB_BUSY_APPROVED = "Two web searches are already running or waiting, so the one you approved was not started. Ask again when one has finished.";
 /** After this long without a request the next one starts a new conversation (design.md, Sessions). */
 const IDLE_RESET_MS = 30 * 60_000;
 
@@ -81,6 +84,7 @@ export function createCore(deps: CoreDeps): Core {
   let webTail: Promise<void> = Promise.resolve();
   let stopped = 0;
   let requests = 0;
+  let topics = 0; // counts new topics, which end the earlier web answers
 
   const reply = (text: string, steps: NextStep[] = []) => deps.send({ kind: "reply", text, ...(steps.length ? { steps } : {}) });
   let confirmationTextFor: string | undefined; // the action whose confirmationText was already sent
@@ -125,7 +129,10 @@ export function createCore(deps: CoreDeps): Core {
   /** A new topic ends the old one as soon as it is taken, whether or not it then runs: "those" must not mean something older. */
   const takeTask = (lane: Lane): WebTask | undefined => {
     const task = deps.takeWebTask?.(lane);
-    if (task && !task.followUp) webThread.clear();
+    if (task && !task.followUp) {
+      webThread.clear();
+      topics += 1;
+    }
     return task;
   };
 
@@ -143,8 +150,13 @@ export function createCore(deps: CoreDeps): Core {
    * Runs a web task in its own fresh conversation. Only the instruction goes in, for a follow-up with the earlier answers;
    * the answer goes straight to the owner (design: web tasks).
    */
-  const runWebTask = async ({ instruction, followUp, sendVia }: WebTask, lane: Lane, scope: Scope): Promise<void> => {
-    const startedIn = { conversation: generation, requests };
+  /** What the chat was like when a web task was handed over, to tell later whether it moved on. */
+  interface Asked {
+    conversation: number;
+    requests: number;
+    topics: number;
+  }
+  const runWebTask = async ({ instruction, followUp, sendVia }: WebTask, lane: Lane, scope: Scope, asked: Asked): Promise<void> => {
     // "Send me that" with no earlier answer kept would put a guess on the owner's phone.
     if (followUp && sendVia !== undefined && webThread.isEmpty()) return reply(WEB_NOTHING_TO_SEND);
     const timeout = AbortSignal.timeout(deps.webTimeoutMs ?? WEB_TIMEOUT_MS);
@@ -158,26 +170,30 @@ export function createCore(deps: CoreDeps): Core {
       else {
         answer = cutAnswer(result.text);
         // The chat moved on while this ran: say which question it answers.
-        const moved = requests !== startedIn.requests;
-        message = `${WEB_LABEL}${moved ? ` about "${instruction}"` : ""}\n${answer}`;
+        // A confirmed task may hold personal details the owner approved for it alone, so its words are not repeated.
+        const moved = requests !== asked.requests;
+        message = `${WEB_LABEL}${moved ? (lane === "confirmed" ? " about the search you approved" : ` about "${instruction}"`) : ""}\n${answer}`;
       }
     } catch {
       message = timeout.aborted ? WEB_TOO_SLOW : WEB_FAILED;
     }
     if (scope.stale()) return;
     // A confirmed task carries personal details the owner approved for it alone. Its answer may repeat them, so nothing of it is kept.
-    if (answer !== undefined && lane === "turn" && generation === startedIn.conversation) webThread.add({ asked: instruction, answered: answer });
+    if (answer !== undefined && lane === "turn" && generation === asked.conversation && topics === asked.topics) webThread.add({ asked: instruction, answered: answer });
     if (answer !== undefined && sendVia !== undefined) message = `${message}\n\n${await sendAnswer(answer, sendVia, lane)}`;
+    if (scope.stale()) return; // /stop came while it was being sent
     // A page can say "reply yes". A yes would approve the waiting change, so the owner is told that.
     await reply(deps.confirmation.current() ? `${message}\n\n${WEB_WAITING_NOTE}` : message);
   };
 
   /** Runs a web task beside the chat. It ends with /stop, with its time, or with its answer. */
   const startWeb = (task: WebTask, lane: Lane): void => {
-    if (webPending >= 2) {
-      void reply(WEB_BUSY);
+    if (webPending >= MAX_WEB) {
+      // The task was already taken from the queue, so an approved one is gone: the owner is told to ask again.
+      void reply(lane === "confirmed" ? WEB_BUSY_APPROVED : WEB_BUSY);
       return;
     }
+    const asked: Asked = { conversation: generation, requests, topics };
     webPending += 1;
     const epoch = stopped;
     webTail = webTail
@@ -187,7 +203,7 @@ export function createCore(deps: CoreDeps): Core {
         webRunning = controller;
         const scope: Scope = { signal: controller.signal, stale: () => controller.signal.aborted || epoch !== stopped };
         try {
-          await runWebTask(task, lane, scope);
+          await runWebTask(task, lane, scope, asked);
         } finally {
           webRunning = undefined;
         }
@@ -231,7 +247,7 @@ export function createCore(deps: CoreDeps): Core {
       if (answered && task) {
         // A change is waiting: its yes must not be answered by anything the web brings back.
         if (deps.confirmation.current()) await reply(WEB_NOT_STARTED);
-        else startWeb(task, "turn");
+        else if (!scope.stale()) startWeb(task, "turn"); // /stop may have come while the reply was sent
       }
     });
 
@@ -268,7 +284,7 @@ export function createCore(deps: CoreDeps): Core {
       if (text === "/stop") {
         generation += 1;
         stopped += 1;
-        if (running || webRunning) {
+        if (running || webRunning || webPending > 0) {
           running?.abort();
           webRunning?.abort();
           await reply("Stopped.");
