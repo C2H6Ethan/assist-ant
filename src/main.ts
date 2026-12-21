@@ -32,7 +32,7 @@ const claude = createClaudeConnection({ store: secrets, stampFile: join(config.p
 // The Dashboard needs the running app for what it shows, so the app is built first. (A broken config stops the start before anything listens, and says why.)
 // Without a Telegram token the assistant has no chat channel, but everything else (and the Dashboard) still runs (decision 31).
 const telegramToken = secretFromFile("TELEGRAM_TOKEN_FILE");
-if (!telegramToken) console.error("TELEGRAM_TOKEN_FILE is not set: no chat channel is started");
+if (!telegramToken) console.error("No Telegram chat channel: TELEGRAM_TOKEN_FILE is empty or not set. (The Telegram connector that only sends messages uses the token saved on the Dashboard and is not affected.)");
 const app = await createApp({ config, telegramToken, claudeEnv: () => claude.env() });
 
 const dashboardRequests = createDashboard({
