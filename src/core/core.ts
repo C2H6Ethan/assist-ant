@@ -52,9 +52,9 @@ const WEB_NOT_STARTED = "The web task was not started because a change is waitin
 const WEB_WAITING_NOTE = "(A change is still waiting for your OK. A yes would approve that change, nothing in the text above.)";
 const WEB_NOTHING_TO_SEND = "I no longer have that web answer, so nothing was sent. Ask me to look it up again.";
 const WEB_TOO_SLOW = "The web task took too long and was stopped.";
-/** One search runs and one waits; a third is turned away. */
 /** Said ahead of spoken requests: a speech engine wrote the words down, and it sometimes picks a word that sounds like the right one. */
-const SPOKEN_NOTE = "[From the program, not the owner: these words were spoken and written down by a speech engine. A word may be wrong and sound like the right one, for example a name or a number. If another reading makes more sense, use it. If the difference matters and you cannot tell, ask what was meant.]";
+const SPOKEN_NOTE = "[From the program, not the owner: these words were spoken and written down by a speech engine. A word may be wrong and sound like the right one, for example a name or a number. If another reading makes more sense, use it and say which words you took. If the difference matters and you cannot tell, ask what was meant.]";
+/** One search runs and one waits; a third is turned away. */
 const MAX_WEB = 2;
 const WEB_BUSY = "Two web searches are already running or waiting. Ask again when one has finished.";
 const WEB_BUSY_APPROVED = "Two web searches are already running or waiting, so the one you approved was not started. Ask again when one has finished.";

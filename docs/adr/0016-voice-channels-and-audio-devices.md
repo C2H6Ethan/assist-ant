@@ -34,6 +34,9 @@ A **room** pairs inputs with the outputs they can hear. A confirmation binds to 
 ## Amendment, 2026-12-27: the speech engine is on the server
 Firefox, which the owner uses, has no `SpeechRecognition` that works by default (caniuse: "disabled by default" through Firefox 165; research.md D26). So the Talk page does not use the browser's speech recognition. It records while the button is held, makes a 16 kHz mono WAV in the browser and sends it to the core, which gives it to a `SpeechToText` adapter (the speech container: faster-whisper base.en, measured on the NAS in research.md M8, M9). Audio never leaves the home network. Answers are still spoken by the browser's own voice first (`speechSynthesis`); a NAS voice (Piper) comes later. The self-hearing rule and the tiers above are unchanged.
 
+### Voice timing on the Talk page (2026-12-27)
+A voice confirmation counts when the words were spoken (`speechStartedAt`), not when their text arrived. On the Talk page the button is disabled while an answer plays, and the page reports the quiet gap since its last answer ended (it counts 0.4 s after the browser's "ended" as still playing); the core never accepts a playback end earlier than the moment the confirmation was shown. The page is the owner's own logged-in page, so this is weaker than a device that reports real playback times; hands-free room speakers must report them (docs/voice-review.md 4.3).
+
 ## Alternatives
 - **Home Assistant only.** Keeps the work small, but needs Home Assistant and a speaker to test anything.
 - **Wyoming satellite as our base.** Archived, so we would own a fork.

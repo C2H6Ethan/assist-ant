@@ -83,6 +83,19 @@ describe("speaking to the assistant on the Dashboard", () => {
     expect(handled[0]).toMatchObject({ speechStartedAt: 700, confirmationEndedAt: 400 });
   });
 
+  it("does not let the page claim a playback end earlier than the moment the confirmation was shown", () => {
+    let t = 1000;
+    const handled: Inbound[] = [];
+    const talk = createTalk({ handle: async (m) => void handled.push(m), isIdle: () => true, now: () => t });
+    t = 5000;
+    talk.receive({ kind: "confirmationText", text: "Delete it? Say delete it." });
+    t = 9000;
+    talk.hear("delete it", { speechStartedAt: 8000, confirmationEndedAt: 2000 });
+    expect(handled[0]).toMatchObject({ confirmationEndedAt: 5000 });
+    talk.hear("delete it", { speechStartedAt: 8500, confirmationEndedAt: 7000 });
+    expect(handled[1]).toMatchObject({ confirmationEndedAt: 7000 });
+  });
+
   it("marks answers to spoken requests to be read aloud, in order, and leaves typed requests and status notes silent", () => {
     const { talk } = rig();
     talk.say("typed question");

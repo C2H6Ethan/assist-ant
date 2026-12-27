@@ -39,9 +39,11 @@ const MAX_KEPT = 100;
 export function createTalk(deps: { handle: (msg: Inbound) => Promise<void>; isIdle: () => boolean; now: () => number }): Talk {
   const messages: TalkMessage[] = [];
   let outstanding = 0;
-  // Nothing is spoken on this page yet, so a confirmation "ends" the moment it is shown. When answers are spoken, this becomes the end of playback.
+  // When the last confirmation was shown. The page reports when it finished playing (never earlier than this); if it reports nothing, shown counts as played.
   let confirmationShownAt: number | undefined;
-  let lastWasSpoken = false; // answers to a spoken request are read aloud
+  // The latest request decides: answers that follow a spoken one are read aloud (status notes never are), answers that follow a typed one are not.
+  // Requests run one at a time, so this is only wrong for a late answer to an earlier request after the owner switched.
+  let lastWasSpoken = false;
   let spokenCount = 0;
   const add = (message: TalkMessage): void => {
     messages.push(message);
@@ -71,7 +73,16 @@ export function createTalk(deps: { handle: (msg: Inbound) => Promise<void>; isId
       if (text === "" || text.length > MAX_TALK_CHARS || text.startsWith("/")) return false;
       show(text);
       lastWasSpoken = true;
-      hand({ channel: "voice", room: TALK_PAGE_ROOM, text, receivedAt: deps.now(), ...(timing ? { speechStartedAt: timing.speechStartedAt } : {}), ...(timing?.confirmationEndedAt !== undefined ? { confirmationEndedAt: timing.confirmationEndedAt } : confirmationShownAt === undefined ? {} : { confirmationEndedAt: confirmationShownAt }) });
+      // A playback end earlier than the moment the confirmation was shown cannot be true: the page cannot claim it.
+      const ended = [timing?.confirmationEndedAt, confirmationShownAt].filter((t) => t !== undefined);
+      hand({
+        channel: "voice",
+        room: TALK_PAGE_ROOM,
+        text,
+        receivedAt: deps.now(),
+        ...(timing ? { speechStartedAt: timing.speechStartedAt } : {}),
+        ...(ended.length ? { confirmationEndedAt: Math.max(...ended) } : {}),
+      });
       return true;
     },
     receive: (message) => {

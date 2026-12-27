@@ -129,11 +129,17 @@
     const synth = window.speechSynthesis;
     const stopButton = document.getElementById("voice-stop");
     // Answers to a spoken request are read once, and never the ones that were already there when the page opened.
-    let lastSpoken = Math.max(0, ...[...chat().querySelectorAll("[data-speak]")].map((li) => Number(li.dataset.speak)));
+    const spokenIds = () => [...chat().querySelectorAll("[data-speak]")].map((li) => Number(li.dataset.speak));
+    let lastSpoken = Math.max(0, ...spokenIds());
     let lastEnded; // when the last answer stopped playing, for the quiet gap before a spoken "yes"
+    const OUTPUT_TAIL_MS = 400; // the browser says "ended" a little before the speaker is silent (buffers, Bluetooth, room)
+    let batch = 0; // each reading aloud has its own number, so late "ended" events of a stopped one cannot end the next
+    let stopSpeaking = () => {};
     const sentences = (text) => (text.replace(/\s+/g, " ").trim().match(/[^.!?]+[.!?]*\s*/g) || []).filter((part) => part.trim());
     const speakNew = () => {
       if (!synth || state !== "idle") return;
+      const ids = spokenIds();
+      if (ids.length > 0 && Math.max(...ids) < lastSpoken) lastSpoken = 0; // the server restarted and numbers again from 1
       const fresh = [...chat().querySelectorAll("[data-speak]")].filter((li) => Number(li.dataset.speak) > lastSpoken);
       if (fresh.length === 0) return;
       lastSpoken = Math.max(...fresh.map((li) => Number(li.dataset.speak)));
@@ -145,13 +151,16 @@
         return sentences(copy.textContent);
       });
       if (parts.length === 0) return;
+      const mine = (batch += 1);
       state = "speaking";
       hold.disabled = true;
       stopButton.hidden = false;
       say("Speaking", "You can talk again when it finishes.");
       let left = parts.length;
+      let watchdog;
       const finished = () => {
-        if (state !== "speaking") return;
+        if (mine !== batch || state !== "speaking") return;
+        clearTimeout(watchdog);
         lastEnded = performance.now();
         stopButton.hidden = true;
         ready();
@@ -161,6 +170,8 @@
         synth.cancel();
         finished();
       };
+      // Some browsers never say "ended" (no voice installed, a blocked start): do not stay silent and locked for ever.
+      watchdog = setTimeout(stopSpeaking, 15000 + parts.join("").length * 100);
       parts.forEach((part) => {
         const utterance = new SpeechSynthesisUtterance(part);
         utterance.lang = "en";
@@ -168,7 +179,6 @@
         synth.speak(utterance);
       });
     };
-    let stopSpeaking = () => {};
     stopButton.addEventListener("click", () => stopSpeaking());
     const free = (mine) => {
       clearTimeout(mine.timer);
@@ -186,20 +196,24 @@
     afterShow = () => state === "idle" && ready();
     window.addEventListener("pagehide", () => take && free(take));
 
+    // A recording that could not start: free the microphone, go back to ready, then say why.
+    const giveUp = (mine, say_why) => {
+      free(mine);
+      ready();
+      say_why();
+    };
     const begin = async () => {
       if (state !== "idle" || hold.disabled) return;
       state = "starting";
-      const mine = (take = { chunks: [], released: false, send: true, quietMs: lastEnded === undefined ? undefined : Math.round(performance.now() - lastEnded) });
+      const mine = (take = { chunks: [], released: false, send: true, quietMs: lastEnded === undefined ? undefined : Math.max(0, Math.round(performance.now() - lastEnded - OUTPUT_TAIL_MS)) });
       problem.hidden = true;
       reload.hidden = true;
       try {
         mine.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
         mine.recorder = new MediaRecorder(mine.stream);
       } catch (error) {
-        free(mine);
         blocked = Boolean(error) && error.name !== "NotFoundError" && error.name !== "NotReadableError";
-        ready();
-        return unusableOrFail(error);
+        return giveUp(mine, () => unusableOrFail(error));
       }
       mine.recorder.ondataavailable = (event) => event.data.size && mine.chunks.push(event.data);
       mine.recorder.onerror = () => finish(mine, false);
@@ -210,9 +224,7 @@
       try {
         mine.recorder.start();
       } catch {
-        free(mine); // the browser could not record from this microphone: do not stay stuck in "starting"
-        ready();
-        return fail("The microphone could not start. Try again, or check that no other program is using it.");
+        return giveUp(mine, () => fail("The microphone could not start. Try again, or check that no other program is using it."));
       }
       mine.timer = setTimeout(() => finish(mine, true), MAX_SECONDS * 1000);
       state = "listening";
