@@ -14,6 +14,8 @@ export interface Session {
   tainted: boolean;
   /** The owner's message the running request answers. Quotes for memory are checked against it. */
   ownerMessage?: string;
+  /** The owner's last few messages of this conversation, the current one last. A fact may be built from them while no outside text was read (ADR 0009). */
+  recentOwnerMessages: string[];
   /** Evidence references issued by connector reads in this conversation. A skill may cite only these or the owner's words. */
   evidence: Set<string>;
   /** Lines the code itself adds to the owner's next reply, such as "Noted: ...". The model cannot leave them out. */
@@ -22,7 +24,7 @@ export interface Session {
   /** Skill changes made in this conversation. They are capped so undo history cannot be pushed out. */
   skillChanges: number;
 }
-export const createSession = (): Session => ({ tainted: false, evidence: new Set(), notices: [], steps: createNextSteps(), skillChanges: 0 });
+export const createSession = (): Session => ({ tainted: false, recentOwnerMessages: [], evidence: new Set(), notices: [], steps: createNextSteps(), skillChanges: 0 });
 
 export interface ToolOutput {
   text: string;

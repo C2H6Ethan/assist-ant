@@ -9,12 +9,13 @@ import type { ProposalInput } from "../../src/confirm/proposer.ts";
 import { createFactStore } from "../../src/memory/facts.ts";
 import { unwritableAuditPath } from "../support/unwritable.ts";
 
-function rig(over: { origin?: "telegram" | "voice"; tainted?: boolean; message?: string; auditPath?: string; verdict?: string; asked?: string[] } = {}) {
+function rig(over: { origin?: "telegram" | "voice"; tainted?: boolean; message?: string; auditPath?: string; verdict?: string; asked?: string[]; earlier?: string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "mem-"));
   const store = createFactStore(join(dir, "facts.md"));
   const session = createSession();
   session.tainted = over.tainted ?? false;
   session.ownerMessage = over.message ?? "I live in Kreis 4 in Zurich, so use that for delivery";
+  session.recentOwnerMessages = [...(over.earlier ?? []), session.ownerMessage];
   const proposals: ProposalInput[] = [];
   const [save, forget, undo] = createMemoryTools({
     store,
@@ -28,6 +29,41 @@ function rig(over: { origin?: "telegram" | "voice"; tainted?: boolean; message?:
   return { save: save!, forget: forget!, undo: undo!, store, session, proposals, dir };
 }
 const args = (over: Record<string, unknown> = {}) => ({ key: "delivery_area", text: "Lives in Kreis 4, Zurich", ownerQuote: "I live in Kreis 4 in Zurich", ...over });
+
+describe("save_fact: wording that the owner built over a few messages", () => {
+  const EARLIER = ["Save my bus station, it is spelled J-O-N-A-W-E-I-D-E-N", "Yes, exactly, Jona Weiden is how it is written"];
+  const fix = { key: "bus_station", text: "My bus station is Jona Weiden", ownerQuote: EARLIER[0] };
+
+  it("accepts a quote from one of the owner's last messages, with the second model seeing all of them, and asks the owner to confirm by voice", async () => {
+    const asked: string[] = [];
+    const { save, proposals } = rig({ origin: "voice", verdict: "SAFE", asked, earlier: EARLIER, message: "Yoda Viden, the first four letters together" });
+    const out = await save.handler(fix);
+    expect(out.isError).toBe(false);
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0]!.summary).toBe("remember that My bus station is Jona Weiden");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("J-O-N-A-W-E-I-D-E-N");
+    expect(asked[0]).toContain("Yoda Viden");
+  });
+
+  it("still refuses a quote from an earlier message when the second model does not agree the owner's messages state the fact", async () => {
+    const { save, store, proposals } = rig({ origin: "voice", verdict: "UNSAFE", earlier: EARLIER, message: "ok" });
+    expect((await save.handler(fix)).isError).toBe(true);
+    expect(proposals).toEqual([]);
+    expect(store.list()).toEqual([]);
+  });
+
+  it("does not use earlier messages after outside text was read: only the current message counts then", async () => {
+    const { save, proposals } = rig({ origin: "voice", tainted: true, verdict: "SAFE", earlier: EARLIER, message: "ok" });
+    expect((await save.handler(fix)).isError).toBe(true);
+    expect(proposals).toEqual([]);
+  });
+
+  it("does not take a quote the owner never wrote, even if an earlier message is near it", async () => {
+    const { save } = rig({ origin: "voice", verdict: "SAFE", earlier: EARLIER, message: "ok" });
+    expect((await save.handler({ ...fix, ownerQuote: "My bus station is Jona Weiden, said the owner" })).isError).toBe(true);
+  });
+});
 
 describe("save_fact", () => {
   it("saves silently on Telegram when the quote is in the owner's current message", async () => {
@@ -136,7 +172,7 @@ describe("save_fact", () => {
     store.save({ key: "home", text: "Lives in Bern", label: "sensitive" });
     await save.handler(args({ key: "home", text: "Lives in Basel now", ownerQuote: "I live in Basel now", shareable: true, reviewAfter: "2020-01-01" }));
     expect(store.list().map((f) => [f.key, f.text, f.label, f.reviewAfter])).toEqual([["home", "Lives in Basel now", "sensitive", undefined]]);
-    expect(JSON.parse(asked[0]!)).toEqual({ message: "I moved, I live in Basel now", name: "home", fact: "Lives in Basel now", replaces: "Lives in Bern" });
+    expect(JSON.parse(asked[0]!)).toEqual({ messages: ["I moved, I live in Basel now"], name: "home", fact: "Lives in Basel now", replaces: "Lives in Bern" });
   });
 
   it.each(["UNSAFE", "SAFE, but", ""])("after outside text, falls back to the exact sentence when the second model answers %j", async (verdict) => {

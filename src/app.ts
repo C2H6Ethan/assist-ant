@@ -64,6 +64,9 @@ import { createHttpClient, systemResolver } from "./connectors/net.ts";
 import { createWebAgent } from "./web/agent.ts";
 import { createFileSecretStore, type SecretStore } from "./secrets/store.ts";
 
+/** How many of the owner's last messages a remembered fact may be built from (ADR 0009). */
+const RECENT_OWNER_MESSAGES = 4;
+
 /** The folder of reviewed connector manifests that ships with the app. */
 const CATALOGUE_DIR = fileURLToPath(new URL("../catalogue", import.meta.url));
 
@@ -341,10 +344,12 @@ export async function createApp(options: AppOptions): Promise<App> {
       dayLog.record(originOf(msg.channel) === "telegram" ? { kind: "owner", text: msg.text } : { kind: "read_untrusted", text: "a spoken request (words left out)" });
       context = { origin: originOf(msg.channel), ...(msg.room ? { room: msg.room } : {}) };
       session.ownerMessage = msg.text;
+      session.recentOwnerMessages = [...session.recentOwnerMessages, msg.text].slice(-RECENT_OWNER_MESSAGES);
     },
     onNewConversation: () => {
       session.tainted = false;
       delete session.ownerMessage;
+      session.recentOwnerMessages = [];
       session.evidence.clear();
       session.skillChanges = 0;
       session.notices.length = 0;
