@@ -31,6 +31,15 @@ describe("core", () => {
     expect(sent).toEqual([{ kind: "reply", text: "answer 1: is Severance in Sonarr" }]);
   });
 
+  it("tells the agent when the words were spoken and written down by a speech engine, and not when they were typed", async () => {
+    const { core, runner } = build();
+    await core.handle({ channel: "voice", room: "talk-page", text: "is Sonar on", receivedAt: Date.now() });
+    expect(runner.requests[0]!.prompt).toMatch(/^\[From the program, not the owner: .*spoken.*sound/);
+    expect(runner.requests[0]!.prompt.endsWith("\n\nis Sonar on")).toBe(true);
+    await core.handle(msg("is Sonarr on"));
+    expect(runner.requests[1]!.prompt).toBe("is Sonarr on");
+  });
+
   it("continues the same conversation for the next message", async () => {
     const { core, runner } = build();
     await core.handle(msg("one"));

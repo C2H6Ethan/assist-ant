@@ -53,6 +53,8 @@ const WEB_WAITING_NOTE = "(A change is still waiting for your OK. A yes would ap
 const WEB_NOTHING_TO_SEND = "I no longer have that web answer, so nothing was sent. Ask me to look it up again.";
 const WEB_TOO_SLOW = "The web task took too long and was stopped.";
 /** One search runs and one waits; a third is turned away. */
+/** Said ahead of spoken requests: a speech engine wrote the words down, and it sometimes picks a word that sounds like the right one. */
+const SPOKEN_NOTE = "[From the program, not the owner: these words were spoken and written down by a speech engine. A word may be wrong and sound like the right one, for example a name or a number. If another reading makes more sense, use it. If the difference matters and you cannot tell, ask what was meant.]";
 const MAX_WEB = 2;
 const WEB_BUSY = "Two web searches are already running or waiting. Ask again when one has finished.";
 const WEB_BUSY_APPROVED = "Two web searches are already running or waiting, so the one you approved was not started. Ask again when one has finished.";
@@ -223,7 +225,8 @@ export function createCore(deps: CoreDeps): Core {
       deps.takeSteps?.(); // none left over from a request that failed
       deps.onRequestStart?.({ ...msg, text });
       let answered = false;
-      const prompt = answeredChange === undefined || sessionId === undefined ? text : `[From the program, not the owner: the change you proposed was answered and the owner was told: "${answeredChange}"]\n\n${text}`;
+      const spoken = msg.channel === "voice" ? `${SPOKEN_NOTE}\n\n${text}` : text;
+      const prompt = answeredChange === undefined || sessionId === undefined ? spoken : `[From the program, not the owner: the change you proposed was answered and the owner was told: "${answeredChange}"]\n\n${spoken}`;
       answeredChange = undefined;
       try {
         const result = await deps.runner.run({ profile: "home", prompt, ...(sessionId ? { sessionId } : {}), signal: scope.signal });

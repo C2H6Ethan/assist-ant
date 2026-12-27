@@ -1,6 +1,6 @@
 # The speech container (research.md M8): faster-whisper with the English base model inside the image,
 # so it needs no internet when it runs and the model cannot change under it.
-FROM python:3.12.13-slim
+FROM python:3.12.13-slim@sha256:229a2c5bfa27522db7815ea81f9bed70af17ccb9de9fc7ad142b1877b5830d36
 
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN pip install faster-whisper==1.2.1

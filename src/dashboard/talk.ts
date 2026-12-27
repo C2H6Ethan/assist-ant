@@ -30,6 +30,8 @@ const MAX_KEPT = 100;
 export function createTalk(deps: { handle: (msg: Inbound) => Promise<void>; isIdle: () => boolean; now: () => number }): Talk {
   const messages: TalkMessage[] = [];
   let outstanding = 0;
+  // Nothing is spoken on this page yet, so a confirmation "ends" the moment it is shown. When answers are spoken, this becomes the end of playback.
+  let confirmationShownAt: number | undefined;
   const add = (message: TalkMessage): void => {
     messages.push(message);
     if (messages.length > MAX_KEPT) messages.shift();
@@ -56,10 +58,13 @@ export function createTalk(deps: { handle: (msg: Inbound) => Promise<void>; isId
       const text = input.trim();
       if (text === "" || text.length > MAX_TALK_CHARS || text.startsWith("/")) return false;
       show(text);
-      hand({ channel: "voice", room: TALK_PAGE_ROOM, text, receivedAt: deps.now() });
+      hand({ channel: "voice", room: TALK_PAGE_ROOM, text, receivedAt: deps.now(), ...(confirmationShownAt === undefined ? {} : { confirmationEndedAt: confirmationShownAt }) });
       return true;
     },
-    receive: (message) => add({ from: "assistant", text: message.text, ...(message.kind === "confirmationText" ? { exact: true as const } : {}), ...(message.steps ? { steps: message.steps } : {}) }),
+    receive: (message) => {
+      if (message.kind === "confirmationText") confirmationShownAt = deps.now();
+      add({ from: "assistant", text: message.text, ...(message.kind === "confirmationText" ? { exact: true as const } : {}), ...(message.steps ? { steps: message.steps } : {}) });
+    },
     messages: () => messages,
     busy: () => outstanding > 0 || !deps.isIdle(),
   };

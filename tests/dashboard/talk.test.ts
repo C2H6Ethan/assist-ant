@@ -64,6 +64,19 @@ describe("speaking to the assistant on the Dashboard", () => {
     expect(talk.busy()).toBe(true);
   });
 
+  it("counts the confirmation as finished when it was shown, since nothing is played yet, so a quick spoken yes is heard", () => {
+    let t = 1000;
+    const handled: Inbound[] = [];
+    const talk = createTalk({ handle: async (m) => void handled.push(m), isIdle: () => true, now: () => t });
+    talk.hear("first words");
+    expect(handled[0]).not.toHaveProperty("confirmationEndedAt");
+    t = 5000;
+    talk.receive({ kind: "confirmationText", text: "Delete the file? Say delete it." });
+    t = 6000;
+    talk.hear("delete it");
+    expect(handled[1]).toMatchObject({ confirmationEndedAt: 5000 });
+  });
+
   it("never lets speech act as a typed command", () => {
     const { talk, handled } = rig();
     expect(talk.hear("/new")).toBe(false);
