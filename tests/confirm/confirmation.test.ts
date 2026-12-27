@@ -206,6 +206,14 @@ describe("voice confirmation", () => {
     expect(ran).toHaveLength(1);
   });
 
+  it("tier 2: the phrase said after the window runs nothing and the owner is told it ran out of time, not left to the agent", async () => {
+    confirmation.propose(del({ origin: "voice", room: "kitchen" }));
+    now += 50_000;
+    const late = await confirmation.respond(voice("Delete it.", { confirmationEndedAt: T0 }));
+    expect(late).toEqual({ handled: true, reply: expect.stringContaining("ran out of time") });
+    expect(ran).toHaveLength(0);
+  });
+
   it("tier 1: a yes more than 15 seconds after the confirmationText is too late", async () => {
     confirmation.propose(add({ origin: "voice", room: "kitchen" }));
     now += 20_000;

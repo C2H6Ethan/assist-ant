@@ -100,6 +100,7 @@ export interface ConfirmationDeps {
 const TELEGRAM_WINDOW_MS = 2 * 60_000;
 const VOICE_WINDOW_MS = { 1: 15_000, 2: 30_000 } as const;
 const PANEL_WINDOW_MS = 10 * 60_000;
+const TOO_LATE = "That request ran out of time, so nothing was changed. Ask me again if you still want it.";
 const VOICE_QUIET_GAP_MS = 500;
 const NOTE_LIMIT = 200;
 // Voice replies are accepted a little after the window, to cover the confirmationText itself playing out.
@@ -191,7 +192,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
     expired = undefined;
     const said = normalise(text);
     if (late && (said === "yes" || said === late.phrase)) {
-      return { handled: true, reply: "That request ran out of time, so nothing was changed. Ask me again if you still want it." };
+      return { handled: true, reply: TOO_LATE };
     }
     return { handled: false };
   };
@@ -294,7 +295,9 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
         const window = VOICE_WINDOW_MS[action.tier === 1 ? 1 : 2];
         if (spoke - ended > window) {
           settle("expired");
-          return { handled: false };
+          // The words were the answer, only too late: say so, instead of passing "delete it" on as a new request.
+          const answered = action.tier === 1 ? text === "yes" : text === action.phrase;
+          return answered ? { handled: true, reply: TOO_LATE } : { handled: false };
         }
         const confirmed = action.tier === 1 ? text === "yes" : text === action.phrase;
         if (confirmed) return run(action);
