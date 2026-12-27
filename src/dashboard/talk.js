@@ -132,6 +132,7 @@
     const spokenIds = () => [...chat().querySelectorAll("[data-speak]")].map((li) => Number(li.dataset.speak));
     let lastSpoken = Math.max(0, ...spokenIds());
     let lastEnded; // when the last answer stopped playing, for the quiet gap before a spoken "yes"
+    const QUIET_BEFORE_TALKING_MS = 1000; // longer than the tail below plus the server's quiet gap (0.5 s)
     const OUTPUT_TAIL_MS = 400; // the browser says "ended" a little before the speaker is silent (buffers, Bluetooth, room)
     let batch = 0; // each reading aloud has its own number, so late "ended" events of a stopped one cannot end the next
     let stopSpeaking = () => {};
@@ -158,7 +159,8 @@
         clearTimeout(watchdog);
         lastEnded = performance.now();
         stopButton.hidden = true;
-        ready();
+        // A spoken "yes" counts only after the speaker has been quiet for a moment: wait that long, so a quick press is never thrown away.
+        setTimeout(() => mine === batch && state === "speaking" && ready(), QUIET_BEFORE_TALKING_MS);
       };
       stopSpeaking = () => {
         left = 0;

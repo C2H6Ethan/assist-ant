@@ -113,6 +113,23 @@ const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 const isNo = (text: string): boolean => ["no", "cancel", "stop", "never mind", "nevermind", "abort"].includes(normalise(text));
 const isNearYes = (text: string): boolean => /^(y|yeah|yep|yup|ok|okay|sure|yes\b.*)$/.test(normalise(text));
 
+/** Few letters apart: the number of single-letter changes to turn one text into the other. */
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length]!;
+}
+/** A short reply that sounds like the phrase: the speech engine most likely misheard it ("deleted", "dilute it"). */
+const isNearPhrase = (text: string, phrase: string): boolean => {
+  const heard = normalise(text);
+  if (heard.split(/\s+/).length > 3) return false;
+  return editDistance(heard, phrase) <= 3 || heard.split(/\s+/).some((word) => word.length >= 4 && phrase.split(" ").some((p) => p.slice(0, 4) === word.slice(0, 4)));
+};
+
 /** The tier an action needs: the manifest's own, raised by the code floors (destructive, generated, impact note, tainted, "yes" in the text). */
 function tierFor(input: ProposalInput, hasNoteOrYes: boolean): Tier {
   if (input.baseTier === 3) return 3;
@@ -285,7 +302,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
 
       // Anything else cancels. A near-yes gets a short hint so it does not reach the model as a new request.
       settle("cancelled");
-      if (isNearYes(reply.text)) {
+      if (isNearYes(reply.text) || (action.tier === 2 && reply.channel === "voice" && action.phrase !== undefined && isNearPhrase(reply.text, action.phrase))) {
         return {
           handled: true,
           reply:

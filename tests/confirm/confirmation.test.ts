@@ -224,6 +224,17 @@ describe("voice confirmation", () => {
     expect(ran).toHaveLength(1);
   });
 
+  it("tier 2: a misheard phrase cancels, but the owner is told what to say instead of the assistant guessing what was meant", async () => {
+    for (const heard of ["deleted", "Delete.", "delete him", "dilute it"]) {
+      confirmation.propose(del({ origin: "voice", room: "kitchen" }));
+      const outcome = await confirmation.respond(voice(heard));
+      expect(outcome).toEqual({ handled: true, reply: "Cancelled. For this I need you to say 'delete it'." });
+      expect(ran).toHaveLength(0);
+    }
+    confirmation.propose(del({ origin: "voice", room: "kitchen" }));
+    expect((await confirmation.respond(voice("What is the weather like in Zurich today?"))).handled).toBe(false); // a new request goes on to the agent
+  });
+
   it("tier 2: the phrase of another kind does not confirm", async () => {
     confirmation.propose(del({ origin: "voice", room: "kitchen" }));
     await confirmation.respond(voice("update it"));
