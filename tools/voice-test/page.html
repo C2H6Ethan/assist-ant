@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voice test</title>
+<style>
+body{font:18px/1.5 system-ui,sans-serif;max-width:640px;margin:2rem auto;padding:0 1rem}
+h1{font-size:1.2rem}.say{font-size:2rem;margin:1.5rem 0;font-weight:600}.note{color:#666}
+button{font:inherit;padding:.6rem 1.1rem;margin:.2rem;border-radius:.5rem;border:1px solid #888;background:#fff;cursor:pointer}
+button.rec{background:#c00;color:#fff;border-color:#c00}.bar{height:.5rem;background:#ddd;border-radius:1rem;margin:1rem 0}.bar i{display:block;height:100%;background:#2a7;border-radius:1rem}
+#msg{min-height:1.5em;color:#a00}
+</style></head><body>
+<h1>Voice test: read each sentence out loud</h1>
+<div class="bar"><i id="bar"></i></div>
+<p id="count"></p>
+<p class="say" id="say"></p>
+<p class="note" id="note"></p>
+<p><button id="rec">Record</button> <button id="play" disabled>Play it back</button></p>
+<p><button id="back">← Back</button> <button id="next">Next →</button></p>
+<p id="msg"></p>
+<p class="note">Click Record, say the sentence, click Stop. Record again to redo it. Clips stay on this computer. Close this page when you are done.</p>
+<script>
+let state, i = 0, recorder, stream, chunks = [], recording = false;
+const $ = (id) => document.getElementById(id);
+const toWav = async (blob) => {
+  const context = new AudioContext();
+  const decoded = await context.decodeAudioData(await blob.arrayBuffer()).finally(() => context.close());
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * 16000)), 16000);
+  const source = offline.createBufferSource();
+  source.buffer = decoded; source.connect(offline.destination); source.start();
+  const samples = (await offline.startRendering()).getChannelData(0);
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const w = (at, s) => [...s].forEach((c, k) => view.setUint8(at + k, c.charCodeAt(0)));
+  w(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); w(8, "WAVEfmt ");
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true); view.setUint32(28, 32000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  w(36, "data"); view.setUint32(40, samples.length * 2, true);
+  new Int16Array(view.buffer, 44).set(samples.map((x) => Math.max(-1, Math.min(1, x)) * 32767));
+  return new Blob([view.buffer], { type: "audio/wav" });
+};
+const show = () => {
+  const s = state.sentences[i];
+  $("count").textContent = `${i + 1} of ${state.sentences.length}` + (state.done.includes(i) ? " (recorded)" : "");
+  $("say").textContent = s.text;
+  $("note").textContent = s.note || "";
+  $("bar").style.width = (100 * state.done.length / state.sentences.length) + "%";
+  $("play").disabled = !state.done.includes(i);
+  $("rec").textContent = recording ? "Stop" : state.done.includes(i) ? "Record again" : "Record";
+  $("rec").className = recording ? "rec" : "";
+};
+const fail = (t) => ($("msg").textContent = t);
+$("rec").onclick = async () => {
+  fail("");
+  if (recording) return recorder.stop();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  } catch { return fail("The microphone is blocked or in use."); }
+  chunks = []; recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const at = i;
+  recorder.onstop = async () => {
+    recording = false; stream.getTracks().forEach((t) => t.stop());
+    try {
+      const wav = await toWav(new Blob(chunks, { type: recorder.mimeType }));
+      const r = await fetch(`/clip/${at}`, { method: "PUT", body: wav });
+      if (!r.ok) throw new Error();
+      if (!state.done.includes(at)) state.done.push(at);
+    } catch { fail("That recording could not be saved. Try again."); }
+    show();
+  };
+  recorder.start(); recording = true; show();
+};
+$("play").onclick = () => new Audio(`/clip/${i}?t=${Date.now()}`).play();
+$("next").onclick = () => { if (!recording && i < state.sentences.length - 1) { i++; show(); } };
+$("back").onclick = () => { if (!recording && i > 0) { i--; show(); } };
+fetch("/state").then((r) => r.json()).then((s) => { state = s; i = Math.max(0, s.sentences.findIndex((_, k) => !s.done.includes(k))); show(); });
+</script></body></html>

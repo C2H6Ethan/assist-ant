@@ -26,3 +26,6 @@ local/
 
 # The owner's own test questions and the recorded runs of the web search tests
 evals/web/results/
+
+# Recorded test sentences of the voice test tool (the owner's own voice)
+tools/voice-test/clips/
