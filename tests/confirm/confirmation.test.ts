@@ -224,15 +224,21 @@ describe("voice confirmation", () => {
     expect(ran).toHaveLength(1);
   });
 
-  it("tier 2: a misheard phrase cancels, but the owner is told what to say instead of the assistant guessing what was meant", async () => {
-    for (const heard of ["deleted", "Delete.", "delete him", "dilute it"]) {
-      confirmation.propose(del({ origin: "voice", room: "kitchen" }));
-      const outcome = await confirmation.respond(voice(heard));
-      expect(outcome).toEqual({ handled: true, reply: "Cancelled. For this I need you to say 'delete it'." });
-      expect(ran).toHaveLength(0);
-    }
+  it("tier 2: a misheard phrase runs nothing and the action keeps waiting, so the owner can say it again", async () => {
     confirmation.propose(del({ origin: "voice", room: "kitchen" }));
-    expect((await confirmation.respond(voice("What is the weather like in Zurich today?"))).handled).toBe(false); // a new request goes on to the agent
+    for (const heard of ["deleted", "Delete.", "delete him", "dilute it", "Eat it."]) {
+      expect(await confirmation.respond(voice(heard))).toEqual({ handled: true, reply: "I did not catch that. Say 'delete it' to confirm, or say no." });
+      expect(ran).toHaveLength(0);
+      expect(confirmation.current()).toBeDefined();
+    }
+    await confirmation.respond(voice("Delete it."));
+    expect(ran).toHaveLength(1);
+  });
+
+  it("tier 2: a long different message still cancels and goes on to the agent", async () => {
+    confirmation.propose(del({ origin: "voice", room: "kitchen" }));
+    expect((await confirmation.respond(voice("What is the weather like in Zurich today?"))).handled).toBe(false);
+    expect(confirmation.current()).toBeUndefined();
   });
 
   it("tier 2: the phrase of another kind does not confirm", async () => {

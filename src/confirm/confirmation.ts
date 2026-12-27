@@ -127,7 +127,7 @@ function editDistance(a: string, b: string): number {
 const isNearPhrase = (text: string, phrase: string): boolean => {
   const heard = normalise(text);
   if (heard.split(/\s+/).length > 3) return false;
-  return editDistance(heard, phrase) <= 3 || heard.split(/\s+/).some((word) => word.length >= 4 && phrase.split(" ").some((p) => p.slice(0, 4) === word.slice(0, 4)));
+  return editDistance(heard, phrase) <= 4 || heard.split(/\s+/).some((word) => word.length >= 4 && phrase.split(" ").some((p) => p.slice(0, 4) === word.slice(0, 4)));
 };
 
 /** The tier an action needs: the manifest's own, raised by the code floors (destructive, generated, impact note, tainted, "yes" in the text). */
@@ -300,9 +300,14 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
         if (confirmed) return run(action);
       }
 
+      // Misheard phrase: nothing runs and the action keeps waiting, so the owner can simply say it again.
+      if (action.tier === 2 && reply.channel === "voice" && action.phrase !== undefined && isNearPhrase(reply.text, action.phrase)) {
+        return { handled: true, reply: `I did not catch that. Say '${action.phrase}' to confirm, or say no.` };
+      }
+
       // Anything else cancels. A near-yes gets a short hint so it does not reach the model as a new request.
       settle("cancelled");
-      if (isNearYes(reply.text) || (action.tier === 2 && reply.channel === "voice" && action.phrase !== undefined && isNearPhrase(reply.text, action.phrase))) {
+      if (isNearYes(reply.text)) {
         return {
           handled: true,
           reply:
