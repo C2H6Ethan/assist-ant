@@ -55,7 +55,7 @@ describe("restarting a container that matters (S6 manual check, automated)", () 
     });
     expect(confirmation.current()).toMatchObject({ tier: 2, phrase: "do it" });
     expect(confirmation.confirmationText("voice", "kitchen")).toBe(
-      "I will restart the container tailscale.\nNote from the assistant: Tailscale is your remote access; you may lose the connection to the NAS for a minute.\nSay 'do it' to confirm.",
+      "I will restart the container tailscale.\nHeads-up: Tailscale is your remote access; you may lose the connection to the NAS for a minute.\nSay 'do it' to confirm.",
     );
   });
 });

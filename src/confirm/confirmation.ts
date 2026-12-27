@@ -249,7 +249,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       if (!pending) return "";
       if (shown?.id !== pending.id) shown = { id: pending.id, at: deps.now() };
       const lines = [`I will ${pending.summary}.`];
-      if (pending.note) lines.push(`Note from the assistant: ${pending.note}`);
+      if (pending.note) lines.push(`Heads-up: ${pending.note}`);
       if (dashboardOnly(pending)) lines.push("Approve it on the dashboard.");
       else if (channel === "telegram") lines.push("Reply yes within 2 minutes.");
       else if (pending.tier === 2 && pending.phrase) lines.push(`Say '${pending.phrase}' to confirm.`);

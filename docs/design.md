@@ -149,7 +149,7 @@ A failed check returns the valid choices, so the model can pick again or ask. On
 Code builds every confirmation from validated parameters and live data, never from model text. Voice examples:
 - Tier 1: "Add Severance, 2022, to Sonarr in HD-720p, folder tv, all episodes, search now. Shall I?"
 - Tier 2: "I will delete Severance and its 24 episode files, 61 GB, from disk. Say 'delete it' to confirm."
-- Tier 2 with an impact note: "I will restart the stack tailscale. Note from the assistant: this is your remote access path. Say 'restart all' to confirm."
+- Tier 2 with an impact note: "I will restart the stack tailscale. Heads-up: this is your remote access path. Say 'restart all' to confirm."
 
 On Telegram the same text ends with "Reply yes within 2 minutes." For connectors, the confirmation comes from the manifest template filled by code. For generated connectors it also shows the raw request built by code: method, host, path and key fields.
 

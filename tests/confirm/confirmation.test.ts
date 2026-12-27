@@ -157,8 +157,8 @@ describe("tiers", () => {
   it("cuts an impact note at 200 characters and shows it on its own labelled line", () => {
     confirmation.propose(add({ impactNote: "x".repeat(300) }));
     const text = confirmation.confirmationText("telegram");
-    const noteLine = text.split("\n").find((l) => l.startsWith("Note from the assistant:"))!;
-    expect(noteLine.length).toBeLessThanOrEqual("Note from the assistant: ".length + 200);
+    const noteLine = text.split("\n").find((l) => l.startsWith("Heads-up:"))!;
+    expect(noteLine.length).toBeLessThanOrEqual("Heads-up: ".length + 200);
     expect(text.split("\n")[0]).not.toContain("xxx");
   });
 
