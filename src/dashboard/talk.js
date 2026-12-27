@@ -114,7 +114,6 @@
     box.hidden = false;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       // Say what to do instead of only what is wrong: the controls give way to the two ways to a secure address.
-      document.querySelectorAll("[data-port]").forEach((node) => (node.textContent = location.port || "8787"));
       document.getElementById("voice-controls").hidden = true;
       document.getElementById("voice-secure").hidden = false;
       return;

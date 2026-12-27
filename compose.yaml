@@ -29,6 +29,7 @@ services:
       TELEGRAM_TOKEN_FILE: /run/secrets/telegram_token
       WEB_BROWSER_URL: http://browser:8931/mcp # web search is built in; the Dashboard turns it off
       SPEECH_URL: http://speech:9000 # the microphone on the Talk page; says "not running" until the voice profile is started
+      DASHBOARD_HOST_PORT: ${DASHBOARD_PORT:-8787} # only shown in the Talk page help about secure addresses
       TTS_URL: http://tts:5000 # reads answers aloud; the browser's own voice is used until the voice profile is started
       DASHBOARD_REFUSE_FROM: browser # it shares a network with the core and must never reach the Dashboard
     volumes:

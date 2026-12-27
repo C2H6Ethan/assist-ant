@@ -54,6 +54,8 @@ export interface DashboardDeps {
   speech?: SpeechToText;
   /** The voice that reads answers aloud; without it the page uses the browser's own voice. */
   tts?: TextToSpeech;
+  /** The port the Dashboard is published on, shown in the help about secure addresses. */
+  hostPort?: string;
   /** Fresh snapshots of the running assistant, asked for when a page is opened. */
   views: Views;
   now: () => number;
@@ -172,7 +174,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
       const all = queryValue(ctx.req, "all") === "1" ? "all=1&" : "";
       return redirect(`/what-it-knows?${all}result=${removed ? "removed" : "missing"}`);
     },
-    ...talkRoutes(deps.talk, deps.speech, deps.tts, () => deps.views.waiting()?.where === "voice", deps.now),
+    ...talkRoutes(deps.talk, deps.speech, deps.tts, deps.hostPort ?? "8787", () => deps.views.waiting()?.where === "voice", deps.now),
     ...approvalRoutes({ strict: deps.strict, propose: deps.actions.propose, actions: deps.actions, views: deps.views, now: deps.now, record, nameIfOn }),
     ...connectorRoutes({ ...deps.connectors, actions: deps.actions, record }),
     ...accountRoutes({ auth, record }),

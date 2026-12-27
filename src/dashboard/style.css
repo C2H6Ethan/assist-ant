@@ -61,6 +61,8 @@ code, .mono { font-family: var(--mono); font-size: 0.875em; }
 .sub, .hint { font-size: 0.875rem; line-height: 1.43; color: var(--text-2); }
 .prose { max-width: 65ch; }
 .prose + .prose { margin-top: var(--s3); }
+/* A class that sets display (.notice, .btn, ...) must not show what the page marks hidden. */
+[hidden] { display: none !important; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Status words: only problems get colour */

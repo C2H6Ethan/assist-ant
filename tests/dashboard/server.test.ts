@@ -63,7 +63,7 @@ const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; verdict?: "ok" | "refused" | "unknown"; connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean; speech?: SpeechToText; tts?: TextToSpeech } = {}) {
+async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; verdict?: "ok" | "refused" | "unknown"; connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean; speech?: SpeechToText; tts?: TextToSpeech; hostPort?: string } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
@@ -122,7 +122,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const talk = createTalk({ handle: async (msg) => (inbound.push(msg), void talked.push(msg.text)), isIdle: () => !talkState.busy, now: () => NOW });
   const webSet: boolean[] = [];
   const removed: string[] = [];
-  const handler = createDashboard({ forget: (kind, name) => (removed.push(`${kind} ${name}`), name !== "gone"), webSearch: { status: () => (over.overview ?? OVERVIEW).web, set: async (on) => void webSet.push(on) }, talk, ...(over.speech ? { speech: over.speech } : {}), ...(over.tts ? { tts: over.tts } : {}), auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ forget: (kind, name) => (removed.push(`${kind} ${name}`), name !== "gone"), webSearch: { status: () => (over.overview ?? OVERVIEW).web, set: async (on) => void webSet.push(on) }, talk, ...(over.speech ? { speech: over.speech } : {}), ...(over.tts ? { tts: over.tts } : {}), ...(over.hostPort ? { hostPort: over.hostPort } : {}), auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -1292,6 +1292,21 @@ describe("dashboard: talk by voice", () => {
       const csp = (await rig.go("/talk", { cookie: rig.cookie })).headers.get("content-security-policy") ?? "";
       expect(csp).toContain("media-src blob:");
       expect(csp).toContain("default-src 'none'");
+    });
+
+    it("shows the port the Dashboard is published on in the secure-address help, not the one inside the container", async () => {
+      const rig = await start({ speech: heard("hi"), hostPort: "8444" });
+      const cookie = await rig.signUp();
+      const page = await (await rig.go("/talk", { cookie })).text();
+      expect(page).toContain("http://localhost:8444/talk");
+      expect(page).toContain("tailscale serve --bg 8444");
+      expect(page).not.toContain("8787");
+    });
+
+    it("keeps whatever the page marks hidden hidden, even for classes that set display", async () => {
+      const rig = await open(heard("hi"));
+      const css = await (await rig.go("/style.css")).text();
+      expect(css).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important/);
     });
 
     it("tells the page that the server voice is there only when it is", async () => {

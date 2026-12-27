@@ -37,13 +37,14 @@ function timing(speechStartedAt: number, quietBeforeMs: string | string[] | unde
 }
 
 /** Typing and speaking to the assistant. What is said is never written to the Dashboard's audit lines; the assistant logs its own actions. */
-export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, tts: TextToSpeech | undefined, confirmingByVoice: () => boolean, now: () => number): Routes {
+export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, tts: TextToSpeech | undefined, hostPort: string, confirmingByVoice: () => boolean, now: () => number): Routes {
   let listening = false; // the speech engine does one recording at a time
-  const show: Handler = (ctx) => page(200, talkPage(talk.messages(), talk.busy(), ctx.chrome!, undefined, speech !== undefined, tts !== undefined));
+  const voiceOptions = () => (speech ? { serverVoice: tts !== undefined, port: hostPort } : undefined);
+  const show: Handler = (ctx) => page(200, talkPage(talk.messages(), talk.busy(), ctx.chrome!, undefined, voiceOptions()));
   const send: Handler = (ctx) => {
     const text = (ctx.form["text"] ?? "").trim();
     if (talk.say(text) || text === "") return redirect("/talk");
-    return page(400, talkPage(talk.messages(), talk.busy(), ctx.chrome!, { typed: text, text: `That is too long. Keep it under ${MAX_TALK_CHARS} characters.` }, speech !== undefined, tts !== undefined));
+    return page(400, talkPage(talk.messages(), talk.busy(), ctx.chrome!, { typed: text, text: `That is too long. Keep it under ${MAX_TALK_CHARS} characters.` }, voiceOptions()));
   };
   const stop: Handler = () => {
     talk.say("/stop");

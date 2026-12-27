@@ -52,6 +52,7 @@ const dashboardRequests = createDashboard({
   // The speech container of the Docker install (compose profile "voice"). Without it the microphone says so and typing still works.
   ...(process.env["SPEECH_URL"] ? { speech: createHttpSpeechToText({ url: process.env["SPEECH_URL"], timeoutMs: 20_000 }) } : {}),
   // The voice container (same profile): it reads answers aloud. Without it the Talk page uses the browser's own voice.
+  ...(process.env["DASHBOARD_HOST_PORT"] ? { hostPort: process.env["DASHBOARD_HOST_PORT"] } : {}),
   ...(process.env["TTS_URL"] ? { tts: createHttpTextToSpeech({ url: process.env["TTS_URL"], timeoutMs: 20_000 }) } : {}),
   now: Date.now,
   timeZone: config.timeZone,

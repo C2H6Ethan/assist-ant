@@ -9,7 +9,13 @@ const REFRESH_SECONDS = 2;
 const nextSteps = (m: TalkMessage): string =>
   m.steps ? `<p class="next">${m.steps.map((s) => `<a class="btn" href="${esc(s.path)}">${esc(s.label)}</a>`).join("")}</p>` : "";
 
-export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome: Chrome, problem?: { text: string; typed: string }, voice = false, serverVoice = false): string {
+/** The microphone is on the page. `serverVoice`: answers are read by the voice container. `port`: the port the Dashboard is published on, for the help about secure addresses. */
+export interface VoiceOptions {
+  serverVoice: boolean;
+  port: string;
+}
+
+export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome: Chrome, problem?: { text: string; typed: string }, voice?: VoiceOptions): string {
   const lines = messages.length
     ? `<ul class="transcript" aria-label="Conversation">${messages.map((m) => `<li${m.from === "you" ? ' class="mine"' : ""}${m.speak ? ` data-speak="${m.speak}" data-say="${esc(m.say ?? "")}"` : ""}><span class="who">${m.from === "you" ? "You" : "AssistAnt"}</span>${m.from === "you" ? `<span>${esc(m.text)}</span>` : `<div class="reply">${m.exact ? `<p>${esc(m.text)}</p>` : renderReply(m.text)}${nextSteps(m)}</div>`}</li>`).join("\n")}</ul>`
     : `<p class="group-intro">Ask something, or say what you want it to do. Try “what can you do?”.</p>`;
@@ -26,15 +32,15 @@ export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome
   const fresh = messages.length ? postForm("/talk/new", chrome.csrf, "", { label: "New chat", primary: false }) : "";
   // The controls stay hidden until the script has checked that this browser and address allow a microphone; the script shows the reason when they do not.
   const hold = voice
-    ? `<section id="voice" class="voice" data-csrf="${esc(chrome.csrf)}"${serverVoice ? ' data-tts="yes"' : ""} hidden>
+    ? `<section id="voice" class="voice" data-csrf="${esc(chrome.csrf)}"${voice.serverVoice ? ' data-tts="yes"' : ""} hidden>
 <div id="voice-secure" class="notice" hidden>
 <p class="t">The microphone needs a secure address</p>
 <p>Browsers only allow the microphone on a secure address. You can still type.</p>
 <p class="t">On the computer that runs AssistAnt, open</p>
-<p class="steps-code"><code>http://localhost:<span data-port>8787</span>/talk</code></p>
+<p class="steps-code"><code>http://localhost:${esc(voice.port)}/talk</code></p>
 <p class="t">On a phone or another computer</p>
 <ol class="steps">
-<li><p>Run this once on the computer that runs AssistAnt. It needs Tailscale.</p><p><code>tailscale serve --bg <span data-port>8787</span></code></p></li>
+<li><p>Run this once on the computer that runs AssistAnt. It needs Tailscale.</p><p><code>tailscale serve --bg ${esc(voice.port)}</code></p></li>
 <li><p>Open the https:// address it shows, and bookmark it.</p></li>
 <li><p>If the page says the address is not allowed, add its name to your settings. <a href="https://github.com/C2H6Ethan/assist-ant/blob/main/docs/install.md#3-open-it-from-your-other-devices" target="_blank" rel="noopener">Show me how</a></p></li>
 </ol>
