@@ -29,6 +29,7 @@ services:
       TELEGRAM_TOKEN_FILE: /run/secrets/telegram_token
       WEB_BROWSER_URL: http://browser:8931/mcp # web search is built in; the Dashboard turns it off
       SPEECH_URL: http://speech:9000 # the microphone on the Talk page; says "not running" until the voice profile is started
+      TTS_URL: http://tts:5000 # reads answers aloud; the browser's own voice is used until the voice profile is started
       DASHBOARD_REFUSE_FROM: browser # it shares a network with the core and must never reach the Dashboard
     volumes:
       - ${CONFIG_DIR:?set CONFIG_DIR to the folder with config.json}:/config:ro
@@ -42,6 +43,7 @@ services:
       - control
       - browser-link
       - speech-link
+      - tts-link
     healthcheck:
       test: ["CMD", "node", "scripts/healthcheck.mjs"]
       interval: 30s
@@ -121,6 +123,37 @@ services:
       - speech-link
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9000/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # The voice that reads answers aloud: Piper (GPL, so its own container) with one public-domain voice inside the image.
+  # Started with the same profile as the microphone. It has no way out of the computer either.
+  tts:
+    profiles: ["voice"]
+    build:
+      context: ./tts
+    image: ${TTS_IMAGE:-assist-ant-tts:dev}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 1g
+    cpus: 4
+    networks:
+      - tts-link
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3).status == 200 else 1)"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -217,6 +250,11 @@ networks:
       com.docker.network.bridge.inhibit_ipv4: "true"
   # The core talks to the speech container here. Nothing else is on it, and it has no way out.
   speech-link:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: "true"
+  # The core talks to the voice container here. Nothing else is on it, and it has no way out.
+  tts-link:
     internal: true
     driver_opts:
       com.docker.network.bridge.inhibit_ipv4: "true"

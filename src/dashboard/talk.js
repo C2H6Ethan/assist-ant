@@ -1,4 +1,4 @@
-/* global document, window, location, history, DOMParser, FormData, URLSearchParams, fetch, setTimeout, clearTimeout, navigator, localStorage, Blob, AudioContext, OfflineAudioContext, MediaRecorder, performance, SpeechSynthesisUtterance */
+/* global document, window, location, history, DOMParser, FormData, URLSearchParams, fetch, setTimeout, clearTimeout, navigator, localStorage, Blob, AudioContext, OfflineAudioContext, MediaRecorder, performance, SpeechSynthesisUtterance, Audio, URL */
 // The only script of the Dashboard: the chat updates in place, stays at the bottom and is never reloaded,
 // and the hold-to-talk button records, turns the sound into a small 16 kHz WAV and sends it for the server to write down.
 // Everything it puts on the page was written and escaped by the server.
@@ -140,9 +140,54 @@
     const OUTPUT_TAIL_MS = 400; // the browser says "ended" a little before the speaker is silent (buffers, Bluetooth, room)
     let batch = 0; // each reading aloud has its own number, so late "ended" events of a stopped one cannot end the next
     let stopSpeaking = () => {};
+    // The voice container reads the sentences one after another, the next one fetched while one plays. If it cannot start, the browser's own voice takes over.
+    const serverVoice = box.dataset.tts === "yes";
+    const fromServer = (parts, finished, fallback) => {
+      let stopped = false;
+      let audio = null;
+      const fetchPart = (part) =>
+        fetch("/talk/say", { method: "POST", headers: { "content-type": "text/plain", "x-csrf-token": box.dataset.csrf }, body: part })
+          .then((reply) => {
+            if (!reply.ok) throw new Error("voice");
+            return reply.blob();
+          })
+          .then((blob) => URL.createObjectURL(blob));
+      (async () => {
+        let started = false;
+        let upcoming = fetchPart(parts[0]);
+        for (let i = 0; i < parts.length && !stopped; i++) {
+          let url;
+          try {
+            url = await upcoming;
+          } catch {
+            return stopped ? undefined : started ? finished() : fallback();
+          }
+          upcoming = i + 1 < parts.length ? fetchPart(parts[i + 1]) : null;
+          if (upcoming) upcoming.catch(() => {}); // a failure is handled when it is its turn
+          if (stopped) return URL.revokeObjectURL(url);
+          audio = new Audio(url);
+          try {
+            await new Promise((resolve, reject) => {
+              audio.onended = resolve;
+              audio.onerror = reject;
+              audio.play().then(() => (started = true), reject);
+            });
+          } catch {
+            URL.revokeObjectURL(url);
+            return stopped ? undefined : started ? finished() : fallback();
+          }
+          URL.revokeObjectURL(url);
+        }
+        if (!stopped) finished();
+      })();
+      return () => {
+        stopped = true;
+        if (audio) audio.pause();
+      };
+    };
     const sentences = (text) => (text.replace(/\s+/g, " ").trim().match(/[^.!?]+[.!?]*\s*/g) || []).filter((part) => part.trim());
     const speakNew = () => {
-      if (!synth || state !== "idle") return;
+      if ((!synth && !serverVoice) || state !== "idle") return;
       const ids = spokenIds();
       if (ids.length > 0 && Math.max(...ids) < lastSpoken) lastSpoken = 0; // the server restarted and numbers again from 1
       const fresh = [...chat().querySelectorAll("[data-speak]")].filter((li) => Number(li.dataset.speak) > lastSpoken);
@@ -156,8 +201,8 @@
       hold.disabled = true;
       stopButton.hidden = false;
       say("Speaking", "You can talk again when it finishes.");
-      let left = parts.length;
       let watchdog;
+      let stopVoice = () => {};
       const finished = () => {
         if (mine !== batch || state !== "speaking") return;
         clearTimeout(watchdog);
@@ -167,18 +212,27 @@
         setTimeout(() => mine === batch && state === "speaking" && ready(), QUIET_BEFORE_TALKING_MS);
       };
       stopSpeaking = () => {
-        left = 0;
-        synth.cancel();
+        stopVoice();
         finished();
       };
       // Some browsers never say "ended" (no voice installed, a blocked start): do not stay silent and locked for ever.
       watchdog = setTimeout(stopSpeaking, 15000 + parts.join("").length * 100);
-      parts.forEach((part) => {
-        const utterance = new SpeechSynthesisUtterance(part);
-        utterance.lang = "en";
-        utterance.onend = utterance.onerror = () => (left -= 1) <= 0 && finished();
-        synth.speak(utterance);
-      });
+      const inBrowser = () => {
+        if (!synth) return finished();
+        let left = parts.length;
+        stopVoice = () => {
+          left = 0;
+          synth.cancel();
+        };
+        parts.forEach((part) => {
+          const utterance = new SpeechSynthesisUtterance(part);
+          utterance.lang = "en";
+          utterance.onend = utterance.onerror = () => (left -= 1) <= 0 && finished();
+          synth.speak(utterance);
+        });
+      };
+      if (serverVoice) stopVoice = fromServer(parts, finished, inBrowser);
+      else inBrowser();
     };
     stopButton.addEventListener("click", () => stopSpeaking());
     const free = (mine) => {

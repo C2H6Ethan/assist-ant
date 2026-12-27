@@ -4,6 +4,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 export interface Reply {
   status: number;
   body?: string;
+  /** Sound or other bytes, sent instead of `body`. */
+  bytes?: Uint8Array;
   type?: string;
   location?: string;
   cookies?: string[];
@@ -17,7 +19,7 @@ export const plain = (status: number, text: string): Reply => ({ status, body: t
 export const json = (status: number, value: unknown): Reply => ({ status, body: JSON.stringify(value), type: "application/json; charset=utf-8" });
 
 const SECURITY_HEADERS: Record<string, string> = {
-  "content-security-policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; script-src 'self'; connect-src 'self'",
+  "content-security-policy": "default-src 'none'; style-src 'self'; img-src 'self'; media-src blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; script-src 'self'; connect-src 'self'",
   "x-content-type-options": "nosniff",
   "cache-control": "no-store",
   // Not "no-referrer": a browser then sends "Origin: null" with our own forms, and they are refused.
@@ -48,7 +50,7 @@ export function send(res: ServerResponse, reply: Reply): void {
     ...(reply.location ? { location: reply.location } : {}),
     ...(reply.cookies ? { "set-cookie": reply.cookies } : {}),
   });
-  res.end(reply.body ?? "");
+  res.end(reply.bytes ?? reply.body ?? "");
 }
 
 /** The name in a Host header without its port, lowercase. */

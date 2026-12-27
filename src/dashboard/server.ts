@@ -19,6 +19,7 @@ import { accountRoutes } from "./routes/account.ts";
 import { talkRoutes } from "./routes/talk.ts";
 import type { Talk } from "./talk.ts";
 import type { SpeechToText } from "../speech/stt.ts";
+import type { TextToSpeech } from "../speech/tts.ts";
 import { connectorRoutes, type ConnectorsDeps } from "./routes/connectors.ts";
 import { approvalRoutes } from "./routes/approvals.ts";
 import { backupRoutes } from "./routes/backup.ts";
@@ -51,6 +52,8 @@ export interface DashboardDeps {
   talk: Talk;
   /** Turns a recording from the Talk page into words. Without it the microphone says the speech engine is not running. */
   speech?: SpeechToText;
+  /** The voice that reads answers aloud; without it the page uses the browser's own voice. */
+  tts?: TextToSpeech;
   /** Fresh snapshots of the running assistant, asked for when a page is opened. */
   views: Views;
   now: () => number;
@@ -68,7 +71,8 @@ const STYLE = readFileSync(new URL("./style.css", import.meta.url), "utf8");
 const TALK_SCRIPT = readFileSync(new URL("./talk.js", import.meta.url), "utf8");
 const ICON = readFileSync(new URL("./icon.svg", import.meta.url), "utf8");
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
-const VOICE_PATH = "/talk/voice";
+/** Sent by the page's script with its token in a header, not as a form. */
+const SCRIPT_PATHS = new Set(["/talk/voice", "/talk/say"]);
 const KEY_SHAPE = /^[A-Za-z0-9_-]{30,512}$/;
 const WEEK = 7 * 24 * 60 * 60;
 const YEAR = 365 * 24 * 60 * 60;
@@ -168,7 +172,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
       const all = queryValue(ctx.req, "all") === "1" ? "all=1&" : "";
       return redirect(`/what-it-knows?${all}result=${removed ? "removed" : "missing"}`);
     },
-    ...talkRoutes(deps.talk, deps.speech, () => deps.views.waiting()?.where === "voice", deps.now),
+    ...talkRoutes(deps.talk, deps.speech, deps.tts, () => deps.views.waiting()?.where === "voice", deps.now),
     ...approvalRoutes({ strict: deps.strict, propose: deps.actions.propose, actions: deps.actions, views: deps.views, now: deps.now, record, nameIfOn }),
     ...connectorRoutes({ ...deps.connectors, actions: deps.actions, record }),
     ...accountRoutes({ auth, record }),
@@ -195,7 +199,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
     if (method === "POST") {
       if (!sentFromThisPage(req)) return plain(403, "This form was not sent from the Dashboard.");
       // A recording is not a form: its handler reads it, after the login and the token have been checked.
-      if (path !== VOICE_PATH) {
+      if (!SCRIPT_PATHS.has(path)) {
         const body = await readForm(req);
         if (!body.ok) return plain(body.status, body.status === 413 ? "That form is too big." : "That form is not in the right format.");
         ctx.form = body.form;
@@ -214,7 +218,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
 
     ctx.sessionId = sessionId;
     ctx.chrome = { csrf: session.csrf, waiting: deps.views.waiting() ? 1 : 0 };
-    const token = path === VOICE_PATH ? req.headers["x-csrf-token"] : ctx.form["csrf"];
+    const token = SCRIPT_PATHS.has(path) ? req.headers["x-csrf-token"] : ctx.form["csrf"];
     if (method === "POST" && !auth.checkCsrf(sessionId, typeof token === "string" ? token : undefined)) return plain(403, "This form has expired. Go back, reload the page and try again.");
     const handler = owner[key];
     if (handler) return handler(ctx);

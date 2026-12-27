@@ -2,6 +2,7 @@ import { createConnectorNotes } from "../../src/connectors/notes.ts";
 import { createDrafts } from "../../src/connectors/drafts.ts";
 import { createTalk } from "../../src/dashboard/talk.ts";
 import type { SpeechToText } from "../../src/speech/stt.ts";
+import type { TextToSpeech } from "../../src/speech/tts.ts";
 import type { Inbound } from "../../src/core/channel.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -62,7 +63,7 @@ const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; verdict?: "ok" | "refused" | "unknown"; connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean; speech?: SpeechToText } = {}) {
+async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; verdict?: "ok" | "refused" | "unknown"; connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean; speech?: SpeechToText; tts?: TextToSpeech } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
@@ -121,7 +122,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const talk = createTalk({ handle: async (msg) => (inbound.push(msg), void talked.push(msg.text)), isIdle: () => !talkState.busy, now: () => NOW });
   const webSet: boolean[] = [];
   const removed: string[] = [];
-  const handler = createDashboard({ forget: (kind, name) => (removed.push(`${kind} ${name}`), name !== "gone"), webSearch: { status: () => (over.overview ?? OVERVIEW).web, set: async (on) => void webSet.push(on) }, talk, ...(over.speech ? { speech: over.speech } : {}), auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ forget: (kind, name) => (removed.push(`${kind} ${name}`), name !== "gone"), webSearch: { status: () => (over.overview ?? OVERVIEW).web, set: async (on) => void webSet.push(on) }, talk, ...(over.speech ? { speech: over.speech } : {}), ...(over.tts ? { tts: over.tts } : {}), auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -1238,12 +1239,45 @@ const clip = (seconds = 1): Buffer => {
 
 describe("dashboard: talk by voice", () => {
   const heard = (text: string): SpeechToText => ({ transcribe: async () => ({ ok: true, text }) });
-  const open = async (speech?: SpeechToText, waiting?: Waiting) => {
-    const rig = await start({ ...(speech ? { speech } : {}), ...(waiting ? { waiting } : {}) });
+  const open = async (speech?: SpeechToText, waiting?: Waiting, tts?: TextToSpeech) => {
+    const rig = await start({ ...(speech ? { speech } : {}), ...(waiting ? { waiting } : {}), ...(tts ? { tts } : {}) });
     const cookie = await rig.signUp();
     const csrf = await rig.csrfOf(cookie);
     return { ...rig, cookie, csrf };
   };
+
+  describe("reading answers aloud with the voice container", () => {
+    const WAV = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 9, 9, 9, 9, 0x57, 0x41, 0x56, 0x45]);
+    const voice: TextToSpeech = { speak: async (text) => (text.includes("broken") ? { ok: false } : { ok: true, wav: WAV }) };
+    const say = (rig: Awaited<ReturnType<typeof open>>, text: string, headers: Record<string, string> = {}) =>
+      rig.go("/talk/say", { method: "POST", body: text, cookie: rig.cookie, headers: { "content-type": "text/plain", origin: rig.base, "x-csrf-token": rig.csrf, ...headers } });
+
+    it("turns text into a WAV file, for a logged-in page that sends its token", async () => {
+      const rig = await open(heard("hi"), undefined, voice);
+      const r = await say(rig, "Black Sails is removed.");
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toBe("audio/wav");
+      expect(new Uint8Array(await r.arrayBuffer())).toEqual(WAV);
+    });
+
+    it("refuses without the token, without a login, with empty or too long text, and says 503 when the engine fails or is not there", async () => {
+      const rig = await open(heard("hi"), undefined, voice);
+      expect((await say(rig, "hello", { "x-csrf-token": "wrong" })).status).toBe(403);
+      expect((await rig.go("/talk/say", { method: "POST", body: "hello", headers: { "content-type": "text/plain", origin: rig.base } })).status).not.toBe(200);
+      expect((await say(rig, "  ")).status).toBe(400);
+      expect((await say(rig, "x".repeat(1001))).status).toBe(400);
+      expect((await say(rig, "a broken one")).status).toBe(503);
+      const none = await open(heard("hi"));
+      expect((await say(none, "hello")).status).toBe(503);
+    });
+
+    it("tells the page that the server voice is there only when it is", async () => {
+      const on = await open(heard("hi"), undefined, voice);
+      expect(await (await on.go("/talk", { cookie: on.cookie })).text()).toMatch(/<section id="voice"[^>]* data-tts="yes"/);
+      const off = await open(heard("hi"));
+      expect(await (await off.go("/talk", { cookie: off.cookie })).text()).not.toContain("data-tts");
+    });
+  });
 
   it("shows the hold-to-talk button only when there is a speech engine, hidden until the script checks the microphone", async () => {
     const on = await open(heard("hi"));

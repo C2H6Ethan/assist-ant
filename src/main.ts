@@ -9,6 +9,7 @@ import { createDashboard } from "./dashboard/server.ts";
 import { createFileSecretStore } from "./secrets/store.ts";
 import { createApp } from "./app.ts";
 import { createHttpSpeechToText } from "./speech/stt.ts";
+import { createHttpTextToSpeech } from "./speech/tts.ts";
 import { loadConfig } from "./config/load.ts";
 
 const config = loadConfig();
@@ -50,6 +51,8 @@ const dashboardRequests = createDashboard({
   talk: app.talk,
   // The speech container of the Docker install (compose profile "voice"). Without it the microphone says so and typing still works.
   ...(process.env["SPEECH_URL"] ? { speech: createHttpSpeechToText({ url: process.env["SPEECH_URL"], timeoutMs: 20_000 }) } : {}),
+  // The voice container (same profile): it reads answers aloud. Without it the Talk page uses the browser's own voice.
+  ...(process.env["TTS_URL"] ? { tts: createHttpTextToSpeech({ url: process.env["TTS_URL"], timeoutMs: 20_000 }) } : {}),
   now: Date.now,
   timeZone: config.timeZone,
   audit: createAuditLog(join(config.paths.dataDir, "audit.jsonl"), { secrets: () => secrets.allValues() }),

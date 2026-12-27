@@ -9,7 +9,7 @@ const REFRESH_SECONDS = 2;
 const nextSteps = (m: TalkMessage): string =>
   m.steps ? `<p class="next">${m.steps.map((s) => `<a class="btn" href="${esc(s.path)}">${esc(s.label)}</a>`).join("")}</p>` : "";
 
-export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome: Chrome, problem?: { text: string; typed: string }, voice = false): string {
+export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome: Chrome, problem?: { text: string; typed: string }, voice = false, serverVoice = false): string {
   const lines = messages.length
     ? `<ul class="transcript" aria-label="Conversation">${messages.map((m) => `<li${m.from === "you" ? ' class="mine"' : ""}${m.speak ? ` data-speak="${m.speak}" data-say="${esc(m.say ?? "")}"` : ""}><span class="who">${m.from === "you" ? "You" : "AssistAnt"}</span>${m.from === "you" ? `<span>${esc(m.text)}</span>` : `<div class="reply">${m.exact ? `<p>${esc(m.text)}</p>` : renderReply(m.text)}${nextSteps(m)}</div>`}</li>`).join("\n")}</ul>`
     : `<p class="group-intro">Ask something, or say what you want it to do. Try “what can you do?”.</p>`;
@@ -26,7 +26,7 @@ export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome
   const fresh = messages.length ? postForm("/talk/new", chrome.csrf, "", { label: "New chat", primary: false }) : "";
   // The controls stay hidden until the script has checked that this browser and address allow a microphone; the script shows the reason when they do not.
   const hold = voice
-    ? `<section id="voice" class="voice" data-csrf="${esc(chrome.csrf)}" hidden>
+    ? `<section id="voice" class="voice" data-csrf="${esc(chrome.csrf)}"${serverVoice ? ' data-tts="yes"' : ""} hidden>
 <div id="voice-secure" class="notice" hidden>
 <p class="t">The microphone needs a secure address</p>
 <p>Browsers only allow the microphone on a secure address. You can still type.</p>

@@ -1,6 +1,7 @@
 import { PHRASES } from "../../confirm/phrases.ts";
 import { checkSpeechWav, MAX_SPEECH_SECONDS } from "../../speech/wav.ts";
 import type { SpeechToText } from "../../speech/stt.ts";
+import type { TextToSpeech } from "../../speech/tts.ts";
 import { json, page, plain, readBytes, redirect } from "../http.ts";
 import { talkPage } from "../pages/talk.ts";
 import { MAX_TALK_CHARS, type SpeechTiming, type Talk } from "../talk.ts";
@@ -10,6 +11,10 @@ import type { Handler, Routes } from "./context.ts";
 const MAX_RECORDING_BYTES = (MAX_SPEECH_SECONDS + 5) * 32_000 + 1024;
 /** The words of ADR 0013 that a confirmation by voice needs, so the engine expects them. */
 const CONFIRMATION_HINT = ["yes", "cancel", ...Object.values(PHRASES)].join(", ");
+
+/** One answer is cut to about 450 characters before it gets here (say.ts); this is the most the voice will take. */
+const MAX_SAY_CHARS = 1000;
+const MAX_SAY_BYTES = MAX_SAY_CHARS * 4;
 
 const MESSAGES = {
   "nothing heard": "Nothing heard. Hold the button the whole time you speak, and talk close to the microphone.",
@@ -31,13 +36,13 @@ function timing(speechStartedAt: number, quietBeforeMs: string | string[] | unde
 }
 
 /** Typing and speaking to the assistant. What is said is never written to the Dashboard's audit lines; the assistant logs its own actions. */
-export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, confirmingByVoice: () => boolean, now: () => number): Routes {
+export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, tts: TextToSpeech | undefined, confirmingByVoice: () => boolean, now: () => number): Routes {
   let listening = false; // the speech engine does one recording at a time
-  const show: Handler = (ctx) => page(200, talkPage(talk.messages(), talk.busy(), ctx.chrome!, undefined, speech !== undefined));
+  const show: Handler = (ctx) => page(200, talkPage(talk.messages(), talk.busy(), ctx.chrome!, undefined, speech !== undefined, tts !== undefined));
   const send: Handler = (ctx) => {
     const text = (ctx.form["text"] ?? "").trim();
     if (talk.say(text) || text === "") return redirect("/talk");
-    return page(400, talkPage(talk.messages(), talk.busy(), ctx.chrome!, { typed: text, text: `That is too long. Keep it under ${MAX_TALK_CHARS} characters.` }, speech !== undefined));
+    return page(400, talkPage(talk.messages(), talk.busy(), ctx.chrome!, { typed: text, text: `That is too long. Keep it under ${MAX_TALK_CHARS} characters.` }, speech !== undefined, tts !== undefined));
   };
   const stop: Handler = () => {
     talk.say("/stop");
@@ -65,5 +70,13 @@ export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, confirm
       listening = false;
     }
   };
-  return { "POST /talk/voice": voice, "POST /talk/new": fresh, "GET /talk": show, "POST /talk": send, "POST /talk/stop": stop };
+  // The words to say come from the page; what is said is what the page already shows, and it is never kept.
+  const say: Handler = async (ctx) => {
+    const body = await readBytes(ctx.req, MAX_SAY_BYTES);
+    const text = body.ok ? body.body.toString("utf8").trim() : "";
+    if (!body.ok || text === "" || text.length > MAX_SAY_CHARS) return plain(400, "There is nothing to say, or it is too long.");
+    const spoken = tts ? await tts.speak(text) : { ok: false as const };
+    return spoken.ok ? { status: 200, bytes: spoken.wav, type: "audio/wav" } : plain(503, "The voice is not running.");
+  };
+  return { "POST /talk/say": say, "POST /talk/voice": voice, "POST /talk/new": fresh, "GET /talk": show, "POST /talk": send, "POST /talk/stop": stop };
 }

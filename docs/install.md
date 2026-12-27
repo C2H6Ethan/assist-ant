@@ -58,7 +58,7 @@ docker compose --profile selftest run --rm selftest     # must end with ALL PASS
 
 ## Talking to it (optional)
 
-Start the speech part with `docker compose --profile voice up -d` (or put `voice` in `COMPOSE_PROFILES`). It turns your voice into text on your own computer, with no internet, and needs about 250 MB of memory. Then the Talk page gets a "Hold to talk" button.
+Start the speech part with `docker compose --profile voice up -d` (or put `voice` in `COMPOSE_PROFILES`). It turns your voice into text on your own computer, with no internet, and needs about 250 MB of memory. A second part, the voice (Piper with a public-domain voice, about 120 MB on disk), reads answers aloud; without it the browser's own voice is used. Then the Talk page gets a "Hold to talk" button.
 
 Browsers only allow the microphone on a secure address: `http://localhost:8787` on the computer that runs AssistAnt, or the https:// address from step 3 on other devices. On any other address the Talk page says so and shows these two ways.
 
