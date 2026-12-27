@@ -61,7 +61,7 @@ export function createMemoryTools(deps: MemoryToolDeps): ToolDefinition[] {
   /** The checks every memory tool shares. A refusal, or undefined when the call may go on. */
   const gate = (tool: string, quote: string, textToCheck: string, afterOutsideText: "refused" | "allowed" = "refused"): ToolOutput | undefined => {
     if (session.tainted && afterOutsideText === "refused") {
-      return refuse("This conversation has read text from outside, so nothing can be forgotten or undone now. Ask the owner to say it again after /new.");
+      return refuse("This conversation has read text from outside, so nothing can be forgotten or undone now. Ask the owner to say it again after /new (spoken: 'new chat').");
     }
     if (!quoteIsFromOwner(quote, session.ownerMessage)) {
       return refuse("ownerQuote must be the owner's own words, copied from the message they just sent (at least 10 characters).");

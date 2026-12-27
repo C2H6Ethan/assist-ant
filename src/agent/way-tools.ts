@@ -50,7 +50,7 @@ export function createWayTools({ ways, session, audit, repairable }: { ways: Way
     description: "Remember which way to reach the owner, when they say to always use one.",
     inputShape: { via: z.string(), ownerQuote },
     async handler(args) {
-      if (session.tainted) return refuse("This conversation has read text from outside, so this cannot be changed now. Ask the owner to say it again after /new.");
+      if (session.tainted) return refuse("This conversation has read text from outside, so this cannot be changed now. Ask the owner to say it again after /new (spoken: 'new chat').");
       const refused = gate("set_usual_way", args["ownerQuote"]);
       if (refused) return refused;
       const way = chosenWay(ways, args["via"]);

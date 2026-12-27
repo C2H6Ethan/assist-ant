@@ -121,7 +121,7 @@ export function createWatchTools({ store, engine, session, audit, proposer, orig
     },
     async handler(args) {
       if (!web?.enabled()) return refuse("Web tasks are off. The owner can see why on the Dashboard.");
-      if (session.tainted) return refuse("This conversation has read text from outside, so no watch can be set up now. Ask the owner to say it again after /new.");
+      if (session.tainted) return refuse("This conversation has read text from outside, so no watch can be set up now. Ask the owner to say it again after /new (spoken: 'new chat').");
       const condition = args["condition"] as Condition;
       const instruction = squash(String(args["instruction"] ?? ""));
       const days = Number(args["everyDays"]);

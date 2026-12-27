@@ -131,7 +131,7 @@ export function createDraftTool({ drafts, session, audit, tryOut, repair, write,
         const id = (json as { id?: unknown } | null)?.id;
         return repair !== undefined && typeof id === "string" && repair.isOn(id);
       };
-      if (session.tainted && !repairing(own ?? { id: args["id"] })) return refuse("This conversation has read text from outside, so no connector can be drafted now. Ask the owner to say it again after /new.");
+      if (session.tainted && !repairing(own ?? { id: args["id"] })) return refuse("This conversation has read text from outside, so no connector can be drafted now. Ask the owner to say it again after /new (spoken: 'new chat').");
       if (!quoteIsFromOwner(String(args["ownerQuote"] ?? ""), session.ownerMessage)) return refuse("ownerQuote must be the owner's own words, copied from the message they just sent.");
       const stopped = recordOrRefuse(audit as AuditLog, { kind: "tool_call", tool: "draft_connector" }, "The audit log cannot be written, so nothing was done.");
       if (stopped) return stopped;

@@ -80,7 +80,7 @@ export function createWebTools({ queue, ways, facts, session, audit, proposer, o
     async handler(args) {
       if (!enabled()) return refuse("Web tasks are off. The owner can see why on the Dashboard.");
       if (waiting()) return refuse("A change is waiting for the owner. Do not start a web task now; the owner can ask again afterwards.");
-      if (session.tainted) return refuse("This conversation has read text from outside, so no web task can start now. Ask the owner to say it again after /new.");
+      if (session.tainted) return refuse("This conversation has read text from outside, so no web task can start now. Ask the owner to say it again after /new (spoken: 'new chat').");
       const instruction = squash(String(args["instruction"] ?? ""));
       const followUp = args["followUp"] === true;
       const way = args["send"] === true ? chosenWay(ways, args["via"]) : undefined;

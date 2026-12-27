@@ -96,6 +96,19 @@ describe("speaking to the assistant on the Dashboard", () => {
     expect(handled[1]).toMatchObject({ confirmationEndedAt: 7000 });
   });
 
+  it("a spoken \"new chat\" starts a new conversation like the button, and clears the page", () => {
+    const handled: Inbound[] = [];
+    const talk = createTalk({ handle: async (m) => void handled.push(m), isIdle: () => true, now: () => 1 });
+    talk.hear("what is the weather", undefined);
+    expect(talk.hear("New chat.", undefined)).toBe(true);
+    expect(handled[1]).toMatchObject({ channel: "talk", text: "/new" });
+    expect(talk.messages()).toEqual([]);
+    expect(talk.hear("start a new conversation", undefined)).toBe(true);
+    expect(handled[2]).toMatchObject({ text: "/new" });
+    talk.hear("make a new chat room list", undefined);
+    expect(handled[3]).toMatchObject({ channel: "voice", text: "make a new chat room list" });
+  });
+
   it("marks answers to spoken requests to be read aloud, in order, and leaves typed requests and status notes silent", () => {
     const { talk } = rig();
     talk.say("typed question");

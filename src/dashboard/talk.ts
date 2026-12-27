@@ -72,15 +72,19 @@ export function createTalk(deps: { handle: (msg: Inbound) => Promise<void>; isId
       return true;
     },
     hear(input, timing) {
-      const text = input.trim();
-      if (text === "" || text.length > MAX_TALK_CHARS || text.startsWith("/")) return false;
-      show(text);
+      const spoken = input.trim();
+      if (spoken === "" || spoken.length > MAX_TALK_CHARS || spoken.startsWith("/")) return false;
+      // "New chat" is the one thing that is said as a command, because /new cannot be spoken and a read-from-outside chat needs it.
+      const newChat = /^(start )?(a )?new (chat|conversation)[.!]?$/i.test(spoken);
+      const text = newChat ? "/new" : spoken;
+      if (newChat) messages.length = 0;
+      else show(text);
       lastWasSpoken = true;
       // A playback end earlier than the moment the confirmation was shown cannot be true: the page cannot claim it.
       const ended = [timing?.confirmationEndedAt, confirmationShownAt].filter((t) => t !== undefined);
       hand({
-        channel: "voice",
-        room: TALK_PAGE_ROOM,
+        channel: newChat ? "talk" : "voice",
+        ...(newChat ? {} : { room: TALK_PAGE_ROOM }),
         text,
         receivedAt: deps.now(),
         ...(timing ? { speechStartedAt: timing.speechStartedAt } : {}),

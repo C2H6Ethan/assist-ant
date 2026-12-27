@@ -27,7 +27,7 @@ export function createSkillTools({ store, session, audit, origin }: SkillToolDep
 
   const gate = (tool: string, name: string, evidence: string[]): ToolOutput | undefined => {
     if (session.tainted) {
-      return refuse("This conversation has read text from outside, so nothing can be learned now. Ask the owner to say it again after /new.");
+      return refuse("This conversation has read text from outside, so nothing can be learned now. Ask the owner to say it again after /new (spoken: 'new chat').");
     }
     if (!evidenceIsValid(evidence)) {
       return refuse("The evidence must be reference ids from your own connector reads in this conversation, or the owner's exact words from their current message (at least 10 characters).");
