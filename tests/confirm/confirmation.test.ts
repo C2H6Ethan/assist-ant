@@ -208,7 +208,7 @@ describe("voice confirmation", () => {
 
   it("tier 2: the phrase said after the window runs nothing and the owner is told it ran out of time, not left to the agent", async () => {
     confirmation.propose(del({ origin: "voice", room: "kitchen" }));
-    now += 50_000;
+    now += 70_000;
     const late = await confirmation.respond(voice("Delete it.", { confirmationEndedAt: T0 }));
     expect(late).toEqual({ handled: true, reply: expect.stringContaining("ran out of time") });
     expect(ran).toHaveLength(0);
@@ -259,6 +259,17 @@ describe("voice confirmation", () => {
     confirmation.propose(del({ origin: "voice", room: "kitchen" }));
     now += 25_000;
     await confirmation.respond(voice("delete it", { confirmationEndedAt: T0 }));
+    expect(ran).toHaveLength(1);
+  });
+
+  it("deleting files gets 60 seconds by voice; other tier 2 actions keep 30", async () => {
+    confirmation.propose(del({ origin: "voice", room: "kitchen" }));
+    now += 55_000;
+    await confirmation.respond(voice("delete it", { confirmationEndedAt: T0 }));
+    expect(ran).toHaveLength(1);
+    confirmation.propose(add({ kind: "docker.update", summary: "update all containers", baseTier: 2, phraseKind: "update", origin: "voice", room: "kitchen" }));
+    now += 40_000;
+    await confirmation.respond(voice("update it", { confirmationEndedAt: now - 40_000 }));
     expect(ran).toHaveLength(1);
   });
 

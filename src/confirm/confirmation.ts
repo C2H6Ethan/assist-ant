@@ -99,6 +99,8 @@ export interface ConfirmationDeps {
 
 const TELEGRAM_WINDOW_MS = 2 * 60_000;
 const VOICE_WINDOW_MS = { 1: 15_000, 2: 30_000 } as const;
+// Deleting files takes longer to weigh, and the exact phrase is hard to say by accident.
+const VOICE_DELETE_WINDOW_MS = 60_000;
 const PANEL_WINDOW_MS = 10 * 60_000;
 const TOO_LATE = "That request ran out of time, so nothing was changed. Ask me again if you still want it.";
 const VOICE_QUIET_GAP_MS = 500;
@@ -138,10 +140,10 @@ function tierFor(input: ProposalInput, hasNoteOrYes: boolean): Tier {
   return Math.max(input.baseTier, raised ? 2 : 1) as Tier;
 }
 
-function windowFor(tier: Tier, origin: ActionOrigin): number {
+function windowFor(tier: Tier, origin: ActionOrigin, phrase?: string): number {
   if (tier === 3 || origin === "dashboard") return PANEL_WINDOW_MS;
   if (origin === "telegram") return TELEGRAM_WINDOW_MS;
-  return VOICE_WINDOW_MS[tier];
+  return phrase !== undefined && phrase === PHRASES.delete ? VOICE_DELETE_WINDOW_MS : VOICE_WINDOW_MS[tier];
 }
 
 export function createConfirmation(deps: ConfirmationDeps): Confirmation {
@@ -216,7 +218,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
       if (foreign) return { ok: false, error: `The action text contains the confirm phrase "${foreign}".` };
 
       const createdAt = deps.now();
-      const window = windowFor(tier, input.origin);
+      const window = windowFor(tier, input.origin, phrase);
       const action: PendingAction = {
         id: deps.newId(),
         kind: input.kind,
@@ -292,7 +294,7 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
         // The time that counts is when the words were spoken: a transcript that arrives after playback may hold sound from during it.
         const spoke = reply.speechStartedAt ?? reply.at;
         if (spoke < ended + VOICE_QUIET_GAP_MS) return { handled: true }; // the speaker hearing itself, or too early
-        const window = VOICE_WINDOW_MS[action.tier === 1 ? 1 : 2];
+        const window = windowFor(action.tier, "voice", action.phrase);
         if (spoke - ended > window) {
           settle("expired");
           // The words were the answer, only too late: say so, instead of passing "delete it" on as a new request.

@@ -56,3 +56,5 @@ Rules for the voice channel, each with a test:
 
 ## Sources
 docs/research.md, D18, D24 and D25. Home Assistant voice troubleshooting (satellites cannot tell who is speaking), arXiv 2202.08619 (Alexa versus Alexa), Google Home secondary user verification.
+
+**Amendment 2026-12-27:** by voice, a delete (phrase "delete it") may be confirmed up to 60 seconds after the confirmationText ended instead of 30. The owner needs time to weigh a delete; the exact phrase is unlikely to be said by accident. A phrase said too late is answered with "ran out of time".
