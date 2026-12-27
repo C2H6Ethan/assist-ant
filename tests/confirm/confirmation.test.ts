@@ -196,6 +196,16 @@ describe("voice confirmation", () => {
     expect(ran).toHaveLength(0);
   });
 
+  it("tier 1: it counts when the yes was spoken, not when its text arrived: speech that began during playback does not pass, however late the transcript is", async () => {
+    confirmation.propose(add({ origin: "voice", room: "kitchen" }));
+    now += 4000; // the transcript arrives well after the playback ended at now + 1000
+    await confirmation.respond(voice("yes", { confirmationEndedAt: now - 3000, speechStartedAt: now - 3200 })); // began during playback
+    expect(ran).toHaveLength(0);
+    expect(confirmation.current()).toBeDefined();
+    await confirmation.respond(voice("yes", { confirmationEndedAt: now - 3000, speechStartedAt: now - 1500 })); // began after playback and the quiet gap
+    expect(ran).toHaveLength(1);
+  });
+
   it("tier 1: a yes more than 15 seconds after the confirmationText is too late", async () => {
     confirmation.propose(add({ origin: "voice", room: "kitchen" }));
     now += 20_000;

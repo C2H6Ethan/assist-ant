@@ -77,6 +77,27 @@ describe("speaking to the assistant on the Dashboard", () => {
     expect(handled[1]).toMatchObject({ confirmationEndedAt: 5000 });
   });
 
+  it("passes on when the speech began, so confirmations can tell it from sound during playback", () => {
+    const { talk, handled } = rig();
+    talk.hear("yes", { speechStartedAt: 700, confirmationEndedAt: 400 });
+    expect(handled[0]).toMatchObject({ speechStartedAt: 700, confirmationEndedAt: 400 });
+  });
+
+  it("marks answers to spoken requests to be read aloud, in order, and leaves typed requests and status notes silent", () => {
+    const { talk } = rig();
+    talk.say("typed question");
+    talk.receive({ kind: "reply", text: "typed answer" });
+    expect(talk.messages().at(-1)).not.toHaveProperty("speak");
+    talk.hear("spoken question");
+    talk.receive({ kind: "reply", text: "first" });
+    talk.receive({ kind: "status", text: "watch fired" });
+    talk.receive({ kind: "confirmationText", text: "Delete it? Say delete it." });
+    const last3 = talk.messages().slice(-3);
+    expect(last3[0]).toMatchObject({ text: "first", speak: 1 });
+    expect(last3[1]).not.toHaveProperty("speak");
+    expect(last3[2]).toMatchObject({ exact: true, speak: 2 });
+  });
+
   it("never lets speech act as a typed command", () => {
     const { talk, handled } = rig();
     expect(talk.hear("/new")).toBe(false);

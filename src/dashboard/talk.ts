@@ -7,6 +7,15 @@ export interface TalkMessage {
   /** Shown letter for letter: the owner approves what a confirmation says. */
   exact?: true;
   steps?: NextStep[];
+  /** Set on answers to a spoken request, which the page reads aloud. A counter, so the page reads each one once and never an old one. */
+  speak?: number;
+}
+
+/** What the page knows about the sound of a recording. Both are on the core's clock. */
+export interface SpeechTiming {
+  speechStartedAt: number;
+  /** When the last answer finished playing on the page, if one was heard. */
+  confirmationEndedAt?: number;
 }
 
 /** The typed conversation on the Dashboard. It is kept in memory only: a restart starts it empty. */
@@ -14,7 +23,7 @@ export interface Talk {
   /** False when there was nothing to send or it was too long. The answer arrives later, through `receive`. */
   say(text: string): boolean;
   /** Words from the microphone on this page. They count as spoken (anyone in the room could have said them), and are never a command like /new. */
-  hear(text: string): boolean;
+  hear(text: string, timing?: SpeechTiming): boolean;
   /** Everything the assistant tells the owner: answers, confirmations and watch messages. */
   receive(message: Outbound): void;
   messages(): readonly TalkMessage[];
@@ -32,6 +41,8 @@ export function createTalk(deps: { handle: (msg: Inbound) => Promise<void>; isId
   let outstanding = 0;
   // Nothing is spoken on this page yet, so a confirmation "ends" the moment it is shown. When answers are spoken, this becomes the end of playback.
   let confirmationShownAt: number | undefined;
+  let lastWasSpoken = false; // answers to a spoken request are read aloud
+  let spokenCount = 0;
   const add = (message: TalkMessage): void => {
     messages.push(message);
     if (messages.length > MAX_KEPT) messages.shift();
@@ -51,19 +62,22 @@ export function createTalk(deps: { handle: (msg: Inbound) => Promise<void>; isId
       // A new chat starts empty; its own command is not part of it.
       if (text === "/new") messages.length = 0;
       else show(text);
+      lastWasSpoken = false;
       hand({ channel: "talk", text, receivedAt: deps.now() });
       return true;
     },
-    hear(input) {
+    hear(input, timing) {
       const text = input.trim();
       if (text === "" || text.length > MAX_TALK_CHARS || text.startsWith("/")) return false;
       show(text);
-      hand({ channel: "voice", room: TALK_PAGE_ROOM, text, receivedAt: deps.now(), ...(confirmationShownAt === undefined ? {} : { confirmationEndedAt: confirmationShownAt }) });
+      lastWasSpoken = true;
+      hand({ channel: "voice", room: TALK_PAGE_ROOM, text, receivedAt: deps.now(), ...(timing ? { speechStartedAt: timing.speechStartedAt } : {}), ...(timing?.confirmationEndedAt !== undefined ? { confirmationEndedAt: timing.confirmationEndedAt } : confirmationShownAt === undefined ? {} : { confirmationEndedAt: confirmationShownAt }) });
       return true;
     },
     receive: (message) => {
       if (message.kind === "confirmationText") confirmationShownAt = deps.now();
-      add({ from: "assistant", text: message.text, ...(message.kind === "confirmationText" ? { exact: true as const } : {}), ...(message.steps ? { steps: message.steps } : {}) });
+      const aloud = lastWasSpoken && message.kind !== "status";
+      add({ from: "assistant", text: message.text, ...(aloud ? { speak: (spokenCount += 1) } : {}), ...(message.kind === "confirmationText" ? { exact: true as const } : {}), ...(message.steps ? { steps: message.steps } : {}) });
     },
     messages: () => messages,
     busy: () => outstanding > 0 || !deps.isIdle(),

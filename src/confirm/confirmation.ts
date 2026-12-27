@@ -63,6 +63,8 @@ export interface OwnerReply {
   room?: string;
   /** Voice: when the confirmationText finished playing, including the measured output delay. */
   confirmationEndedAt?: number;
+  /** Voice: when the owner began to speak, on the core's own clock. `at` is when the words arrived as text, which is later. */
+  speechStartedAt?: number;
 }
 
 export type Outcome = { handled: false } | { handled: true; reply?: string; /** The action ran but did not work. */ failed?: true };
@@ -269,9 +271,11 @@ export function createConfirmation(deps: ConfirmationDeps): Confirmation {
         if (action.origin !== "voice" || reply.room !== action.room) return { handled: true };
                 // An end time from before this confirmationText was handed out belongs to an older confirmationText.
         const ended = reply.confirmationEndedAt !== undefined && reply.confirmationEndedAt >= shown.at ? reply.confirmationEndedAt : shown.at + ASSUMED_VOICE_READBACK_MS;
-        if (reply.at < ended + VOICE_QUIET_GAP_MS) return { handled: true }; // the speaker hearing itself, or too early
+        // The time that counts is when the words were spoken: a transcript that arrives after playback may hold sound from during it.
+        const spoke = reply.speechStartedAt ?? reply.at;
+        if (spoke < ended + VOICE_QUIET_GAP_MS) return { handled: true }; // the speaker hearing itself, or too early
         const window = VOICE_WINDOW_MS[action.tier === 1 ? 1 : 2];
-        if (reply.at - ended > window) {
+        if (spoke - ended > window) {
           settle("expired");
           return { handled: false };
         }

@@ -3,7 +3,7 @@ import { checkSpeechWav, MAX_SPEECH_SECONDS } from "../../speech/wav.ts";
 import type { SpeechToText } from "../../speech/stt.ts";
 import { json, page, plain, readBytes, redirect } from "../http.ts";
 import { talkPage } from "../pages/talk.ts";
-import { MAX_TALK_CHARS, type Talk } from "../talk.ts";
+import { MAX_TALK_CHARS, type SpeechTiming, type Talk } from "../talk.ts";
 import type { Handler, Routes } from "./context.ts";
 
 /** A little more than the limit, so a recording just over it gets the plain "too long" answer; far bigger is refused unread. */
@@ -21,8 +21,17 @@ const MESSAGES = {
 } as const;
 const problem = (status: number, kind: keyof typeof MESSAGES | "too short") => json(status, { ok: false, problem: kind, message: MESSAGES[kind === "too short" ? "nothing heard" : kind] });
 
+/**
+ * The page measures how long it was quiet between the end of the last spoken answer and the start of the recording, with its own clock,
+ * so the gap is exact even though the start itself is only estimated from when the recording arrived.
+ */
+function timing(speechStartedAt: number, quietBeforeMs: string | string[] | undefined): SpeechTiming {
+  const quiet = Number(Array.isArray(quietBeforeMs) ? quietBeforeMs[0] : quietBeforeMs);
+  return Number.isFinite(quiet) && quiet >= 0 && quiet < 3_600_000 ? { speechStartedAt, confirmationEndedAt: speechStartedAt - quiet } : { speechStartedAt };
+}
+
 /** Typing and speaking to the assistant. What is said is never written to the Dashboard's audit lines; the assistant logs its own actions. */
-export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, confirmingByVoice: () => boolean): Routes {
+export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, confirmingByVoice: () => boolean, now: () => number): Routes {
   let listening = false; // the speech engine does one recording at a time
   const show: Handler = (ctx) => page(200, talkPage(talk.messages(), talk.busy(), ctx.chrome!, undefined, speech !== undefined));
   const send: Handler = (ctx) => {
@@ -42,6 +51,7 @@ export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, confirm
     if (!/^audio\/wav\b/i.test(ctx.req.headers["content-type"] ?? "")) return plain(415, "That is not a recording.");
     const body = await readBytes(ctx.req, MAX_RECORDING_BYTES);
     if (!body.ok) return plain(413, "That recording is too big.");
+    const arrivedAt = now();
     const checked = checkSpeechWav(body.body);
     if (!checked.ok) return problem(400, checked.problem);
     if (!speech) return problem(503, "unavailable");
@@ -50,7 +60,7 @@ export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, confirm
     try {
       const heard = await speech.transcribe(body.body, confirmingByVoice() ? { hint: CONFIRMATION_HINT } : {});
       if (!heard.ok) return heard.problem === "unavailable" ? problem(503, "unavailable") : problem(200, "nothing heard");
-      return talk.hear(heard.text) ? json(200, { ok: true, text: heard.text }) : problem(200, "not understood");
+      return talk.hear(heard.text, timing(arrivedAt - checked.seconds * 1000, ctx.req.headers["x-quiet-before-ms"])) ? json(200, { ok: true, text: heard.text }) : problem(200, "not understood");
     } finally {
       listening = false;
     }

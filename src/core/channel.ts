@@ -7,6 +7,8 @@ export interface Inbound {
   room?: string;
   /** Voice: when the last confirmationText finished playing, including the measured output delay. */
   confirmationEndedAt?: number;
+  /** Voice: when the owner began to speak, on the core's clock (for a recording: when it arrived minus its length). */
+  speechStartedAt?: number;
 }
 
 /** A page of the Dashboard the owner should open next. Made by code, never from text the model wrote. */

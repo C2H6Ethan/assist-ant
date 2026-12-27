@@ -168,7 +168,7 @@ export function createDashboard(deps: DashboardDeps): (req: IncomingMessage, res
       const all = queryValue(ctx.req, "all") === "1" ? "all=1&" : "";
       return redirect(`/what-it-knows?${all}result=${removed ? "removed" : "missing"}`);
     },
-    ...talkRoutes(deps.talk, deps.speech, () => deps.views.waiting()?.where === "voice"),
+    ...talkRoutes(deps.talk, deps.speech, () => deps.views.waiting()?.where === "voice", deps.now),
     ...approvalRoutes({ strict: deps.strict, propose: deps.actions.propose, actions: deps.actions, views: deps.views, now: deps.now, record, nameIfOn }),
     ...connectorRoutes({ ...deps.connectors, actions: deps.actions, record }),
     ...accountRoutes({ auth, record }),

@@ -275,6 +275,7 @@ export function createCore(deps: CoreDeps): Core {
         at: (deps.now ?? Date.now)(),
         ...(msg.room ? { room: msg.room } : {}),
         ...(msg.confirmationEndedAt !== undefined ? { confirmationEndedAt: msg.confirmationEndedAt } : {}),
+        ...(msg.speechStartedAt !== undefined ? { speechStartedAt: msg.speechStartedAt } : {}),
       });
       if (outcome.handled) {
         if (outcome.reply) {

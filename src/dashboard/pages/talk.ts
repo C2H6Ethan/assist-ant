@@ -11,7 +11,7 @@ const nextSteps = (m: TalkMessage): string =>
 
 export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome: Chrome, problem?: { text: string; typed: string }, voice = false): string {
   const lines = messages.length
-    ? `<ul class="transcript" aria-label="Conversation">${messages.map((m) => `<li${m.from === "you" ? ' class="mine"' : ""}><span class="who">${m.from === "you" ? "You" : "AssistAnt"}</span>${m.from === "you" ? `<span>${esc(m.text)}</span>` : `<div class="reply">${m.exact ? `<p>${esc(m.text)}</p>` : renderReply(m.text)}${nextSteps(m)}</div>`}</li>`).join("\n")}</ul>`
+    ? `<ul class="transcript" aria-label="Conversation">${messages.map((m) => `<li${m.from === "you" ? ' class="mine"' : ""}${m.speak ? ` data-speak="${m.speak}"` : ""}><span class="who">${m.from === "you" ? "You" : "AssistAnt"}</span>${m.from === "you" ? `<span>${esc(m.text)}</span>` : `<div class="reply">${m.exact ? `<p>${esc(m.text)}</p>` : renderReply(m.text)}${nextSteps(m)}</div>`}</li>`).join("\n")}</ul>`
     : `<p class="group-intro">Ask something, or say what you want it to do. Try “what can you do?”.</p>`;
   const state = busy
     ? `<div class="talk-row"><span role="status">Thinking…</span>${postForm("/talk/stop", chrome.csrf, "", { label: "Stop", primary: false })}</div>`
@@ -28,7 +28,7 @@ export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome
   const hold = voice
     ? `<section id="voice" class="voice" data-csrf="${esc(chrome.csrf)}" hidden>
 <div class="talk-state" aria-live="polite"><span class="word" id="voice-word">Ready</span><span class="sub" id="voice-sub">Hold the button while you talk, then let go.</span></div>
-<button class="hold" type="button" id="hold">Hold to talk</button>
+<div class="talk-row"><button class="hold" type="button" id="hold">Hold to talk</button><button class="btn" type="button" id="voice-stop" hidden>Stop</button></div>
 <label class="check"><input type="checkbox" id="voice-tap"> Tap once to start and again to stop</label>
 <p class="error-msg" aria-live="polite" id="voice-problem" hidden></p>
 <p id="voice-reload" hidden><a class="btn" href="/talk">Reload</a></p>

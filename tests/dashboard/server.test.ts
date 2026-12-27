@@ -2,6 +2,7 @@ import { createConnectorNotes } from "../../src/connectors/notes.ts";
 import { createDrafts } from "../../src/connectors/drafts.ts";
 import { createTalk } from "../../src/dashboard/talk.ts";
 import type { SpeechToText } from "../../src/speech/stt.ts";
+import type { Inbound } from "../../src/core/channel.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -116,7 +117,8 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const audited: unknown[] = [];
   const talked: string[] = [];
   const talkState = { busy: false };
-  const talk = createTalk({ handle: async (msg) => void talked.push(msg.text), isIdle: () => !talkState.busy, now: () => NOW });
+  const inbound: Inbound[] = [];
+  const talk = createTalk({ handle: async (msg) => (inbound.push(msg), void talked.push(msg.text)), isIdle: () => !talkState.busy, now: () => NOW });
   const webSet: boolean[] = [];
   const removed: string[] = [];
   const handler = createDashboard({ forget: (kind, name) => (removed.push(`${kind} ${name}`), name !== "gone"), webSearch: { status: () => (over.overview ?? OVERVIEW).web, set: async (on) => void webSet.push(on) }, talk, ...(over.speech ? { speech: over.speech } : {}), auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
@@ -136,7 +138,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
   /** A recording sent to the Talk page's voice address, with the header a page of ours would send. */
   const voice = (cookie: string, csrf: string, body: Uint8Array, headers: Record<string, string> = {}) => go("/talk/voice", { method: "POST", body: Buffer.from(body), cookie, headers: { "content-type": "audio/wav", origin: base, "x-csrf-token": csrf, ...headers } });
-  return { voice, removed, webSet, connectorNotes, drafts, talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
+  return { inbound, voice, removed, webSet, connectorNotes, drafts, talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -1261,6 +1263,30 @@ describe("dashboard: talk by voice", () => {
     const r = await voice(cookie, csrf, clip());
     expect([r.status, await r.json()]).toEqual([200, { ok: true, text: "what is on my watchlist" }]);
     expect(talked).toEqual(["what is on my watchlist"]);
+  });
+
+  it("says when the speech began: the moment the recording arrived minus how long it was", async () => {
+    const { voice, cookie, csrf, inbound } = await open(heard("yes"));
+    await voice(cookie, csrf, clip(2.5));
+    expect(inbound[0]).toMatchObject({ channel: "voice", room: "talk-page", speechStartedAt: NOW - 2500 });
+  });
+
+  it("takes the quiet gap since the last spoken answer from the page, so playback end is exact", async () => {
+    const { voice, cookie, csrf, inbound } = await open(heard("yes"));
+    await voice(cookie, csrf, clip(1), { "x-quiet-before-ms": "1200" });
+    expect(inbound[0]).toMatchObject({ speechStartedAt: NOW - 1000, confirmationEndedAt: NOW - 1000 - 1200 });
+    await voice(cookie, csrf, clip(1), { "x-quiet-before-ms": "nonsense" });
+    expect(inbound[1]).not.toHaveProperty("confirmationEndedAt");
+  });
+
+  it("marks the answer to a spoken request for reading aloud, and not the answer to a typed one", async () => {
+    const { voice, cookie, csrf, talk, go } = await open(heard("what is on"));
+    await voice(cookie, csrf, clip());
+    talk.receive({ kind: "reply", text: "Nothing today." });
+    expect(await (await go("/talk", { cookie })).text()).toContain('data-speak="1"');
+    talk.say("typed");
+    talk.receive({ kind: "reply", text: "Typed answer." });
+    expect(((await (await go("/talk", { cookie })).text()).match(/data-speak=/g) ?? []).length).toBe(1);
   });
 
   it("gives the engine the confirmation phrases as a hint only while an action waits for a spoken answer", async () => {

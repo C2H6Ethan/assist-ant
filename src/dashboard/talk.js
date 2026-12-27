@@ -1,4 +1,4 @@
-/* global document, window, location, history, DOMParser, FormData, URLSearchParams, fetch, setTimeout, clearTimeout, navigator, localStorage, Blob, AudioContext, OfflineAudioContext, MediaRecorder */
+/* global document, window, location, history, DOMParser, FormData, URLSearchParams, fetch, setTimeout, clearTimeout, navigator, localStorage, Blob, AudioContext, OfflineAudioContext, MediaRecorder, performance, SpeechSynthesisUtterance */
 // The only script of the Dashboard: the chat updates in place, stays at the bottom and is never reloaded,
 // and the hold-to-talk button records, turns the sound into a small 16 kHz WAV and sends it for the server to write down.
 // Everything it puts on the page was written and escaped by the server.
@@ -122,10 +122,54 @@
       /* no storage: the choice is not kept */
     }
 
-    // One state at a time: idle, starting (waiting for the microphone), listening, sending.
+    // One state at a time: idle, starting (waiting for the microphone), listening, sending, speaking (an answer is being read aloud).
     let state = "idle";
     let take = null; // the recording in progress: { stream, recorder, chunks, timer, released, send }
     let blocked = false;
+    const synth = window.speechSynthesis;
+    const stopButton = document.getElementById("voice-stop");
+    // Answers to a spoken request are read once, and never the ones that were already there when the page opened.
+    let lastSpoken = Math.max(0, ...[...chat().querySelectorAll("[data-speak]")].map((li) => Number(li.dataset.speak)));
+    let lastEnded; // when the last answer stopped playing, for the quiet gap before a spoken "yes"
+    const sentences = (text) => (text.replace(/\s+/g, " ").trim().match(/[^.!?]+[.!?]*\s*/g) || []).filter((part) => part.trim());
+    const speakNew = () => {
+      if (!synth || state !== "idle") return;
+      const fresh = [...chat().querySelectorAll("[data-speak]")].filter((li) => Number(li.dataset.speak) > lastSpoken);
+      if (fresh.length === 0) return;
+      lastSpoken = Math.max(...fresh.map((li) => Number(li.dataset.speak)));
+      const parts = fresh.flatMap((li) => {
+        const reply = li.querySelector(".reply");
+        if (!reply) return [];
+        const copy = reply.cloneNode(true);
+        copy.querySelectorAll(".next").forEach((node) => node.remove()); // the buttons are not part of what is said
+        return sentences(copy.textContent);
+      });
+      if (parts.length === 0) return;
+      state = "speaking";
+      hold.disabled = true;
+      stopButton.hidden = false;
+      say("Speaking", "You can talk again when it finishes.");
+      let left = parts.length;
+      const finished = () => {
+        if (state !== "speaking") return;
+        lastEnded = performance.now();
+        stopButton.hidden = true;
+        ready();
+      };
+      stopSpeaking = () => {
+        left = 0;
+        synth.cancel();
+        finished();
+      };
+      parts.forEach((part) => {
+        const utterance = new SpeechSynthesisUtterance(part);
+        utterance.lang = "en";
+        utterance.onend = utterance.onerror = () => (left -= 1) <= 0 && finished();
+        synth.speak(utterance);
+      });
+    };
+    let stopSpeaking = () => {};
+    stopButton.addEventListener("click", () => stopSpeaking());
     const free = (mine) => {
       clearTimeout(mine.timer);
       if (mine.stream) mine.stream.getTracks().forEach((track) => track.stop()); // the browser's recording light goes out
@@ -137,6 +181,7 @@
       hold.textContent = "Hold to talk";
       hold.disabled = blocked || chat().dataset.busy === "true";
       if (!blocked) say(hold.disabled ? "Thinking" : "Ready", hold.disabled ? "You can talk again when it has answered." : "Hold the button while you talk, then let go.");
+      speakNew();
     };
     afterShow = () => state === "idle" && ready();
     window.addEventListener("pagehide", () => take && free(take));
@@ -144,7 +189,7 @@
     const begin = async () => {
       if (state !== "idle" || hold.disabled) return;
       state = "starting";
-      const mine = (take = { chunks: [], released: false, send: true });
+      const mine = (take = { chunks: [], released: false, send: true, quietMs: lastEnded === undefined ? undefined : Math.round(performance.now() - lastEnded) });
       problem.hidden = true;
       reload.hidden = true;
       try {
@@ -162,7 +207,13 @@
         free(mine); // let go before the microphone was handed over: nothing was said
         return ready();
       }
-      mine.recorder.start();
+      try {
+        mine.recorder.start();
+      } catch {
+        free(mine); // the browser could not record from this microphone: do not stay stuck in "starting"
+        ready();
+        return fail("The microphone could not start. Try again, or check that no other program is using it.");
+      }
       mine.timer = setTimeout(() => finish(mine, true), MAX_SECONDS * 1000);
       state = "listening";
       hold.classList.add("down");
@@ -203,7 +254,7 @@
         return ready();
       }
       try {
-        const reply = await fetch("/talk/voice", { method: "POST", headers: { "content-type": "audio/wav", "x-csrf-token": box.dataset.csrf }, body: wav });
+        const reply = await fetch("/talk/voice", { method: "POST", headers: { "content-type": "audio/wav", "x-csrf-token": box.dataset.csrf, ...(mine.quietMs === undefined ? {} : { "x-quiet-before-ms": String(mine.quietMs) }) }, body: wav });
         const data = await reply.json().catch(() => null);
         if (data && data.ok) {
           clearTimeout(timer);
@@ -242,7 +293,11 @@
       event.preventDefault();
       finish(take, true);
     });
-    document.addEventListener("keydown", (event) => event.key === "Escape" && take && finish(take, false));
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (take) finish(take, false);
+      else if (state === "speaking") stopSpeaking();
+    });
     tap.addEventListener("change", () => {
       try {
         localStorage.setItem("voice-tap", tap.checked ? "yes" : "no");
