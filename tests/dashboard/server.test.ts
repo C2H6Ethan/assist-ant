@@ -1,6 +1,7 @@
 import { createConnectorNotes } from "../../src/connectors/notes.ts";
 import { createDrafts } from "../../src/connectors/drafts.ts";
 import { createTalk } from "../../src/dashboard/talk.ts";
+import type { SpeechToText } from "../../src/speech/stt.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -60,7 +61,7 @@ const SUBSCRIPTION_KEY = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
 let server: Server | undefined;
 afterEach(() => void server?.close());
 
-async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; verdict?: "ok" | "refused" | "unknown"; connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean } = {}) {
+async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; verdict?: "ok" | "refused" | "unknown"; connected?: boolean; hosts?: string[]; owner?: string; overview?: Overview; knowledge?: Knowledge; history?: History; waiting?: Waiting; failing?: boolean; sonarrOn?: boolean; appDown?: boolean; speech?: SpeechToText } = {}) {
   const saved: { kind: string; value: string }[] = [];
   let connected = over.connected ?? false;
   const claude: ClaudeConnection = {
@@ -118,7 +119,7 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
   const talk = createTalk({ handle: async (msg) => void talked.push(msg.text), isIdle: () => !talkState.busy, now: () => NOW });
   const webSet: boolean[] = [];
   const removed: string[] = [];
-  const handler = createDashboard({ forget: (kind, name) => (removed.push(`${kind} ${name}`), name !== "gone"), webSearch: { status: () => (over.overview ?? OVERVIEW).web, set: async (on) => void webSet.push(on) }, talk, auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
+  const handler = createDashboard({ forget: (kind, name) => (removed.push(`${kind} ${name}`), name !== "gone"), webSearch: { status: () => (over.overview ?? OVERVIEW).web, set: async (on) => void webSet.push(on) }, talk, ...(over.speech ? { speech: over.speech } : {}), auth, claude, actions, backups, autoBackup, strict, connectors: { store: installStore, drafts, notes: connectorNotes, setup, secrets: appSecrets }, views: { overview: () => over.overview ?? OVERVIEW, knowledge: () => over.knowledge ?? KNOWLEDGE, history: () => over.history ?? HISTORY, waiting: () => over.waiting }, now: () => NOW, timeZone: "Europe/Zurich", audit: { record: (e) => void audited.push(e) }, allowedHosts: over.hosts ?? [], ...(over.owner ? { ownerTailscaleLogin: over.owner } : {}) });
   server = createServer(handler);
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -133,7 +134,9 @@ async function start(over: { expiresSoon?: boolean; slowCheck?: Promise<void>; v
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
   const csrfOf = async (cookie: string, path = "/claude") => /name="csrf" value="([^"]+)"/.exec(await (await go(path, { cookie })).text())![1]!;
-  return { removed, webSet, connectorNotes, drafts, talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
+  /** A recording sent to the Talk page's voice address, with the header a page of ours would send. */
+  const voice = (cookie: string, csrf: string, body: Uint8Array, headers: Record<string, string> = {}) => go("/talk/voice", { method: "POST", body: Buffer.from(body), cookie, headers: { "content-type": "audio/wav", origin: base, "x-csrf-token": csrf, ...headers } });
+  return { voice, removed, webSet, connectorNotes, drafts, talk, talked, talkState, base, go, form, signUp, csrfOf, strict, autoBackup, installStore, appSecrets, state, saved, audited, decisions, backups, proposals, setBusy: (b: boolean) => void (busy = b) };
 }
 
 describe("dashboard: first visit and login", () => {
@@ -1209,6 +1212,119 @@ describe("dashboard: talk", () => {
     const r = await send("x".repeat(3000));
     expect(r.status).toBe(400);
     expect(await r.text()).toContain("too long");
+  });
+});
+
+/** A short 16 kHz mono 16-bit WAV of silence. */
+const clip = (seconds = 1): Buffer => {
+  const data = Buffer.alloc(Math.round(seconds * 16000) * 2);
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0);
+  head.writeUInt32LE(36 + data.length, 4);
+  head.write("WAVEfmt ", 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(16000, 24);
+  head.writeUInt32LE(32000, 28);
+  head.writeUInt16LE(2, 32);
+  head.writeUInt16LE(16, 34);
+  head.write("data", 36);
+  head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+};
+
+describe("dashboard: talk by voice", () => {
+  const heard = (text: string): SpeechToText => ({ transcribe: async () => ({ ok: true, text }) });
+  const open = async (speech?: SpeechToText, waiting?: Waiting) => {
+    const rig = await start({ ...(speech ? { speech } : {}), ...(waiting ? { waiting } : {}) });
+    const cookie = await rig.signUp();
+    const csrf = await rig.csrfOf(cookie);
+    return { ...rig, cookie, csrf };
+  };
+
+  it("shows the hold-to-talk button only when there is a speech engine, hidden until the script checks the microphone", async () => {
+    const on = await open(heard("hi"));
+    const page = await (await on.go("/talk", { cookie: on.cookie })).text();
+    expect(page).toContain('id="hold"');
+    expect(page).toContain(`data-csrf="${on.csrf}"`);
+    expect(page).toMatch(/<section id="voice"[^>]* hidden/);
+    expect(page).toContain("Hold the button and speak, or type.");
+    const off = await open();
+    const plain = await (await off.go("/talk", { cookie: off.cookie })).text();
+    expect(plain).not.toContain('id="hold"');
+    expect(plain).toContain("Type to AssistAnt.");
+  });
+
+  it("turns a recording into words and sends them like speech", async () => {
+    const { voice, cookie, csrf, talked } = await open(heard("what is on my watchlist"));
+    const r = await voice(cookie, csrf, clip());
+    expect([r.status, await r.json()]).toEqual([200, { ok: true, text: "what is on my watchlist" }]);
+    expect(talked).toEqual(["what is on my watchlist"]);
+  });
+
+  it("gives the engine the confirmation phrases as a hint only while something waits for an answer", async () => {
+    const hints: (string | undefined)[] = [];
+    const engine: SpeechToText = { transcribe: async (_wav, o) => (hints.push(o?.hint), { ok: true, text: "yes" }) };
+    const idle = await open(engine);
+    await idle.voice(idle.cookie, idle.csrf, clip());
+    expect(hints).toEqual([undefined]); // a hint on an ordinary command makes the engine invent words (research.md M9)
+    const waiting = await open(engine, WAITING);
+    await waiting.voice(waiting.cookie, waiting.csrf, clip());
+    expect(hints[1]).toContain("delete it");
+  });
+
+  it("is for the logged-in owner, from this page, with the page's token", async () => {
+    const { voice, go, base, cookie, csrf, talked } = await open(heard("hi"));
+    expect((await go("/talk/voice", { method: "POST", body: clip(), headers: { origin: base, "content-type": "audio/wav" } })).headers.get("location")).toBe("/login");
+    expect((await voice(cookie, "wrong-token", clip())).status).toBe(403);
+    expect((await voice(cookie, csrf, clip(), { origin: "http://evil.example" })).status).toBe(403);
+    expect(talked).toEqual([]);
+  });
+
+  it("refuses what is not a short recording in the right format", async () => {
+    const { voice, cookie, csrf, talked } = await open(heard("hi"));
+    expect((await voice(cookie, csrf, clip(), { "content-type": "text/plain" })).status).toBe(415);
+    const notWav = await voice(cookie, csrf, Buffer.from("not a recording"));
+    expect([notWav.status, ((await notWav.json()) as { ok: boolean }).ok]).toEqual([400, false]);
+    const long = await voice(cookie, csrf, clip(31));
+    expect([long.status, ((await long.json()) as { message: string }).message]).toEqual([400, expect.stringContaining("30 seconds")]);
+    expect((await voice(cookie, csrf, Buffer.alloc(2_000_000, 1))).status).toBe(413);
+    expect(talked).toEqual([]);
+  });
+
+  it("says so when nothing was heard or the speech engine is not there, and sends nothing", async () => {
+    const quiet = await open({ transcribe: async () => ({ ok: false, problem: "nothing heard" }) });
+    const r = await quiet.voice(quiet.cookie, quiet.csrf, clip());
+    expect([r.status, (await r.json()) as object]).toEqual([200, { ok: false, problem: "nothing heard", message: expect.stringContaining("Nothing heard") }]);
+    const down = await open({ transcribe: async () => ({ ok: false, problem: "unavailable" }) });
+    expect((await down.voice(down.cookie, down.csrf, clip())).status).toBe(503);
+    const none = await open();
+    const n = await none.voice(none.cookie, none.csrf, clip());
+    expect([n.status, ((await n.json()) as { problem: string }).problem]).toEqual([503, "unavailable"]);
+    expect([quiet.talked, down.talked, none.talked]).toEqual([[], [], []]);
+  });
+
+  it("does not let speech be a typed command, and keeps the words out of the audit log", async () => {
+    const { voice, cookie, csrf, talked, audited } = await open(heard("/new"));
+    const r = await voice(cookie, csrf, clip());
+    expect(((await r.json()) as { ok: boolean }).ok).toBe(false);
+    expect(talked).toEqual([]);
+    const said = await open(heard("a private sentence"));
+    await said.voice(said.cookie, said.csrf, clip());
+    expect(JSON.stringify(said.audited)).not.toContain("private sentence");
+    expect(audited).toEqual([expect.objectContaining({ op: "create_login" })]);
+  });
+
+  it("works on one recording at a time", async () => {
+    let release = () => {};
+    const slow: SpeechToText = { transcribe: () => new Promise((done) => (release = () => done({ ok: true, text: "hello" }))) };
+    const { voice, cookie, csrf } = await open(slow);
+    const first = voice(cookie, csrf, clip());
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await voice(cookie, csrf, clip())).status).toBe(429);
+    release();
+    expect((await first).status).toBe(200);
   });
 });
 

@@ -9,7 +9,7 @@ const REFRESH_SECONDS = 2;
 const nextSteps = (m: TalkMessage): string =>
   m.steps ? `<p class="next">${m.steps.map((s) => `<a class="btn" href="${esc(s.path)}">${esc(s.label)}</a>`).join("")}</p>` : "";
 
-export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome: Chrome, problem?: { text: string; typed: string }): string {
+export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome: Chrome, problem?: { text: string; typed: string }, voice = false): string {
   const lines = messages.length
     ? `<ul class="transcript" aria-label="Conversation">${messages.map((m) => `<li${m.from === "you" ? ' class="mine"' : ""}><span class="who">${m.from === "you" ? "You" : "AssistAnt"}</span>${m.from === "you" ? `<span>${esc(m.text)}</span>` : `<div class="reply">${m.exact ? `<p>${esc(m.text)}</p>` : renderReply(m.text)}${nextSteps(m)}</div>`}</li>`).join("\n")}</ul>`
     : `<p class="group-intro">Ask something, or say what you want it to do. Try “what can you do?”.</p>`;
@@ -24,17 +24,28 @@ export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome
     { label: "Send" },
   );
   const fresh = messages.length ? postForm("/talk/new", chrome.csrf, "", { label: "New chat", primary: false }) : "";
+  // The controls stay hidden until the script has checked that this browser and address allow a microphone; the script shows the reason when they do not.
+  const hold = voice
+    ? `<section id="voice" class="voice" data-csrf="${esc(chrome.csrf)}" hidden>
+<div class="talk-state" aria-live="polite"><span class="word" id="voice-word">Ready</span><span class="sub" id="voice-sub">Hold the button while you talk, then let go.</span></div>
+<button class="hold" type="button" id="hold">Hold to talk</button>
+<label class="check"><input type="checkbox" id="voice-tap"> Tap once to start and again to stop</label>
+<p class="error-msg" role="alert" id="voice-problem" hidden></p>
+<p class="sub privacy">Your voice is turned into text on your own server, not in the browser or the cloud.</p>
+</section>`
+    : "";
   return appPage(
     "Talk",
     "/talk",
     chrome,
-    `${pageHead("Talk", "Type to AssistAnt. It answers here, and what it has to tell you appears here too.")}
+    `${pageHead("Talk", voice ? "Hold the button and speak, or type. It answers here, and what it has to tell you appears here too." : "Type to AssistAnt. It answers here, and what it has to tell you appears here too.")}
 <div class="talk">
 <div id="chat" data-busy="${busy}">
 <div class="talk-new">${fresh}</div>
 ${lines}
 ${state}
 </div>
+${hold}
 <div class="composer">${problem ? `<p class="error-msg" role="alert">${esc(problem.text)}</p>` : ""}${composer}</div>
 </div>
 <script src="/talk.js" defer></script>`,

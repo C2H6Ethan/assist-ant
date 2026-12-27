@@ -12,6 +12,7 @@ Local checks green: 875 tests, lint, types, host paths. GitHub CI is off until t
 | S14 (part 1) | Watches: "tell me when X": code checks one value on a schedule, you confirm creating one (`/watches`) |
 | S15 (parts) | Backup and restore without secrets (`node src/cli/backup.ts`), `/usage`, `/connectors` |
 | S13 (Docker path) | Web tasks: browser and filtering proxy containers, network self-test, start-up check that turns web tasks off, `start_web_task`, tier 2 for personal details |
+| S9a (part 1) | Talk page microphone: hold to talk, the NAS writes it down (speech container `--profile voice`, faster-whisper base.en), spoken words handled as voice. Answers are not spoken yet |
 | Install | `docs/install.md`, tried on a fresh clone with Docker control; all settings have defaults |
 | Dashboard | Stay logged in, check of a new Claude key, ant logo |
 | S8 | Add, turn on (with your OK), turn off, remove and change apps on the Dashboard |

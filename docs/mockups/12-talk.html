@@ -40,13 +40,17 @@
 <button class="hold" type="button">Hold to talk</button>
 <label class="check"><input type="checkbox"> Tap once to start and again to stop</label>
 <form method="post" action="#" class="typed"><div class="field"><label for="t1">Or type</label><input id="t1" name="text" type="text" autocomplete="off"></div><button class="btn" type="submit">Send</button></form>
-<p class="sub privacy">Your speech is turned into text in this browser. <a href="11-rooms-and-audio.html">Change in Rooms and audio</a></p>
+<p class="sub privacy">Your voice is turned into text on your own server, not in the browser or the cloud.</p>
 </div>
 <p class="state">State: listening</p>
 <div class="talk">
 <div class="talk-state" aria-live="polite"><span class="word">Listening</span><span class="sub">Let go to send. Slide your finger off the button to cancel.</span></div>
 <button class="hold down" type="button">Release to send</button>
-<div class="heard"><span class="sub">Heard so far</span><span>What is on my watchlist</span></div>
+</div>
+<p class="state">State: writing it down (after you let go; the words appear in the conversation when it is done)</p>
+<div class="talk">
+<div class="talk-state" aria-live="polite"><span class="word">Writing it down</span><span class="sub">This takes a moment.</span></div>
+<button class="hold" type="button" disabled>Hold to talk</button>
 </div>
 <p class="state">State: thinking</p>
 <div class="talk">

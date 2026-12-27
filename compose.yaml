@@ -28,6 +28,7 @@ services:
       CONFIG_PATH: /config/config.json
       TELEGRAM_TOKEN_FILE: /run/secrets/telegram_token
       WEB_BROWSER_URL: http://browser:8931/mcp # web search is built in; the Dashboard turns it off
+      SPEECH_URL: http://speech:9000 # the microphone on the Talk page; says "not running" until the voice profile is started
       DASHBOARD_REFUSE_FROM: browser # it shares a network with the core and must never reach the Dashboard
     volumes:
       - ${CONFIG_DIR:?set CONFIG_DIR to the folder with config.json}:/config:ro
@@ -40,6 +41,7 @@ services:
       - default
       - control
       - browser-link
+      - speech-link
     healthcheck:
       test: ["CMD", "node", "scripts/healthcheck.mjs"]
       interval: 30s
@@ -91,6 +93,38 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Speech to text for the Talk page microphone (ADR 0016, research.md M8). Optional: start it with
+  #   docker compose --profile voice up -d --build
+  # It has no way out of the computer: its model is inside the image, and only the core can reach it.
+  speech:
+    profiles: ["voice"]
+    build:
+      context: ./speech
+    image: ${SPEECH_IMAGE:-assist-ant-speech:dev}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 768m # measured on the NAS: base.en peaks near 415 MB
+    cpus: 4
+    networks:
+      - speech-link
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9000/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     logging:
       driver: json-file
       options:
@@ -179,6 +213,11 @@ networks:
     internal: true
     # "internal" alone still lets a container reach the computer itself at the bridge's own address (found on a Linux NAS).
     # With no address on the bridge there is nothing to reach.
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: "true"
+  # The core talks to the speech container here. Nothing else is on it, and it has no way out.
+  speech-link:
+    internal: true
     driver_opts:
       com.docker.network.bridge.inhibit_ipv4: "true"
   # The browser and the proxy. Internal: the browser has no route to anything but the proxy.

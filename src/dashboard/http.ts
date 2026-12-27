@@ -14,6 +14,7 @@ export interface Reply {
 export const page = (status: number, body: string): Reply => ({ status, body, type: "text/html; charset=utf-8" });
 export const redirect = (location: string, cookies?: string[]): Reply => ({ status: 303, location, ...(cookies ? { cookies } : {}) });
 export const plain = (status: number, text: string): Reply => ({ status, body: text, type: "text/plain; charset=utf-8" });
+export const json = (status: number, value: unknown): Reply => ({ status, body: JSON.stringify(value), type: "application/json; charset=utf-8" });
 
 const SECURITY_HEADERS: Record<string, string> = {
   "content-security-policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; script-src 'self'; connect-src 'self'",
@@ -111,6 +112,21 @@ export async function readForm(req: IncomingMessage): Promise<FormResult> {
   }
   if (tooBig) return { ok: false, status: 413 };
   return { ok: true, form: Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString("utf8"))) };
+}
+
+/** Reads a body of at most `max` bytes. Bigger is refused (the rest is thrown away unread, so the browser still gets an answer). */
+export async function readBytes(req: IncomingMessage, max: number): Promise<{ ok: true; body: Buffer } | { ok: false; status: 413 }> {
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > max * 2) {
+      req.destroy();
+      return { ok: false, status: 413 };
+    }
+    if (size <= max) chunks.push(chunk);
+  }
+  return size > max ? { ok: false, status: 413 } : { ok: true, body: Buffer.concat(chunks) };
 }
 
 /** One value from the address's query string, or undefined. */

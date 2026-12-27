@@ -53,3 +53,31 @@ describe("typing on the Dashboard", () => {
     expect(talk.messages().at(-1)!.text).toBe("n129");
   });
 });
+
+describe("speaking to the assistant on the Dashboard", () => {
+  it("hands spoken words over as voice from the Talk page room, and shows them like typed ones", () => {
+    const { talk, handled } = rig();
+    expect(talk.hear("  delete it ")).toBe(true);
+    expect(handled).toEqual([{ channel: "voice", room: "talk-page", text: "delete it", receivedAt: 1000 }]);
+    expect(originOf(handled[0]!.channel)).toBe("voice");
+    expect(talk.messages()).toEqual([{ from: "you", text: "delete it" }]);
+    expect(talk.busy()).toBe(true);
+  });
+
+  it("never lets speech act as a typed command", () => {
+    const { talk, handled } = rig();
+    expect(talk.hear("/new")).toBe(false);
+    expect(talk.hear("/stop")).toBe(false);
+    expect(handled).toEqual([]);
+  });
+
+  it("ignores empty or far too long speech and does not show a spoken key back", () => {
+    const { talk, handled } = rig();
+    expect(talk.hear("  ")).toBe(false);
+    expect(talk.hear("x".repeat(2001))).toBe(false);
+    expect(handled).toEqual([]);
+    talk.hear("my key is sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789");
+    expect(talk.messages()[0]!.text).not.toContain("sk-ant");
+  });
+});
+

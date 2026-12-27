@@ -31,6 +31,9 @@ A **room** pairs inputs with the outputs they can hear. A confirmation binds to 
 
 **Amendment to ADR 0013.** A spoken reply counts only if it comes from the same room, after playback end plus delay plus gap. The tiers, the action phrases and the half-duplex rule stay.
 
+## Amendment, 2026-12-27: the speech engine is on the server
+Firefox, which the owner uses, has no `SpeechRecognition` that works by default (caniuse: "disabled by default" through Firefox 165; research.md D26). So the Talk page does not use the browser's speech recognition. It records while the button is held, makes a 16 kHz mono WAV in the browser and sends it to the core, which gives it to a `SpeechToText` adapter (the speech container: faster-whisper base.en, measured on the NAS in research.md M8, M9). Audio never leaves the home network. Answers are still spoken by the browser's own voice first (`speechSynthesis`); a NAS voice (Piper) comes later. The self-hearing rule and the tiers above are unchanged.
+
 ## Alternatives
 - **Home Assistant only.** Keeps the work small, but needs Home Assistant and a speaker to test anything.
 - **Wyoming satellite as our base.** Archived, so we would own a fork.
