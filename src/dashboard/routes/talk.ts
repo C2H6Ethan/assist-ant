@@ -16,14 +16,13 @@ const MESSAGES = {
   unavailable: "The speech engine is not running, so the microphone cannot be used right now. You can still type.",
   format: "That recording could not be read. Reload the page and try again.",
   "too long": `That was too long. Keep each recording under ${MAX_SPEECH_SECONDS} seconds.`,
-  "too short": "Nothing heard. Hold the button the whole time you speak, and talk close to the microphone.",
   "not understood": "That could not be sent as speech. Type it instead.",
   busy: "Still working on the last recording. Try again in a moment.",
 } as const;
-const problem = (status: number, kind: keyof typeof MESSAGES) => json(status, { ok: false, problem: kind, message: MESSAGES[kind] });
+const problem = (status: number, kind: keyof typeof MESSAGES | "too short") => json(status, { ok: false, problem: kind, message: MESSAGES[kind === "too short" ? "nothing heard" : kind] });
 
 /** Typing and speaking to the assistant. What is said is never written to the Dashboard's audit lines; the assistant logs its own actions. */
-export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, confirming: () => boolean): Routes {
+export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, confirmingByVoice: () => boolean): Routes {
   let listening = false; // the speech engine does one recording at a time
   const show: Handler = (ctx) => page(200, talkPage(talk.messages(), talk.busy(), ctx.chrome!, undefined, speech !== undefined));
   const send: Handler = (ctx) => {
@@ -49,7 +48,7 @@ export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, confirm
     if (listening) return problem(429, "busy");
     listening = true;
     try {
-      const heard = await speech.transcribe(body.body, confirming() ? { hint: CONFIRMATION_HINT } : {});
+      const heard = await speech.transcribe(body.body, confirmingByVoice() ? { hint: CONFIRMATION_HINT } : {});
       if (!heard.ok) return heard.problem === "unavailable" ? problem(503, "unavailable") : problem(200, "nothing heard");
       return talk.hear(heard.text) ? json(200, { ok: true, text: heard.text }) : problem(200, "not understood");
     } finally {

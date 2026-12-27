@@ -30,7 +30,8 @@ export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome
 <div class="talk-state" aria-live="polite"><span class="word" id="voice-word">Ready</span><span class="sub" id="voice-sub">Hold the button while you talk, then let go.</span></div>
 <button class="hold" type="button" id="hold">Hold to talk</button>
 <label class="check"><input type="checkbox" id="voice-tap"> Tap once to start and again to stop</label>
-<p class="error-msg" role="alert" id="voice-problem" hidden></p>
+<p class="error-msg" aria-live="polite" id="voice-problem" hidden></p>
+<p id="voice-reload" hidden><a class="btn" href="/talk">Reload</a></p>
 <p class="sub privacy">Your voice is turned into text on your own server, not in the browser or the cloud.</p>
 </section>`
     : "";

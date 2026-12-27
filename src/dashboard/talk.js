@@ -64,10 +64,10 @@
   const MAX_SECONDS = 29; // the server refuses more than 30
   const toWav = async (blob) => {
     const context = new AudioContext();
-    const heard = await context.decodeAudioData(await blob.arrayBuffer()).finally(() => context.close());
-    const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(heard.duration * 16000)), 16000);
+    const decoded = await context.decodeAudioData(await blob.arrayBuffer()).finally(() => context.close());
+    const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * 16000)), 16000);
     const source = offline.createBufferSource();
-    source.buffer = heard;
+    source.buffer = decoded;
     source.connect(offline.destination);
     source.start();
     const samples = (await offline.startRendering()).getChannelData(0);
@@ -94,6 +94,7 @@
     const word = document.getElementById("voice-word");
     const sub = document.getElementById("voice-sub");
     const problem = document.getElementById("voice-problem");
+    const reload = document.getElementById("voice-reload");
     const tap = document.getElementById("voice-tap");
     const say = (w, s) => {
       word.textContent = w;
@@ -103,89 +104,119 @@
       problem.textContent = text;
       problem.hidden = false;
     };
+    // The button cannot be used here at all: say why, and offer a reload where that can help.
+    const unusable = (text, canReload) => {
+      hold.disabled = true;
+      say("Microphone not available", "You can still type.");
+      fail(text);
+      reload.hidden = !canReload;
+    };
     box.hidden = false;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      hold.disabled = true;
-      say("Microphone not available", "You can still type.");
-      return fail("The microphone only works on a secure address. Open the Dashboard from this computer as localhost, or through its https:// address.");
+      return unusable("The microphone only works on a secure address. Open the Dashboard from this computer as localhost, or through its https:// address.", false);
     }
-    if (!window.MediaRecorder || !window.AudioContext) {
-      hold.disabled = true;
-      say("Microphone not available", "You can still type.");
-      return fail("This browser cannot record sound. You can still type.");
-    }
+    if (!window.MediaRecorder || !window.AudioContext) return unusable("This browser cannot record sound.", false);
     try {
       tap.checked = localStorage.getItem("voice-tap") === "yes";
     } catch {
       /* no storage: the choice is not kept */
     }
-    let current = null; // the recording in progress (or about to start)
-    let working = false;
+
+    // One state at a time: idle, starting (waiting for the microphone), listening, sending.
+    let state = "idle";
+    let take = null; // the recording in progress: { stream, recorder, chunks, timer, released, send }
+    let blocked = false;
+    const free = (mine) => {
+      clearTimeout(mine.timer);
+      if (mine.stream) mine.stream.getTracks().forEach((track) => track.stop()); // the browser's recording light goes out
+    };
     const ready = () => {
-      working = false;
-      current = null;
+      state = "idle";
+      take = null;
       hold.classList.remove("down");
       hold.textContent = "Hold to talk";
-      hold.disabled = chat().dataset.busy === "true";
-      say(hold.disabled ? "Thinking" : "Ready", hold.disabled ? "You can talk again when it has answered." : "Hold the button while you talk, then let go.");
+      hold.disabled = blocked || chat().dataset.busy === "true";
+      if (!blocked) say(hold.disabled ? "Thinking" : "Ready", hold.disabled ? "You can talk again when it has answered." : "Hold the button while you talk, then let go.");
     };
-    afterShow = () => !current && !working && ready();
+    afterShow = () => state === "idle" && ready();
+    window.addEventListener("pagehide", () => take && free(take));
 
-    const start = async () => {
-      if (current || working || hold.disabled) return;
-      const mine = { released: false, send: true };
-      current = mine;
+    const begin = async () => {
+      if (state !== "idle" || hold.disabled) return;
+      state = "starting";
+      const mine = (take = { chunks: [], released: false, send: true });
       problem.hidden = true;
-      let stream;
+      reload.hidden = true;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+        mine.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+        mine.recorder = new MediaRecorder(mine.stream);
       } catch (error) {
-        current = null;
-        return fail(error && error.name === "NotFoundError" ? "No microphone was found." : "AssistAnt can’t use the microphone. Your browser blocked it for this page. Click the icon left of the address, allow the microphone, then reload. You can still type.");
+        free(mine);
+        blocked = Boolean(error) && error.name !== "NotFoundError" && error.name !== "NotReadableError";
+        ready();
+        return unusableOrFail(error);
       }
-      mine.stream = stream;
-      mine.chunks = [];
-      mine.recorder = new MediaRecorder(stream);
       mine.recorder.ondataavailable = (event) => event.data.size && mine.chunks.push(event.data);
-      if (mine.released) return stop(mine); // let go before the browser handed over the microphone
+      mine.recorder.onerror = () => finish(mine, false);
+      if (take !== mine || mine.released) {
+        free(mine); // let go before the microphone was handed over: nothing was said
+        return ready();
+      }
       mine.recorder.start();
-      mine.limit = setTimeout(() => stop(mine), MAX_SECONDS * 1000);
+      mine.timer = setTimeout(() => finish(mine, true), MAX_SECONDS * 1000);
+      state = "listening";
       hold.classList.add("down");
       hold.textContent = tap.checked ? "Tap to send" : "Release to send";
-      say("Listening", tap.checked ? "Tap again to send." : "Let go to send. Move off the button to cancel.");
+      say("Listening", tap.checked ? "Tap again to send." : "Let go to send. Move off the button, or press Escape, to cancel.");
     };
-    const stop = (mine) => {
-      if (!mine || current !== mine) return;
-      mine.released = true;
-      if (!mine.recorder) return; // still waiting for the microphone; start() carries on from here
-      clearTimeout(mine.limit);
-      mine.recorder.onstop = async () => {
-        mine.stream.getTracks().forEach((track) => track.stop());
-        if (!mine.send || mine.chunks.length === 0) return ready();
-        working = true;
-        hold.classList.remove("down");
-        hold.disabled = true;
-        hold.textContent = "Hold to talk";
-        say("Writing it down", "This takes a moment.");
-        try {
-          const wav = await toWav(new Blob(mine.chunks, { type: mine.recorder.mimeType }));
-          const reply = await fetch("/talk/voice", { method: "POST", headers: { "content-type": "audio/wav", "x-csrf-token": box.dataset.csrf }, body: wav });
-          const data = await reply.json().catch(() => null);
-          if (data && data.ok) {
-            clearTimeout(timer);
-            show(await fetch("/talk").then((r) => r.text()), true);
-          } else fail((data && data.message) || "The microphone could not be used right now. You can still type.");
-        } catch {
-          fail("Nothing heard. Hold the button the whole time you speak, and talk close to the microphone.");
-        }
-        ready();
-      };
-      if (mine.recorder.state === "inactive") return mine.recorder.onstop();
-      mine.recorder.stop();
+    const unusableOrFail = (error) => {
+      if (blocked) return unusable("AssistAnt can’t use the microphone. Your browser blocked it for this page. Click the icon left of the address, allow the microphone, then reload. You can still type.", true);
+      fail(error && error.name === "NotReadableError" ? "The microphone is being used by another program." : "No microphone was found.");
+    };
+    // Let go (send) or cancel. Only the first call for a recording counts, so a late release cannot send it twice.
+    const finish = (mine, send) => {
+      if (take !== mine) return;
+      if (state === "starting") {
+        mine.released = true;
+        mine.send = send;
+        return;
+      }
+      if (state !== "listening") return;
+      state = "sending";
+      clearTimeout(mine.timer);
+      mine.recorder.onstop = () => upload(mine, send);
+      if (mine.recorder.state === "recording") mine.recorder.stop();
+      else upload(mine, false);
+    };
+    const upload = async (mine, send) => {
+      free(mine);
+      if (!send || mine.chunks.length === 0) return ready();
+      hold.classList.remove("down");
+      hold.disabled = true;
+      hold.textContent = "Hold to talk";
+      say("Writing it down", "This takes a moment.");
+      let wav;
+      try {
+        wav = await toWav(new Blob(mine.chunks, { type: mine.recorder.mimeType }));
+      } catch {
+        fail("Nothing heard. Hold the button the whole time you speak, and talk close to the microphone.");
+        return ready();
+      }
+      try {
+        const reply = await fetch("/talk/voice", { method: "POST", headers: { "content-type": "audio/wav", "x-csrf-token": box.dataset.csrf }, body: wav });
+        const data = await reply.json().catch(() => null);
+        if (data && data.ok) {
+          clearTimeout(timer);
+          show(await fetch("/talk").then((r) => r.text()), true);
+        } else fail((data && data.message) || "The microphone could not be used right now. You can still type.");
+      } catch {
+        fail("Can’t reach AssistAnt. Check the connection and try again.");
+      }
+      ready();
     };
     const inside = (event) => {
-      const box = hold.getBoundingClientRect();
-      return event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+      const rect = hold.getBoundingClientRect();
+      return event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
     };
     hold.addEventListener("pointerdown", (event) => {
       if (tap.checked || event.button > 0) return;
@@ -194,26 +225,24 @@
       } catch {
         /* not a real pointer: carry on */
       }
-      start();
+      begin();
     });
-    hold.addEventListener("pointerup", (event) => {
-      if (tap.checked || !current) return;
-      current.send = inside(event);
-      stop(current);
-    });
-    hold.addEventListener("pointercancel", () => current && ((current.send = false), stop(current)));
+    hold.addEventListener("pointerup", (event) => take && !tap.checked && finish(take, inside(event)));
+    hold.addEventListener("pointercancel", () => take && finish(take, false));
     hold.addEventListener("contextmenu", (event) => event.preventDefault());
-    hold.addEventListener("click", () => tap.checked && (current ? stop(current) : start()));
+    hold.addEventListener("click", () => tap.checked && (take ? finish(take, true) : begin()));
     hold.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && take) return finish(take, false);
       if (tap.checked || event.repeat || (event.key !== " " && event.key !== "Enter")) return;
       event.preventDefault();
-      start();
+      begin();
     });
     hold.addEventListener("keyup", (event) => {
-      if (tap.checked || !current || (event.key !== " " && event.key !== "Enter")) return;
+      if (tap.checked || !take || (event.key !== " " && event.key !== "Enter")) return;
       event.preventDefault();
-      stop(current);
+      finish(take, true);
     });
+    document.addEventListener("keydown", (event) => event.key === "Escape" && take && finish(take, false));
     tap.addEventListener("change", () => {
       try {
         localStorage.setItem("voice-tap", tap.checked ? "yes" : "no");

@@ -114,8 +114,9 @@ export async function readForm(req: IncomingMessage): Promise<FormResult> {
   return { ok: true, form: Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString("utf8"))) };
 }
 
-/** Reads a body of at most `max` bytes. Bigger is refused (the rest is thrown away unread, so the browser still gets an answer). */
+/** Reads a body of at most `max` bytes. A body that announces more is refused unread; one that turns out bigger than twice `max` is cut off. */
 export async function readBytes(req: IncomingMessage, max: number): Promise<{ ok: true; body: Buffer } | { ok: false; status: 413 }> {
+  if (Number(req.headers["content-length"] ?? 0) > max * 2) return { ok: false, status: 413 };
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const chunk of req as AsyncIterable<Buffer>) {

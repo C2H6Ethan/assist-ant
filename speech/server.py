@@ -42,11 +42,17 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self) -> None:
-        self.reply(200, {"ok": True}) if urlparse(self.path).path == "/health" else self.reply(404, {"error": "not found"})
+        if urlparse(self.path).path == "/health":
+            self.reply(200, {"ok": True})
+        else:
+            self.reply(404, {"error": "not found"})
 
     def do_POST(self) -> None:
         url = urlparse(self.path)
-        length = int(self.headers.get("content-length", "0"))
+        try:
+            length = int(self.headers.get("content-length", "0"))
+        except ValueError:
+            length = 0
         if url.path != "/transcribe" or length <= 0 or length > MAX_BYTES:
             return self.reply(400, {"error": "bad request"})
         hint = (parse_qs(url.query).get("hint") or [None])[0]

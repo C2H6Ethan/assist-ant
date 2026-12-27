@@ -2,7 +2,7 @@
 # so it needs no internet when it runs and the model cannot change under it.
 FROM python:3.12.13-slim
 
-ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HF_HUB_OFFLINE=0
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN pip install faster-whisper==1.2.1
 ENV SPEECH_MODEL=base.en
 RUN python -c "from faster_whisper import WhisperModel; WhisperModel('${SPEECH_MODEL}', device='cpu', compute_type='int8', download_root='/models')" \

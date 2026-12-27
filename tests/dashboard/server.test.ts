@@ -1263,7 +1263,7 @@ describe("dashboard: talk by voice", () => {
     expect(talked).toEqual(["what is on my watchlist"]);
   });
 
-  it("gives the engine the confirmation phrases as a hint only while something waits for an answer", async () => {
+  it("gives the engine the confirmation phrases as a hint only while an action waits for a spoken answer", async () => {
     const hints: (string | undefined)[] = [];
     const engine: SpeechToText = { transcribe: async (_wav, o) => (hints.push(o?.hint), { ok: true, text: "yes" }) };
     const idle = await open(engine);
@@ -1272,6 +1272,9 @@ describe("dashboard: talk by voice", () => {
     const waiting = await open(engine, WAITING);
     await waiting.voice(waiting.cookie, waiting.csrf, clip());
     expect(hints[1]).toContain("delete it");
+    const typed = await open(engine, { ...WAITING, where: "telegram" }); // an action asked on Telegram is answered there, not by voice
+    await typed.voice(typed.cookie, typed.csrf, clip());
+    expect(hints[2]).toBeUndefined();
   });
 
   it("is for the logged-in owner, from this page, with the page's token", async () => {
