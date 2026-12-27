@@ -51,3 +51,5 @@ A voice confirmation counts when the words were spoken (`speechStartedAt`), not 
 
 ## Sources
 docs/research.md, D24 and D25.
+
+**Amendment 2026-12-27 (server voice):** answers are read aloud by Piper with the public-domain voice `en_US-ljspeech-high` in its own container (`tts/`, compose profile `voice`, no way out of the computer). The Talk page fetches one sentence at a time from `/talk/say` and falls back to the browser's voice when the container is down. Piper is GPL, so it stays a separate program that the core only calls over HTTP. Open: the build pulls the voice from Hugging Face without a pinned revision and does not pin Piper's own pip dependencies; pin both when the image is published.

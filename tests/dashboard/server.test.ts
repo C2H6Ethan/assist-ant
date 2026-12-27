@@ -1263,12 +1263,35 @@ describe("dashboard: talk by voice", () => {
     it("refuses without the token, without a login, with empty or too long text, and says 503 when the engine fails or is not there", async () => {
       const rig = await open(heard("hi"), undefined, voice);
       expect((await say(rig, "hello", { "x-csrf-token": "wrong" })).status).toBe(403);
-      expect((await rig.go("/talk/say", { method: "POST", body: "hello", headers: { "content-type": "text/plain", origin: rig.base } })).status).not.toBe(200);
+      expect((await rig.go("/talk/say", { method: "POST", body: "hello", headers: { "content-type": "text/plain", origin: rig.base } })).status).toBeGreaterThanOrEqual(300); // no login
+      expect((await say(rig, "hello", { origin: "http://evil.example" })).status).toBe(403);
       expect((await say(rig, "  ")).status).toBe(400);
       expect((await say(rig, "x".repeat(1001))).status).toBe(400);
       expect((await say(rig, "a broken one")).status).toBe(503);
       const none = await open(heard("hi"));
       expect((await say(none, "hello")).status).toBe(503);
+    });
+
+    it("makes at most two sentences at the same time", async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const slow: TextToSpeech = { speak: async () => (await gate, { ok: true, wav: WAV }) };
+      const rig = await open(heard("hi"), undefined, slow);
+      const first = say(rig, "one.");
+      const second = say(rig, "two.");
+      await new Promise((r) => setTimeout(r, 50));
+      expect((await say(rig, "three.")).status).toBe(429);
+      release();
+      expect((await first).status).toBe(200);
+      expect((await second).status).toBe(200);
+      expect((await say(rig, "four.")).status).toBe(200);
+    });
+
+    it("lets the page play its own sound files and nothing else from elsewhere", async () => {
+      const rig = await open(heard("hi"), undefined, voice);
+      const csp = (await rig.go("/talk", { cookie: rig.cookie })).headers.get("content-security-policy") ?? "";
+      expect(csp).toContain("media-src blob:");
+      expect(csp).toContain("default-src 'none'");
     });
 
     it("tells the page that the server voice is there only when it is", async () => {

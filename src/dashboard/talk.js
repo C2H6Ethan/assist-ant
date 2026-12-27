@@ -145,6 +145,7 @@
     const fromServer = (parts, finished, fallback) => {
       let stopped = false;
       let audio = null;
+      let release = () => {}; // ends the wait for the sentence that is playing, so Stop does not leave the loop hanging
       const fetchPart = (part) =>
         fetch("/talk/say", { method: "POST", headers: { "content-type": "text/plain", "x-csrf-token": box.dataset.csrf }, body: part })
           .then((reply) => {
@@ -154,35 +155,39 @@
           .then((blob) => URL.createObjectURL(blob));
       (async () => {
         let started = false;
+        const failed = () => (stopped ? undefined : started ? finished() : fallback());
         let upcoming = fetchPart(parts[0]);
         for (let i = 0; i < parts.length && !stopped; i++) {
           let url;
           try {
             url = await upcoming;
           } catch {
-            return stopped ? undefined : started ? finished() : fallback();
+            return failed();
           }
+          if (stopped) return URL.revokeObjectURL(url);
           upcoming = i + 1 < parts.length ? fetchPart(parts[i + 1]) : null;
           if (upcoming) upcoming.catch(() => {}); // a failure is handled when it is its turn
-          if (stopped) return URL.revokeObjectURL(url);
           audio = new Audio(url);
           try {
             await new Promise((resolve, reject) => {
+              release = resolve;
               audio.onended = resolve;
               audio.onerror = reject;
               audio.play().then(() => (started = true), reject);
             });
           } catch {
             URL.revokeObjectURL(url);
-            return stopped ? undefined : started ? finished() : fallback();
+            return failed();
           }
           URL.revokeObjectURL(url);
         }
+        if (stopped && upcoming) upcoming.then(URL.revokeObjectURL, () => {}); // fetched but never played
         if (!stopped) finished();
       })();
       return () => {
         stopped = true;
         if (audio) audio.pause();
+        release();
       };
     };
     const sentences = (text) => (text.replace(/\s+/g, " ").trim().match(/[^.!?]+[.!?]*\s*/g) || []).filter((part) => part.trim());

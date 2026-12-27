@@ -15,6 +15,7 @@ const CONFIRMATION_HINT = ["yes", "cancel", ...Object.values(PHRASES)].join(", "
 /** One answer is cut to about 450 characters before it gets here (say.ts); this is the most the voice will take. */
 const MAX_SAY_CHARS = 1000;
 const MAX_SAY_BYTES = MAX_SAY_CHARS * 4;
+const MAX_SAYING_AT_ONCE = 2;
 
 const MESSAGES = {
   "nothing heard": "Nothing heard. Hold the button the whole time you speak, and talk close to the microphone.",
@@ -71,7 +72,17 @@ export function talkRoutes(talk: Talk, speech: SpeechToText | undefined, tts: Te
     }
   };
   // The words to say come from the page; what is said is what the page already shows, and it is never kept.
+  let saying = 0; // the page fetches the next sentence while one plays, so two at once is normal; more is not
   const say: Handler = async (ctx) => {
+    if (saying >= MAX_SAYING_AT_ONCE) return plain(429, "Still making the last sentences. Try again in a moment.");
+    saying += 1;
+    try {
+      return await sayOne(ctx);
+    } finally {
+      saying -= 1;
+    }
+  };
+  const sayOne: Handler = async (ctx) => {
     const body = await readBytes(ctx.req, MAX_SAY_BYTES);
     const text = body.ok ? body.body.toString("utf8").trim() : "";
     if (!body.ok || text === "" || text.length > MAX_SAY_CHARS) return plain(400, "There is nothing to say, or it is too long.");
