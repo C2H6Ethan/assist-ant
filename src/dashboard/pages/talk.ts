@@ -27,19 +27,33 @@ export function talkPage(messages: readonly TalkMessage[], busy: boolean, chrome
   // The controls stay hidden until the script has checked that this browser and address allow a microphone; the script shows the reason when they do not.
   const hold = voice
     ? `<section id="voice" class="voice" data-csrf="${esc(chrome.csrf)}" hidden>
+<div id="voice-secure" class="notice" hidden>
+<p class="t">The microphone needs a secure address</p>
+<p>Browsers only allow the microphone on a secure address. You can still type.</p>
+<p class="t">On the computer that runs AssistAnt, open</p>
+<p class="steps-code"><code>http://localhost:<span data-port>8787</span>/talk</code></p>
+<p class="t">On a phone or another computer</p>
+<ol class="steps">
+<li><p>Run this once on the computer that runs AssistAnt. It needs Tailscale.</p><p><code>tailscale serve --bg <span data-port>8787</span></code></p></li>
+<li><p>Open the https:// address it shows, and bookmark it.</p></li>
+<li><p>If the page says the address is not allowed, add its name to your settings. <a href="https://github.com/C2H6Ethan/assist-ant/blob/main/docs/install.md#3-open-it-from-your-other-devices" target="_blank" rel="noopener">Show me how</a></p></li>
+</ol>
+</div>
+<div id="voice-controls">
 <div class="talk-state" aria-live="polite"><span class="word" id="voice-word">Ready</span><span class="sub" id="voice-sub">Hold the button while you talk, then let go.</span></div>
 <div class="talk-row"><button class="hold" type="button" id="hold">Hold to talk</button><button class="btn" type="button" id="voice-stop" hidden>Stop</button></div>
 <label class="check"><input type="checkbox" id="voice-tap"> Tap once to start and again to stop</label>
 <p class="error-msg" aria-live="polite" id="voice-problem" hidden></p>
 <p id="voice-reload" hidden><a class="btn" href="/talk">Reload</a></p>
 <p class="sub privacy">Your voice is turned into text on your own server, not in the browser or the cloud.</p>
+</div>
 </section>`
     : "";
   return appPage(
     "Talk",
     "/talk",
     chrome,
-    `${pageHead("Talk", voice ? "Hold the button and speak, or type. It answers here, and what it has to tell you appears here too." : "Type to AssistAnt. It answers here, and what it has to tell you appears here too.")}
+    `${pageHead("Talk", voice ? "Speak or type. It answers here, and what it has to tell you appears here too." : "Type to AssistAnt. It answers here, and what it has to tell you appears here too.")}
 <div class="talk">
 <div id="chat" data-busy="${busy}">
 <div class="talk-new">${fresh}</div>

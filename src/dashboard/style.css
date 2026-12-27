@@ -240,6 +240,11 @@ input:focus-visible, select:focus-visible, .is-focus { outline: 2px solid var(--
 .notice > .t { font-weight: 600; }
 .notice.error > .t { color: var(--danger); }
 .notice .actions { margin-top: var(--s3); }
+.notice > .t:not(:first-child) { margin-top: var(--s4); }
+#voice-secure { margin: var(--s5) 0 var(--s4); }
+.notice .steps { margin: var(--s2) 0 0; }
+.notice .steps-code code { display: block; padding: var(--s2) var(--s3); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
+.notice .steps p > code:only-child { background: var(--bg); }
 
 /* ---------- Sign-in pages ---------- */
 .auth { max-width: 26rem; margin: 0 auto; padding: 12vh var(--s5) var(--s8); }

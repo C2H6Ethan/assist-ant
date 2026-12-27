@@ -79,7 +79,7 @@ Patterns: Home Assistant starts listening on a wake word and shows Assist in the
 - **Transcript:** what was heard, shown in plain text before it is sent when the browser allows, then as a chat list (you / assistant). Lets the owner catch "updated" for "update it".
 - **Confirmation and phrase** for tier 1 and 2: a highlighted block with the exact sentence and the phrase in bold quotes, a countdown ("Say 'delete it' within 30 seconds"), and a Cancel button. While the assistant speaks the button is disabled and says "Speaking" (half-duplex, ADR 0013).
 - **Privacy line:** "Your browser may send audio to its speech service." (ADR 0016); a link to Devices to change engine.
-- **Errors:** microphone blocked ("Allow the microphone in your browser, then reload"), not secure context ("Open this page through the HTTPS address"), nothing heard ("I did not hear anything. Hold the button and speak").
+- **Errors:** microphone blocked ("Allow the microphone in your browser, then reload"), not secure context (the page shows both ways to a secure address: localhost on the computer itself, or Tailscale Serve for other devices), nothing heard ("I did not hear anything. Hold the button and speak").
 - Typed fallback field under the transcript; same path as spoken text.
 
 ## 9. Avoid (generic-AI look)

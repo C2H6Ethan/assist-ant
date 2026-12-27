@@ -56,6 +56,12 @@ Built in: `docker compose up -d` also starts a browser and its filter (up to abo
 docker compose --profile selftest run --rm selftest     # must end with ALL PASS
 ```
 
+## Talking to it (optional)
+
+Start the speech part with `docker compose --profile voice up -d` (or put `voice` in `COMPOSE_PROFILES`). It turns your voice into text on your own computer, with no internet, and needs about 250 MB of memory. Then the Talk page gets a "Hold to talk" button.
+
+Browsers only allow the microphone on a secure address: `http://localhost:8787` on the computer that runs AssistAnt, or the https:// address from step 3 on other devices. On any other address the Talk page says so and shows these two ways.
+
 ## Docker control (optional)
 
 Lets AssistAnt restart and update your stacks. The extra helper holds the Docker socket, which is full control of the computer.

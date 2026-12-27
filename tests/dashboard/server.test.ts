@@ -1251,7 +1251,9 @@ describe("dashboard: talk by voice", () => {
     expect(page).toContain('id="hold"');
     expect(page).toContain(`data-csrf="${on.csrf}"`);
     expect(page).toMatch(/<section id="voice"[^>]* hidden/);
-    expect(page).toContain("Hold the button and speak, or type.");
+    // For an address the browser calls insecure, the page carries its own help, hidden until the script finds it is needed.
+    expect(page).toMatch(/<div id="voice-secure"[^>]* hidden>[\s\S]*The microphone needs a secure address[\s\S]*http:\/\/localhost:[\s\S]*tailscale serve --bg/);
+    expect(page).toContain("Speak or type.");
     const off = await open();
     const plain = await (await off.go("/talk", { cookie: off.cookie })).text();
     expect(plain).not.toContain('id="hold"');

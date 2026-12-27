@@ -113,7 +113,11 @@
     };
     box.hidden = false;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      return unusable("The microphone only works on a secure address. Open the Dashboard from this computer as localhost, or through its https:// address.", false);
+      // Say what to do instead of only what is wrong: the controls give way to the two ways to a secure address.
+      document.querySelectorAll("[data-port]").forEach((node) => (node.textContent = location.port || "8787"));
+      document.getElementById("voice-controls").hidden = true;
+      document.getElementById("voice-secure").hidden = false;
+      return;
     }
     if (!window.MediaRecorder || !window.AudioContext) return unusable("This browser cannot record sound.", false);
     try {
