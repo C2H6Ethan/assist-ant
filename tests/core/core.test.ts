@@ -425,7 +425,16 @@ describe("core", () => {
       expect(toPhone.runner.requests.find((r) => r.profile === "web")!.prompt).toBe("find sushi near Kreis 4"); // the phone copy keeps its detail and sources
     });
 
-    it("tells the home agent that the answer will be read aloud when the request was spoken", async () => {
+    it("tells the home agent to repair a misheard name by looking at what exists, and to use the exact name it found", async () => {
+    const { core, runner } = build();
+    await core.handle({ channel: "voice", room: "talk-page", text: "delete block sales", receivedAt: Date.now() });
+    const prompt = runner.requests[0]!.prompt;
+    expect(prompt).toMatch(/name is not found.*list or a search.*closest-sounding.*say which you took.*exact name from that lookup/s);
+    await core.handle(msg("delete block sales"));
+    expect(runner.requests[1]!.prompt).toBe("delete block sales"); // typed words are not repaired this way
+  });
+
+  it("tells the home agent that the answer will be read aloud when the request was spoken", async () => {
       const { core, runner } = build();
       await core.handle({ channel: "voice", room: "talk-page", text: "what is on", receivedAt: Date.now() });
       expect(runner.requests[0]!.prompt).toMatch(/read aloud.*short.*no links/s);

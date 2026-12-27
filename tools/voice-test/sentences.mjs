@@ -13,7 +13,7 @@ export const SENTENCES = [
   { text: "cancel", confirm: true },
   { text: "new chat" },
   { text: "Delete Black Sails and its files." },
-  { text: "Update all containers except Gelafin." },
+  { text: "Update all containers except Jellyfin." },
   { text: "What is on my watchlist?" },
   { text: "Which shows are on Jellyfin right now?" },
   { text: "Is Sonarr running?" },
