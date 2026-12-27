@@ -53,7 +53,9 @@ const WEB_WAITING_NOTE = "(A change is still waiting for your OK. A yes would ap
 const WEB_NOTHING_TO_SEND = "I no longer have that web answer, so nothing was sent. Ask me to look it up again.";
 const WEB_TOO_SLOW = "The web task took too long and was stopped.";
 /** Said ahead of spoken requests: a speech engine wrote the words down, and it sometimes picks a word that sounds like the right one. */
-const SPOKEN_NOTE = "[From the program, not the owner: these words were spoken and written down by a speech engine. A word may be wrong and sound like the right one, for example a name or a number. If another reading makes more sense, use it and say which words you took. If the difference matters and you cannot tell, ask what was meant.]";
+const SPOKEN_NOTE = "[From the program, not the owner: these words were spoken and written down by a speech engine. A word may be wrong and sound like the right one, for example a name or a number. If another reading makes more sense, use it and say which words you took. If the difference matters and you cannot tell, ask what was meant. Your answer will be read aloud by a speaker: say the main fact in two or three short sentences, in plain words, with no links, no lists and no names of sources. The full text also stays on the screen.]";
+/** Said ahead of a web search that was asked for by voice and is to be heard, not sent to a phone: the sources stay out of the speaker. */
+const WEB_SPOKEN_NOTE = "[From the program: this answer will be read aloud by a speaker. Give the main fact in two or three short sentences, with no links, no list of sources and no lists or markup. Say in a few words what you could not check.]";
 /** One search runs and one waits; a third is turned away. */
 const MAX_WEB = 2;
 const WEB_BUSY = "Two web searches are already running or waiting. Ask again when one has finished.";
@@ -157,6 +159,8 @@ export function createCore(deps: CoreDeps): Core {
     conversation: number;
     requests: number;
     topics: number;
+    /** The request that started it was spoken. */
+    spoken: boolean;
   }
   const runWebTask = async ({ instruction, followUp, sendVia }: WebTask, lane: Lane, scope: Scope, asked: Asked): Promise<void> => {
     // "Send me that" with no earlier answer kept would put a guess on the owner's phone.
@@ -165,7 +169,7 @@ export function createCore(deps: CoreDeps): Core {
     let message: string;
     let answer: string | undefined;
     try {
-      const result = await deps.runner.run({ profile: "web", prompt: webThread.prompt(instruction, followUp), signal: AbortSignal.any([scope.signal, timeout]) });
+      const result = await deps.runner.run({ profile: "web", prompt: `${asked.spoken && sendVia === undefined ? `${WEB_SPOKEN_NOTE}\n\n` : ""}${webThread.prompt(instruction, followUp)}`, signal: AbortSignal.any([scope.signal, timeout]) });
       if (timeout.aborted) message = WEB_TOO_SLOW;
       else if (result.error && result.error !== "other") message = explain(result);
       else if (result.error || result.text.trim() === "") message = WEB_FAILED;
@@ -195,7 +199,7 @@ export function createCore(deps: CoreDeps): Core {
       void reply(lane === "confirmed" ? WEB_BUSY_APPROVED : WEB_BUSY);
       return;
     }
-    const asked: Asked = { conversation: generation, requests, topics };
+    const asked: Asked = { conversation: generation, requests, topics, spoken: lastWasSpoken };
     webPending += 1;
     const epoch = stopped;
     webTail = webTail
@@ -255,6 +259,7 @@ export function createCore(deps: CoreDeps): Core {
     });
 
   /** A confirmed action can leave a web task (sharing a sensitive fact with it); it is run like any other. */
+  let lastWasSpoken = false;
   const runApproved = (): void => {
     const task = takeTask("confirmed");
     if (!task) return;
@@ -268,6 +273,7 @@ export function createCore(deps: CoreDeps): Core {
     signal: () => running?.signal,
     async handle(msg) {
       const text = msg.text.trim();
+      lastWasSpoken = msg.channel === "voice"; // a web answer follows how the owner is talking right now
       // A waiting action comes first: the owner's reply may be the confirmation (ADR 0003).
       const outcome = await deps.confirmation.respond({
         channel: originOf(msg.channel),

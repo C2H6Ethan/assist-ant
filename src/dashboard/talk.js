@@ -143,13 +143,8 @@
       const fresh = [...chat().querySelectorAll("[data-speak]")].filter((li) => Number(li.dataset.speak) > lastSpoken);
       if (fresh.length === 0) return;
       lastSpoken = Math.max(...fresh.map((li) => Number(li.dataset.speak)));
-      const parts = fresh.flatMap((li) => {
-        const reply = li.querySelector(".reply");
-        if (!reply) return [];
-        const copy = reply.cloneNode(true);
-        copy.querySelectorAll(".next").forEach((node) => node.remove()); // the buttons are not part of what is said
-        return sentences(copy.textContent);
-      });
+      // The server decides what is said: no links or sources, and not too long (the full answer stays on the page).
+      const parts = fresh.flatMap((li) => sentences(li.dataset.say || ""));
       if (parts.length === 0) return;
       const mine = (batch += 1);
       state = "speaking";

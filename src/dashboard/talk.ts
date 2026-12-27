@@ -1,5 +1,6 @@
 import type { Inbound, NextStep, Outbound } from "../core/channel.ts";
 import { looksLikeSecret } from "../secrets/guard.ts";
+import { forSpeaking } from "./say.ts";
 
 export interface TalkMessage {
   from: "you" | "assistant";
@@ -9,6 +10,8 @@ export interface TalkMessage {
   steps?: NextStep[];
   /** Set on answers to a spoken request, which the page reads aloud. A counter, so the page reads each one once and never an old one. */
   speak?: number;
+  /** What is read aloud for it: shorter than the text, with no links or sources (say.ts). */
+  say?: string;
 }
 
 /** What the page knows about the sound of a recording. Both are on the core's clock. */
@@ -88,7 +91,7 @@ export function createTalk(deps: { handle: (msg: Inbound) => Promise<void>; isId
     receive: (message) => {
       if (message.kind === "confirmationText") confirmationShownAt = deps.now();
       const aloud = lastWasSpoken && message.kind !== "status";
-      add({ from: "assistant", text: message.text, ...(aloud ? { speak: (spokenCount += 1) } : {}), ...(message.kind === "confirmationText" ? { exact: true as const } : {}), ...(message.steps ? { steps: message.steps } : {}) });
+      add({ from: "assistant", text: message.text, ...(aloud ? { speak: (spokenCount += 1), say: forSpeaking(message.text) } : {}), ...(message.kind === "confirmationText" ? { exact: true as const } : {}), ...(message.steps ? { steps: message.steps } : {}) });
     },
     messages: () => messages,
     busy: () => outstanding > 0 || !deps.isIdle(),

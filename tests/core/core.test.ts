@@ -404,6 +404,33 @@ describe("core", () => {
       expect(sent.map((m) => m.text)).toEqual(["Looking it up.", "From the web (a summary of pages, not from me):\nSushi Zen, 4.8 stars."]);
     });
 
+    it("asks the web agent for a short answer without links when the request was spoken, and not when it was typed or is to be sent to the phone", async () => {
+      const spokenMsg = (text: string): Inbound => ({ channel: "voice", room: "talk-page", text, receivedAt: Date.now() });
+      const spoken = withWeb(async () => ({ text: "Sushi Zen.", sessionId: "w" }));
+      await spoken.core.handle(spokenMsg("find me sushi"));
+      await settled(spoken.core);
+      const prompt = spoken.runner.requests.find((r) => r.profile === "web")!.prompt;
+      expect(prompt).toMatch(/^\[From the program: .*read aloud.*no links/s);
+      expect(prompt.endsWith("find sushi near Kreis 4")).toBe(true);
+
+      const typed = withWeb(async () => ({ text: "Sushi Zen.", sessionId: "w" }));
+      await typed.core.handle(msg("find me sushi"));
+      await settled(typed.core);
+      expect(typed.runner.requests.find((r) => r.profile === "web")!.prompt).toBe("find sushi near Kreis 4");
+
+      const toPhone = withWeb(async () => ({ text: "Sushi Zen.", sessionId: "w" }));
+      toPhone.sendVia = "telegram";
+      await toPhone.core.handle(spokenMsg("find me sushi and send it to my phone"));
+      await settled(toPhone.core);
+      expect(toPhone.runner.requests.find((r) => r.profile === "web")!.prompt).toBe("find sushi near Kreis 4"); // the phone copy keeps its detail and sources
+    });
+
+    it("tells the home agent that the answer will be read aloud when the request was spoken", async () => {
+      const { core, runner } = build();
+      await core.handle({ channel: "voice", room: "talk-page", text: "what is on", receivedAt: Date.now() });
+      expect(runner.requests[0]!.prompt).toMatch(/read aloud.*short.*no links/s);
+    });
+
     describe("a follow-up question", () => {
       /** Each call is one message from the owner, after which the home agent leaves `instruction` for the web agent. */
       const chat = (answers: string[]) => {

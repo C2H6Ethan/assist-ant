@@ -617,3 +617,5 @@ Safety fix from the voice review: a voice confirmation now counts when the words
 
 Found by running it: a failure of `MediaRecorder.start()` left the button stuck in "starting"; now it frees the microphone and says so.
 Not tried: a real browser voice in Firefox (voices differ per system), long answers, interrupting by speaking (barge-in comes with hands-free devices).
+
+Owner feedback after the first try (2026-12-27): a web answer read aloud was far too long, with source links read out. Fixes: both agents are told when the request was spoken (answer in two or three short sentences, no links, no source list; a search whose answer goes to the phone keeps its detail); and the page reads a prepared short version (`say.ts`: no links, no "Sources" part, no list marks, at most about 450 characters cut after a whole sentence with "The rest is on the screen."); the full text stays on the page.

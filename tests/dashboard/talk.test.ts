@@ -106,7 +106,7 @@ describe("speaking to the assistant on the Dashboard", () => {
     talk.receive({ kind: "status", text: "watch fired" });
     talk.receive({ kind: "confirmationText", text: "Delete it? Say delete it." });
     const last3 = talk.messages().slice(-3);
-    expect(last3[0]).toMatchObject({ text: "first", speak: 1 });
+    expect(last3[0]).toMatchObject({ text: "first", speak: 1, say: "first." });
     expect(last3[1]).not.toHaveProperty("speak");
     expect(last3[2]).toMatchObject({ exact: true, speak: 2 });
   });
